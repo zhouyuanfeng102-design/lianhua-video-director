@@ -2549,7 +2549,8 @@ test('narrative image purposes carry world-state rules after custom presets with
   }
   for (const [assetKind, imageVariant] of [
     ['character', 'full-body'], ['character-sheet', 'five-view'],
-    ['character-private', 'private-close-up'], ['location', 'landscape'], ['prop', 'showcase'],
+    ['character-private', 'private-close-up'], ['location', 'landscape'],
+    ['storyboard', 'landscape'], ['prop', 'showcase'],
   ] as const) {
     assert.equal(isNarrativeImageRequest(assetKind, imageVariant), false);
     const selection = resolveImagePromptSelection({ backend: 'openai', assetKind, imageVariant });
@@ -2557,6 +2558,10 @@ test('narrative image purposes carry world-state rules after custom presets with
       preset: { ...selection.preset, systemPrompt: 'CURRENT_NON_NARRATIVE_TARGET' },
     }, '', imageVariant);
     assert.equal(system.includes(IMAGE_STORY_SPATIAL_STATE_RULE), false);
+    if (assetKind === 'storyboard') {
+      assert.match(system, /无人环境资产/u);
+      assert.equal(system.includes(IMAGE_PROMPT_PROPORTION_CONTRACT), false);
+    }
   }
 });
 

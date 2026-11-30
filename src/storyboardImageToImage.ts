@@ -60,6 +60,8 @@ export interface DirectStoryboardImageBatchSelection {
   frames?: readonly StoryboardImageFramePlan[];
 }
 
+type DirectStoryboardImagePurpose = Exclude<StoryboardImageRequest['purpose'], 'landscape-scene'>;
+
 export interface DirectStoryboardImageRequest extends StoryboardImageRequest {
   /** A matching converted cache, or a legacy draft that the worker must convert. */
   directPrompt: string;
@@ -228,7 +230,7 @@ export const buildDirectStoryboardImageBatchRequests = (
   if (selection.frames !== undefined && selection.mode !== 'storyboard-shots') {
     throw new Error('自定义图片规划仅用于分镜图片生成，不能代替首尾帧或所选镜头。');
   }
-  type Moment = { shotId: string; purpose: StoryboardImageRequest['purpose']; frame?: StoryboardImageFrameMetadata };
+  type Moment = { shotId: string; purpose: DirectStoryboardImagePurpose; frame?: StoryboardImageFrameMetadata };
   let moments: Moment[];
   if (selection.frames !== undefined) {
     validateStoryboardImagePlanCount(selection.frames.length);

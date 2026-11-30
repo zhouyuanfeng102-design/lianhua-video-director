@@ -263,15 +263,18 @@ export const normalizeStoryVisualParagraphs = (value: unknown, _plan?: StoryVisu
   return paragraphs;
 };
 
+export const storyVisualEventUtterances = (event: StoryVisualEvent, quotes: readonly StoryVisualSourceQuote[]): string[] => {
+  const selected = quotes.filter((quote) => event.sourceQuoteIds?.includes(quote.id)).map((quote) => quote.text);
+  return selected.length ? selected : typeof event.dialogue === 'string' ? [event.dialogue] : [];
+};
+
 const renderStoryVisualEvent = (event: StoryVisualEvent, quotes: readonly StoryVisualSourceQuote[], details: readonly StoryVisualEventDetail[]): string => {
   const lines: string[] = [];
   if (event.kind === 'dialogue') {
-    const selectedQuotes = quotes.filter((quote) => event.sourceQuoteIds?.includes(quote.id)).map((quote) => quote.text);
-    const utterances = selectedQuotes.length ? selectedQuotes : typeof event.dialogue === 'string' ? [event.dialogue] : [];
     // Stage two does not author speech. In particular, quoted concepts in
     // action/narration events never become dialogue merely by having quotes.
     if (event.action) lines.push(`发话动作：${event.action}`);
-    for (const utterance of utterances) lines.push(`${event.speaker || event.actor || '说话人未明确'}：“${utterance}”`);
+    for (const utterance of storyVisualEventUtterances(event, quotes)) lines.push(`${event.speaker || event.actor || '说话人未明确'}：“${utterance}”`);
   } else {
     const subject = [event.actor, event.target ? `对象：${event.target}` : ''].filter(Boolean).join('，');
     if (event.action) lines.push(`${subject ? `${subject}：` : ''}${event.action}`);

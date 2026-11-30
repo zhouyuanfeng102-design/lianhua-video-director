@@ -1,9 +1,10 @@
 import type { ImageVariant } from './types';
 
-/** A landscape location is an empty environment asset, not a narrative frame.
+/** Landscape is an empty environment asset, not a narrative frame. The
+ * storyboard+landscape combination is reserved for a shot-linked empty scene.
  * Never infer this mode from names, source keywords, or a saved preset title. */
 export const isLandscapeImageRequest = (kind: string, variant?: ImageVariant): boolean => (
-  kind === 'location' && variant === 'landscape'
+  (kind === 'location' || kind === 'storyboard') && variant === 'landscape'
 );
 
 export const LANDSCAPE_IMAGE_DIRECTION = '无人风景场景资产：一幅连续的空镜环境画面，一个相机视点，呈现完整空间层次、建筑或地貌、固定陈设和光线，不出现剧情人物、人物动作、对白或分镜拼图。';

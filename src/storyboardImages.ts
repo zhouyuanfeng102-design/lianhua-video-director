@@ -18,6 +18,7 @@ import { enqueueImageTask } from './imageTaskQueue';
 import { isGenerationTaskCancelledError } from './generationTaskCancellation';
 import { assertValidFinalImagePrompt } from './imagePromptRules';
 import type { ImagePromptFormat } from './imagePromptRules';
+import { buildLandscapeImageSource } from './imageLocationScope';
 import {
   appendLegacyMorphologyDescription,
   getImageMorphologyNegativePrompt,
@@ -52,7 +53,7 @@ import {
 } from './characterMorphology';
 
 export type StoryboardImageBatchMode = 'boundary-frames' | 'storyboard-shots';
-export type StoryboardImagePurpose = 'first-frame' | 'last-frame' | 'storyboard-shot';
+export type StoryboardImagePurpose = 'first-frame' | 'last-frame' | 'storyboard-shot' | 'landscape-scene';
 
 export interface StoryboardImageRequest extends StoryboardImageFrameMetadata {
   purpose: StoryboardImagePurpose;
@@ -90,7 +91,10 @@ export const applyStoryboardImageOutputSize = <T extends StoryboardImageRequest>
   if (size.issue) throw new Error(`分镜图片分辨率无效：${size.issue}`);
   let conversionSource = request.conversionSource;
   if (size.sizeOverride) {
-    const specification = `画面规格：${size.resolutionPlan ? `${size.resolutionPlan.tier}，` : ''}${size.width}×${size.height} 像素，构图宽高比 ${size.resolutionPlan?.logicalAspectRatio || `${size.width}:${size.height}`}，单幅镜头画面，保留镜头原有主体数量与取景；分辨率只规定输出规格，不得增添重复人物或拼接画面。本次图片分辨率独立于视频输出分辨率。`;
+    const landscapeScene = request.purpose === 'landscape-scene';
+    const specification = `画面规格：${size.resolutionPlan ? `${size.resolutionPlan.tier}，` : ''}${size.width}×${size.height} 像素，构图宽高比 ${size.resolutionPlan?.logicalAspectRatio || `${size.width}:${size.height}`}，${landscapeScene
+      ? '单幅无人风景场景，保留地点空间结构与静态视点'
+      : '单幅镜头画面，保留镜头原有主体数量与取景；不得增添重复人物或拼接画面'}；分辨率只规定输出规格。本次图片分辨率独立于视频输出分辨率。`;
     const lines = conversionSource.split('\n');
     let specIndex = lines.length - 1;
     while (specIndex >= 0 && !lines[specIndex].startsWith('画面规格：')) specIndex -= 1;
@@ -1126,13 +1130,146 @@ const storyboardContextScenes = (
   return [...resolved, ...snapshots.filter((scene) => !resolved.some((item) => item.id === scene.id))];
 };
 
+interface StoryboardLandscapeEnvironment {
+  fields: Record<string, string>;
+  locations: Location[];
+  scenes: Scene[];
+  referenceAssetIds: string[];
+  staticView: string;
+}
+
+const storyboardLandscapeEnvironment = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  context?: StoryboardImageBuildContext,
+): StoryboardLandscapeEnvironment => {
+  const stagedShotSceneIds = uniqueIds((shot.sceneStaging || []).map((item) => item.sceneId));
+  const stagedBoardSceneIds = uniqueIds((storyboard.sceneStaging || []).map((item) => item.sceneId));
+  const sceneIds = stagedShotSceneIds.length
+    ? stagedShotSceneIds
+    : stagedBoardSceneIds.length
+      ? stagedBoardSceneIds
+      : uniqueIds([storyboard.sceneId, ...(storyboard.sourceSceneIds || [])]);
+  const sceneById = new Map([
+    ...(storyboard.sourceSceneSnapshots || []),
+    ...(context?.scenes || []),
+  ].map((scene) => [scene.id, scene] as const));
+  const scenes = sceneIds.map((id) => sceneById.get(id)).filter((scene): scene is Scene => Boolean(scene));
+  const locationIds = new Set(uniqueIds(scenes.flatMap((scene) => [
+    scene.locationId,
+    ...(scene.locationIds || []),
+  ])));
+  const locations = (context?.locations || []).filter((location) => locationIds.has(location.id));
+  const locationAssetIds = new Set(uniqueIds([
+    ...locations.flatMap((location) => location.assetIds),
+    ...(context?.assets || [])
+      .filter((asset) => {
+        const binding = asset.referenceEntityBinding;
+        return (asset.sourceEntityKind === 'location' && locationIds.has(asset.sourceEntityId || ''))
+          || (binding?.kind === 'location' && locationIds.has(binding.entityId));
+      })
+      .map((asset) => asset.id),
+  ]));
+  const explicitlySelectedSceneAssetIds = new Set(uniqueIds([
+    ...scenes.flatMap((scene) => scene.storyReferenceAssetIds || []),
+    ...shot.referenceAssetIds,
+    ...(storyboard.globalReferenceAssetIds || []),
+  ]));
+  const assetsById = new Map((context?.assets || []).map((asset) => [asset.id, asset] as const));
+  const referenceAssetIds = uniqueIds([...locationAssetIds, ...explicitlySelectedSceneAssetIds])
+    .filter((id) => {
+      const asset = assetsById.get(id);
+      if (!asset || !hasUsableStoryboardReferencePixels(asset) || isNsfwPrivateProfileAsset(asset)
+        || asset.referenceScope === 'nsfw-private-profile') return false;
+      const binding = asset.referenceEntityBinding;
+      if (asset.sourceEntityKind === 'character' || binding?.kind === 'character'
+        || typeof asset.characterReferenceId === 'string'
+        || asset.storyReferenceSubjects?.some((subject) => subject.kind === 'character')
+        || asset.type === 'character' || asset.role === 'character' || asset.referenceRole === 'character') return false;
+      if (asset.source === 'generated' && asset.sourceStoryboardId === storyboard.id && asset.sourceShotId === shot.id) {
+        return false;
+      }
+      const linkedToCurrentLocation = locationAssetIds.has(id)
+        || asset.sourceEntityKind === 'location' && locationIds.has(asset.sourceEntityId || '')
+        || binding?.kind === 'location' && locationIds.has(binding.entityId);
+      const sceneRole = asset.role === 'scene' || asset.referenceRole === 'scene' || asset.type === 'location';
+      return linkedToCurrentLocation || explicitlySelectedSceneAssetIds.has(id) && (sceneRole || linkedToCurrentLocation);
+    });
+  const locationNames = locations.map((location) => location.name).filter(Boolean);
+  const locationDescriptions = locations
+    .map((location) => line(location.name, location.description))
+    .filter(Boolean);
+  const staticView = [
+    line('本镜空间结构与环境地标', shot.space),
+    line('摄影机静态视点（仅保留位置、方向、角度和景别，不执行运镜）', shot.camera),
+    line('本镜环境光线', shot.lighting),
+  ].filter(Boolean).join('\n');
+  const fields = {
+    name: locationNames.join('、') || scenes.map((scene) => scene.title).filter(Boolean).join('、')
+      || `第${shot.index}镜场景`,
+    description: locationDescriptions.join('\n'),
+    weather: locations.map((location) => line(location.name, location.timeWeather)).filter(Boolean).join('\n'),
+    lighting: [
+      line('本镜环境光线', shot.lighting),
+      ...locations.map((location) => line(location.name, location.lighting)),
+    ].filter(Boolean).join('\n'),
+    palette: locations.map((location) => line(location.name, location.palette)).filter(Boolean).join('\n'),
+    fixedProps: locations.map((location) => line(location.name, location.fixedProps)).filter(Boolean).join('\n'),
+    anchor: locations.map((location) => line(location.name, location.anchor)).filter(Boolean).join('\n'),
+    style: locations.map((location) => location.visualStyle || '').filter(Boolean).join('\n')
+      || storyboard.visualStyle || '',
+  };
+  return {
+    fields,
+    locations,
+    scenes,
+    referenceAssetIds,
+    staticView,
+  };
+};
+
+const buildStoryboardLandscapeImageRequest = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  context?: StoryboardImageBuildContext,
+): StoryboardImageRequest => {
+  const environment = storyboardLandscapeEnvironment(storyboard, shot, context);
+  const spatialSource = [
+    '当前分镜镜头只提供空置环境的空间与静态取景依据；人物、动作和剧情表演不作为画面主体。',
+    environment.staticView,
+  ].filter(Boolean).join('\n');
+  return {
+    purpose: 'landscape-scene',
+    name: buildStoryboardImageBaseName(storyboard, shot.index, 'landscape-scene', context?.projectName),
+    storyboardId: storyboard.id,
+    shotId: shot.id,
+    shotIndex: shot.index,
+    assetKind: 'storyboard',
+    assetType: 'reference',
+    assetRole: 'scene',
+    referenceRole: 'scene',
+    imageVariant: 'landscape',
+    referenceAssetIds: environment.referenceAssetIds,
+    primaryReferenceAssetIds: [...environment.referenceAssetIds],
+    conversionSource: [
+      buildLandscapeImageSource(environment.fields),
+      spatialSource,
+      `画面规格：${cleanText(storyboard.aspectRatio) || '16:9'}，单幅无人风景场景。`,
+    ].filter(Boolean).join('\n'),
+    currentFrameSpatialSource: spatialSource,
+    ...canvasForAspectRatio(storyboard.aspectRatio),
+  };
+};
+
 const imageVariantForStoryboardPurpose = (
   purpose: StoryboardImagePurpose,
 ): ImageVariant => purpose === 'first-frame'
   ? 'first-frame'
   : purpose === 'last-frame'
     ? 'last-frame'
-    : 'storyboard-frame';
+    : purpose === 'landscape-scene'
+      ? 'landscape'
+      : 'storyboard-frame';
 
 const storyboardImageContinuityContext = (
   storyboard: Storyboard,
@@ -1397,8 +1534,21 @@ export const buildStoryboardImageAssetVisualAnchor = (
 ): string => {
   const shot = storyboard.shots.find((item) => item.id === request.shotId);
   if (!shot) return '';
-  const shotOffset = storyboard.shots.findIndex((item) => item.id === shot.id);
   const purpose = request.purpose || 'storyboard-shot';
+  if (purpose === 'landscape-scene') {
+    const environment = storyboardLandscapeEnvironment(storyboard, shot, context);
+    return [
+      line('关联地点', environment.fields.name),
+      line('场景结构与材质', environment.fields.description),
+      line('天气与时间', environment.fields.weather),
+      line('环境光线', environment.fields.lighting),
+      line('固定陈设', environment.fields.fixedProps),
+      line('环境锚点', environment.fields.anchor),
+      line('静态视点', environment.staticView),
+      line('视觉风格', environment.fields.style),
+    ].filter(Boolean).join('\n');
+  }
+  const shotOffset = storyboard.shots.findIndex((item) => item.id === shot.id);
   const officialSource = readStoryboardImageH3Source(storyboard);
   const officialShot = officialSource?.shots[shotOffset];
   const currentBoundary = resolveNsfwShotContinuityBoundaries(storyboard.shots)[shotOffset];
@@ -1503,6 +1653,9 @@ const buildRequest = (
   context?: StoryboardImageBuildContext,
   customFrame?: StoryboardImageFrameMetadata,
 ): StoryboardImageRequest => {
+  if (purpose === 'landscape-scene') {
+    return buildStoryboardLandscapeImageRequest(storyboard, shot, context);
+  }
   const total = storyboard.shots.length;
   const shotOffset = storyboard.shots.findIndex((item) => item.id === shot.id);
   const previousShot = shotOffset > 0 ? storyboard.shots[shotOffset - 1] : undefined;
@@ -1678,6 +1831,30 @@ export const buildSelectedStoryboardImageRequests = (
   if (!selected.size) return [];
   return buildStoryboardImageRequests(storyboard, 'storyboard-shots', context)
     .filter((request) => selected.has(request.shotId));
+};
+
+/** Build one empty environment image for each selected shot, without
+ * importing character identities, action fields, or narrative references. */
+export const buildSelectedStoryboardLandscapeImageRequests = (
+  storyboard: Storyboard,
+  selectedShotIds: readonly string[],
+  context?: StoryboardImageBuildContext,
+): StoryboardImageRequest[] => {
+  const selected = new Set(selectedShotIds.map((id) => id.trim()).filter(Boolean));
+  if (!selected.size) return [];
+  const allocateName = createStoryboardImageNameAllocator([
+    ...(context?.assets || []).flatMap((asset) => [
+      asset.name,
+      (asset.fileName || '').replace(/\.[^.]+$/u, ''),
+    ]),
+    ...(context?.generationTaskNames || []),
+  ]);
+  return storyboard.shots
+    .filter((shot) => selected.has(shot.id))
+    .map((shot) => {
+      const request = buildRequest(storyboard, shot, 'landscape-scene', context);
+      return { ...request, name: allocateName(request.name) };
+    });
 };
 
 const addReference = (ids: readonly string[], assetId: string): string[] => (

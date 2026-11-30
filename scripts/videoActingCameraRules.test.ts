@@ -85,7 +85,8 @@ assert.match(VIDEO_WORLD_SPACE_CAMERA_RULE, /换机位时从同一世界站位�
 assert.match(VIDEO_WORLD_SPACE_CAMERA_RULE, /听者可以仅有肩背入画或处于画外[\s\S]*不得为了同框正脸把听者搬到说话者身后/u);
 assert.match(VIDEO_WORLD_SPACE_CAMERA_RULE, /原剧情或用户明确成立的分身、镜像、倒影[\s\S]*按原意保留/u);
 assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /羞、愧、怒、怕、冷、醉、挣、憋仍写在这一镜/u);
-assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /耳朵、脸和脖子保持参考图上的肤色/u);
+assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /可见耳部、脸和颈部延续同一人物的本底肤色/u);
+assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /明确有实际局部颜色变化时，按该人物、对应部位、发生时段和实际范围表达/u);
 assert.match(VIDEO_ACTING_CAMERA_TRANSLATION_RULE, /The ears, face, and neck remain the skin color on the reference image/u);
 assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /机位和身份图不构成这个动作/u);
 assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /完整身份不强制露脸/u);
@@ -177,6 +178,8 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /One shot carries the change from the 
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her eyes stay on Tang San\. Tang San looks toward the doorway/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera holds from behind and to the side of Xiao Wu, looking along the path\. Tang San remains ahead of her, in the depth of the frame\. Her chest and eyes stay toward Tang San/u);
 assert.match(SCENE_STAGING_GENERATION_RULE, /The camera holds a medium close shot from just behind Tang San's shoulder\. Xiao Wu remains several steps ahead of the camera, her chest and eyes toward Tang San/u);
+assert.match(SCENE_STAGING_GENERATION_RULE, /Tang San remains seated in that one place\. The camera stays behind his shoulder\. That shoulder remains part of the same body/u);
+assert.match(VIDEO_WORLD_SPACE_CAMERA_RULE, /He remains seated in that one place\. The camera stays behind his shoulder\. That shoulder remains part of the same body/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her eyes look toward Tang San, off to her right\. Her face stays three-quarters toward him/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Xiao Wu remains on screen-left, facing screen-right\. Tang San remains on screen-right, facing screen-left/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera holds on her from behind Tang San's shoulder\. She keeps her eyes on Tang San/u);
@@ -254,7 +257,7 @@ assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('让摄影�
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('While this rock continues, her back stays arched, her toes stay curled, tears stay on her cheeks, and her chest rises with each breath')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Her mouth stays closed during his line. Her brows stay drawn, tears stay on her cheeks, and her chest keeps rising')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The sign reads "OPEN"')
-  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('From 22.500s to 24.000s, he says: <d>[Chinese] 小舞……</d>\nHis mouth stays closed. His hand stays on her head')
+  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('From 22.500s to 24.000s, he says: <d>[Chinese] 许宁……</d>\nHis mouth stays closed. His hand stays on her head')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('不得把retreating')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('除非源稿明确表示人物本人倒退或折返'));
 assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT

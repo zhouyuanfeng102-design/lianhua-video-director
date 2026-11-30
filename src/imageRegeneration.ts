@@ -15,7 +15,7 @@ import { buildImagePromptIdentityContext } from './imagePromptIdentityContext';
 import { characterDossierFormForRequest, dossierUsesStory } from './characterDossierPolicy';
 import { buildLandscapeImageSource, IMAGE_PROMPT_LANDSCAPE_SCOPE_CONTRACT, isLandscapeImageRequest } from './imageLocationScope';
 import { buildImagePrompt } from './promptEngine';
-import { applyStoryboardImageOutputSize, assertUsableConvertedStoryboardImagePrompt, buildStoryboardImageAssetVisualAnchor, buildStoryboardImageRequestFromFrame, buildStoryboardImageRequests, selectStoryboardImageReferences } from './storyboardImages';
+import { applyStoryboardImageOutputSize, assertUsableConvertedStoryboardImagePrompt, buildSelectedStoryboardLandscapeImageRequests, buildStoryboardImageAssetVisualAnchor, buildStoryboardImageRequestFromFrame, buildStoryboardImageRequests, selectStoryboardImageReferences } from './storyboardImages';
 import { isGenerationTaskRevoked, settleImageGenerationTask } from './generationTasks';
 import {
   isNsfwPrivateProfileAsset,
@@ -172,7 +172,7 @@ export const resolveImageAssetRegenerationTask = (
       && (asset.imageFrameCount || 0) <= 100 && Boolean(asset.imageFrameDescription?.trim())
       && (asset.imageFrameTimeSec === undefined || Number.isFinite(asset.imageFrameTimeSec));
     if (!snapshot || !requestSize || !asset.prompt?.trim() || !asset.sourceStoryboardId || !asset.sourceShotId
-      || !['storyboard-frame', 'first-frame', 'last-frame'].includes(asset.imageVariant || '') || !validFrame
+      || !['storyboard-frame', 'first-frame', 'last-frame', 'landscape'].includes(asset.imageVariant || '') || !validFrame
       || asset.imageBackend !== snapshot.imageApiSnapshot.config.backend) {
       throw new Error('这张图生图结果的原始参考图、API、提示词、尺寸或静帧快照缺失/损坏，不能按原图重新生成；不会改用当前选图、文字转换或文生图。请从对应分镜创建新任务。');
     }
@@ -252,10 +252,11 @@ export const resolveImageAssetRegenerationTask = (
   };
 };
 
-const storyboardPurpose = (task: ImageGenerationTask): 'first-frame' | 'last-frame' | 'storyboard-shot' => (
+const storyboardPurpose = (task: ImageGenerationTask): 'first-frame' | 'last-frame' | 'storyboard-shot' | 'landscape-scene' => (
   task.imageVariant === 'first-frame' ? 'first-frame'
     : task.imageVariant === 'last-frame' ? 'last-frame'
-      : 'storyboard-shot'
+      : task.imageVariant === 'landscape' ? 'landscape-scene'
+        : 'storyboard-shot'
 );
 
 /** The explicit current-shot action is different from replaying a saved image
@@ -266,7 +267,7 @@ export const canReconvertStoryboardImageTask = (
   project: Project,
 ): boolean => {
   if (task.assetKind !== 'storyboard' || task.referenceScope === 'nsfw-private-profile' || task.nsfwPrivatePart
-    || !['storyboard-frame', 'first-frame', 'last-frame'].includes(task.imageVariant)) return false;
+    || !['storyboard-frame', 'first-frame', 'last-frame', 'landscape'].includes(task.imageVariant)) return false;
   const board = project.storyboards.find((item) => item.id === task.sourceStoryboardId);
   const index = board?.shots.findIndex((shot) => shot.id === task.sourceShotId) ?? -1;
   if (!board || index < 0) return false;
@@ -287,9 +288,12 @@ const currentShotRegenerationRequest = (task: ImageGenerationTask, project: Proj
   const purpose = storyboardPurpose(task);
   // Deliberately rebuild from the current shot. An old selected-frame caption
   // may contain the very camera/pose error the user is trying to replace.
-  const built = buildStoryboardImageRequests(storyboard,
-    purpose === 'storyboard-shot' ? 'storyboard-shots' : 'boundary-frames', context)
-    .find((item) => item.shotId === task.sourceShotId && item.purpose === purpose);
+  const built = purpose === 'landscape-scene'
+    ? buildSelectedStoryboardLandscapeImageRequests(storyboard, [task.sourceShotId || ''], context)
+      .find((item) => item.shotId === task.sourceShotId)
+    : buildStoryboardImageRequests(storyboard,
+      purpose === 'storyboard-shot' ? 'storyboard-shots' : 'boundary-frames', context)
+      .find((item) => item.shotId === task.sourceShotId && item.purpose === purpose);
   if (!built) throw new Error('无法读取当前镜头的生图资料；不会复用旧提示词。');
   const request = task.sizeOverride
     ? applyStoryboardImageOutputSize(built, { width: task.width, height: task.height, sizeOverride: true, issue: '', layoutNote: '', resolutionPlan: task.resolutionPlan })
@@ -305,6 +309,7 @@ export const prepareCurrentShotImageRegenerationTask = (
   project: Project,
 ): ImageGenerationTask => {
   const { storyboard, request } = currentShotRegenerationRequest(task, project);
+  const purpose = storyboardPurpose(task);
   const frozenReferenceTask = task.imageGenerationMode === 'image-to-image';
   const snapshots = frozenReferenceTask ? directStoryboardReferenceSnapshots(task) : undefined;
   return {
@@ -315,7 +320,9 @@ export const prepareCurrentShotImageRegenerationTask = (
     conversionSource: request.conversionSource,
     currentFrameSpatialSource: request.currentFrameSpatialSource || request.imageFrameDescription || '',
     continuityAssetId: frozenReferenceTask ? task.continuityAssetId : undefined,
-    conversionIdentityContext: buildImagePromptIdentityContext(project, [], storyboard),
+    conversionIdentityContext: purpose === 'landscape-scene'
+      ? ''
+      : buildImagePromptIdentityContext(project, [], storyboard),
     referenceAssetIds: frozenReferenceTask ? cleanIdList(task.referenceAssetIds) : [...request.referenceAssetIds],
     primaryReferenceAssetIds: frozenReferenceTask ? cleanIdList(task.primaryReferenceAssetIds) : [...request.primaryReferenceAssetIds],
     referenceAssetSnapshots: snapshots,
@@ -434,7 +441,8 @@ const customReferenceSnapshots = (task: ImageGenerationTask): ImageReferenceAsse
 };
 
 export const imageTaskNeedsLandscapeScopeRepair = (task: ImageGenerationTask): boolean => (
-  isLandscapeImageRequest(task.assetKind, task.imageVariant)
+  task.assetKind === 'location'
+  && isLandscapeImageRequest(task.assetKind, task.imageVariant)
   && !(task.converterSystemPrompt || '').includes(IMAGE_PROMPT_LANDSCAPE_SCOPE_CONTRACT)
 );
 
@@ -487,7 +495,7 @@ export const resolveImageRegenerationSource = (
     };
   }
   const saved = snapshotSource(task);
-  if (!privateTask && isLandscapeImageRequest(task.assetKind, task.imageVariant)) {
+  if (!privateTask && task.assetKind === 'location' && isLandscapeImageRequest(task.assetKind, task.imageVariant)) {
     const needsRepair = imageTaskNeedsLandscapeScopeRepair(task);
     const location = project.locations.find((item) => item.id === task.sourceEntityId);
     // Prefer the original frozen evidence, even if the live location was edited.
@@ -507,7 +515,8 @@ export const resolveImageRegenerationSource = (
       ...(needsRepair ? { warning: '旧风景场景将重新提取无人环境提示词；原任务、原图和地点资料保留。' } : {}),
     };
   }
-  if (saved && !hasOwn(saved, 'conversionIdentityContext') && (!task.prompt.trim() || privateTask)) {
+  if (saved && !hasOwn(saved, 'conversionIdentityContext') && (!task.prompt.trim() || privateTask)
+    && !(task.assetKind === 'storyboard' && task.imageVariant === 'landscape')) {
     const character = task.assetKind === 'character'
       ? project.characters.find((item) => item.id === task.sourceEntityId) : undefined;
     saved.conversionIdentityContext = character && !dossierUsesStory(character.dossier) ? '' : buildImagePromptIdentityContext(project,
@@ -518,7 +527,8 @@ export const resolveImageRegenerationSource = (
     // Old storyboard tasks froze every historical image linked to a character.
     // Compact only their inferred references, within that same frozen pool;
     // never pull in newer project images or discard an explicit selection.
-    if (task.assetKind === 'storyboard' && hasOwn(task, 'primaryReferenceAssetIds')) {
+    if (task.assetKind === 'storyboard' && task.imageVariant !== 'landscape'
+      && hasOwn(task, 'primaryReferenceAssetIds')) {
       const references = selectStoryboardImageReferences(saved.referenceAssetIds, saved.primaryReferenceAssetIds, project);
       const originalCount = new Set([...saved.primaryReferenceAssetIds, ...saved.referenceAssetIds]).size;
       if (references.length < originalCount) return {

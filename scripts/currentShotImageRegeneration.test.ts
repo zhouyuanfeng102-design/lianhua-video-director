@@ -12,7 +12,7 @@ import {
   resolveImageRegenerationSource,
 } from '../src/imageRegeneration';
 import { createInitialState } from '../src/storage';
-import type { ImageGenerationTask, Project, ReferenceAsset, Storyboard, VideoShot } from '../src/types';
+import type { ImageGenerationTask, Location, Project, ReferenceAsset, Scene, Storyboard, VideoShot } from '../src/types';
 
 const shot = (index: number): VideoShot => ({
   id: `shot-${index}`, index, startSec: (index - 1) * 5, endSec: index * 5,
@@ -83,6 +83,94 @@ test('current-shot action rebuilds text while retaining frozen reference inputs 
   assert.match(anchor, /持剑的手部特写/u);
   assert.doesNotMatch(anchor, /旧错误画面描述/u);
   assert.deepEqual(before, snapshot, 'preparation must not rewrite the existing H3, task, asset or bindings');
+});
+
+test('landscape storyboard regeneration rebuilds only explicit environment and static camera facts', () => {
+  const location: Location = {
+    id: 'location-courtyard',
+    name: '雨巷庭院',
+    description: '青石巷道通向一座围墙庭院，墙边有木门和石灯。',
+    timeWeather: '夜晚，细雨',
+    lighting: '门内暖光映在湿润石板上，巷道由冷色月光照明。',
+    palette: '青灰色与柔和暖金色',
+    fixedProps: '围墙、木门、石灯和排水沟',
+    anchor: '木门位于庭院东墙，巷道沿墙向南延伸',
+    assetIds: ['courtyard-reference'],
+  };
+  const scene: Scene = {
+    id: 'scene-courtyard',
+    title: '雨巷庭院',
+    content: 'SCENE_STORY_SENTINEL：月下剑客走入庭院。',
+    summary: 'SCENE_SUMMARY_SENTINEL：两个人在雨中相遇。',
+    characterIds: [],
+    locationId: location.id,
+    propIds: [],
+    storyboardIds: [],
+    storyReferenceAssetIds: ['courtyard-reference'],
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const environmentReference: ReferenceAsset = {
+    id: 'courtyard-reference', name: '庭院环境参考', type: 'location', role: 'scene',
+    referenceRole: 'scene', dataUrl: 'data:image/png;base64,AA==', tags: [],
+    createdAt: 1, updatedAt: 1,
+  };
+  const landscapeBoard: Storyboard = {
+    ...board,
+    sceneId: scene.id,
+    sourceSceneSnapshots: [scene],
+    sourceStoryTitle: 'STORY_TITLE_SENTINEL：月下对峙',
+    sourceStoryContent: 'STORY_CONTENT_SENTINEL：月下剑客与巷口的人相对而立。',
+    globalLock: 'GLOBAL_LOCK_SENTINEL：月下剑客的衣着与身份。',
+    shots: [{ ...shot(1),
+      subject: 'SHOT_SUBJECT_SENTINEL：月下剑客站在庭院内。',
+      action: 'SHOT_ACTION_SENTINEL：月下剑客转身看向巷口。',
+      space: '青石巷道、围墙木门与庭院石灯形成连续空间。',
+      camera: '从巷口朝庭院观察的静止高位广角视点。',
+      lighting: '门内暖光映在湿润石板上，巷道由冷色月光照明。',
+    }],
+  };
+  const landscapeTask: ImageGenerationTask = {
+    ...original,
+    id: 'landscape-task',
+    name: '雨巷庭院风景场景',
+    assetKind: 'storyboard',
+    imageVariant: 'landscape',
+    sourceStoryboardId: landscapeBoard.id,
+    sourceShotId: 'shot-1',
+    imageGenerationMode: 'text-to-image',
+    prompt: '旧有人物画面的最终提示词',
+    conversionSource: '旧人物资料',
+    conversionIdentityContext: '旧人物身份资料',
+    converterSystemPrompt: '旧分镜规则',
+    imagePromptRuleSetId: 'old-rule',
+    imagePromptPresetId: 'old-preset',
+  };
+  const current: Project = {
+    ...project(),
+    storyboards: [landscapeBoard],
+    locations: [location],
+    scenes: [scene],
+    assets: [environmentReference],
+    generationTasks: [landscapeTask],
+  };
+
+  assert.equal(canReconvertStoryboardImageTask(landscapeTask, current), true);
+  const seed = prepareCurrentShotImageRegenerationTask(landscapeTask, current);
+  assert.equal(seed.imageVariant, 'landscape');
+  assert.equal(seed.conversionIdentityContext, '');
+  assert.deepEqual(seed.referenceAssetIds, ['courtyard-reference']);
+  assert.match(seed.conversionSource || '', /青石巷道通向一座围墙庭院/u);
+  assert.match(seed.conversionSource || '', /从巷口朝庭院观察的静止高位广角视点/u);
+  assert.doesNotMatch(
+    seed.conversionSource || '',
+    /SCENE_STORY_SENTINEL|SCENE_SUMMARY_SENTINEL|STORY_TITLE_SENTINEL|STORY_CONTENT_SENTINEL|GLOBAL_LOCK_SENTINEL|SHOT_SUBJECT_SENTINEL|SHOT_ACTION_SENTINEL|月下剑客/u,
+  );
+  assert.match(seed.negativePrompt || '', /people.*characters/u);
+
+  const replay = resolveImageRegenerationSource(seed, current);
+  assert.equal(replay.conversionIdentityContext, '');
+  assert.deepEqual(replay.referenceAssetIds, ['courtyard-reference']);
 });
 
 test('one current-shot task converts once, submits once and appends a separate result', async () => {

@@ -5,6 +5,8 @@ import {
   getSequencePromptHandoffStatus,
   isSequencePromptHandoffCurrent,
   normalizeSequencePromptHandoffStamp,
+  resealFollowingHandoffIfPreviousTailUnchanged,
+  retainSavedH3ContinuityTail,
   SEQUENCE_PROMPT_HANDOFF_VERSION,
   SEQUENCE_PROMPT_HANDOFF_TIMING_VERSION,
   stampSequencePromptHandoff,
@@ -318,5 +320,43 @@ assert.equal(malformedNormalized.project.storyboards[1].sequencePromptHandoff, u
 assert.notEqual(getSequencePromptHandoffStatus(malformedNormalized.project.storyboards[1], malformedNormalized.project).kind, 'current');
 assert.equal(project.assets.length, 0);
 assert.equal(project.generationTasks.length, 0);
+
+const savedTailPrompt = [
+  'integrated_multimodal_description:',
+  '[Shot 1] 开场旧动作。',
+  '[Shot 2] At 00:10.000, 末镜仍停在玻璃外。',
+  'overall_soundscape: N/A',
+  'non_diegetic_music: N/A',
+].join('\n');
+const rewrittenTailPrompt = savedTailPrompt
+  .replace('[Shot 1] 开场旧动作。', '[Shot 1] 本段0.00–0.50秒接上段。从0.50秒起推进。')
+  .replace('[Shot 2] At 00:10.000, 末镜仍停在玻璃外。', '[Shot 2] At 00:10.000, 末镜被改写成另一动作。');
+assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, rewrittenTailPrompt), savedTailPrompt
+  .replace('[Shot 1] 开场旧动作。', '[Shot 1] 本段0.00–0.50秒接上段。从0.50秒起推进。'));
+const differentShotCount = `${rewrittenTailPrompt}\n[Shot 3] At 00:12.000, 新增镜头。`;
+assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, differentShotCount), differentShotCount);
+
+const parentPrompt = alignedProject.storyboards[0].officialPromptZh!;
+const shot2At = parentPrompt.indexOf('[Shot 2]');
+assert.ok(shot2At > 0, 'fixture parent has a later shot for the tail basis');
+const openedParent = {
+  ...alignedProject.storyboards[0],
+  officialPromptZh: `${parentPrompt.slice(0, shot2At)}开场已接上段。\n${parentPrompt.slice(shot2At)}`,
+};
+openedParent.targetOutput = { ...openedParent.targetOutput!, prompt: openedParent.officialPromptZh };
+const openedProject = { ...alignedProject, storyboards: [openedParent, ...alignedProject.storyboards.slice(1)] };
+assert.equal(getSequencePromptHandoffStatus(aligned, openedProject).kind, 'stale');
+const resealedProject = resealFollowingHandoffIfPreviousTailUnchanged(alignedProject, openedProject, openedParent.id);
+assert.equal(getSequencePromptHandoffStatus(resealedProject.storyboards[1], resealedProject).kind, 'current');
+assert.equal(resealedProject.storyboards[1].officialPromptZh, aligned.officialPromptZh);
+const changedTailParent = {
+  ...alignedProject.storyboards[0],
+  officialPromptZh: parentPrompt.replace('REVIEWED_DELIVERY_TAIL', 'REVIEWED_DELIVERY_TAIL_CHANGED'),
+};
+changedTailParent.targetOutput = { ...changedTailParent.targetOutput!, prompt: changedTailParent.officialPromptZh };
+const changedTailProject = { ...alignedProject, storyboards: [changedTailParent, ...alignedProject.storyboards.slice(1)] };
+const unchangedChild = resealFollowingHandoffIfPreviousTailUnchanged(alignedProject, changedTailProject, changedTailParent.id);
+assert.equal(unchangedChild.storyboards[1].sequencePromptHandoff, aligned.sequencePromptHandoff);
+assert.equal(getSequencePromptHandoffStatus(unchangedChild.storyboards[1], unchangedChild).kind, 'stale');
 
 console.log('PASS sequence prompt handoff: read-only evidence vs subsecond opening timing, old-stamp compatibility without auto-upgrade, final reviewed text, exact predecessor, bound provenance, revision restore and storage round-trip.');

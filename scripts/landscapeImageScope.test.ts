@@ -4,7 +4,7 @@ import { buildImagePrompt } from '../src/promptEngine';
 import { getImageVariantGenerationSpec, imageWorkbenchEntityToForm, ordinaryImageVariantConverterRule, ordinaryImageVariantNegativePrompt } from '../src/imageGeneration';
 import { buildImagePromptIdentityContext } from '../src/imagePromptIdentityContext';
 import { IMAGE_PROMPT_LANDSCAPE_SCOPE_CONTRACT, LANDSCAPE_IMAGE_NEGATIVE_PROMPT, buildLandscapeImageSource, isLandscapeImageRequest } from '../src/imageLocationScope';
-import { IMAGE_PROMPT_NAMED_IDENTITY_CONTRACT, IMAGE_PROMPT_VISIBLE_CHARACTER_IDENTITY_CONTRACT, buildImagePromptConverterSystemPrompt, gptImage25MicroNsfwConverterExtraRule, normalizeImagePromptRulesState, resolveImagePromptSelection, type ImagePromptBackend } from '../src/imagePromptRules';
+import { IMAGE_PROMPT_NAMED_IDENTITY_CONTRACT, IMAGE_PROMPT_PROPORTION_CONTRACT, IMAGE_PROMPT_VISIBLE_CHARACTER_IDENTITY_CONTRACT, buildImagePromptConverterSystemPrompt, gptImage25MicroNsfwConverterExtraRule, isNarrativeImageRequest, normalizeImagePromptRulesState, resolveImagePromptSelection, type ImagePromptBackend } from '../src/imagePromptRules';
 import { createInitialState } from '../src/storage';
 import type { ImageVariant, Location, Project } from '../src/types';
 
@@ -26,12 +26,13 @@ const makeProject = (): Project => ({
   characters: [], locations: [structuredClone(location)], props: [], scenes: [], storyboards: [], sequencePlans: [], assets: [], generationTasks: [],
 });
 
-test('landscape scope is selected only by the explicit location and variant pair', () => {
+test('landscape scope is selected only by an explicit landscape variant on a location or storyboard', () => {
   assert.equal(isLandscapeImageRequest('location', 'landscape'), true);
   for (const variant of [undefined, 'snapshot', 'first-frame', 'last-frame', 'storyboard-frame', 'portrait'] as Array<ImageVariant | undefined>) {
     assert.equal(isLandscapeImageRequest('location', variant), false);
   }
-  for (const kind of ['character', 'character-private', 'character-sheet', 'prop', 'storyboard', 'grid']) {
+  assert.equal(isLandscapeImageRequest('storyboard', 'landscape'), true);
+  for (const kind of ['character', 'character-private', 'character-sheet', 'prop', 'grid']) {
     assert.equal(isLandscapeImageRequest(kind, 'landscape'), false);
   }
 });
@@ -85,11 +86,23 @@ test('landscape bypasses story and identity context even when a caller supplies 
     sourceStoryTitle: '旧分镜', sourceStoryContent: 'BOARD_ACTION_SENTINEL：岚星站在吧台边。',
   }, { assetKind: 'location', imageVariant: 'landscape' });
   assert.equal(context, '');
+  assert.equal(buildImagePromptIdentityContext(project, ['岚星'], undefined, {
+    assetKind: 'storyboard', imageVariant: 'landscape',
+  }), '');
   assert.equal(JSON.stringify(project), before);
   for (const variant of ['snapshot', 'first-frame'] as const) {
     assert.match(buildImagePromptIdentityContext(project, [], undefined, { assetKind: 'location', imageVariant: variant }), /FULL_STORY_SENTINEL/u);
   }
   assert.match(buildImagePromptIdentityContext(project, ['岚星'], undefined, { assetKind: 'character', imageVariant: 'portrait' }), /当前指定人物姓名/u);
+});
+
+test('storyboard landscape conversion uses empty-environment rules without narrative or body contracts', () => {
+  const selection = resolveImagePromptSelection({ backend: 'openai', assetKind: 'storyboard', imageVariant: 'landscape' });
+  const system = buildImagePromptConverterSystemPrompt(selection, '', 'landscape');
+  assert.equal(isNarrativeImageRequest('storyboard', 'landscape'), false);
+  assert.ok(system.includes(IMAGE_PROMPT_LANDSCAPE_SCOPE_CONTRACT));
+  assert.equal(system.includes(IMAGE_PROMPT_PROPORTION_CONTRACT), false);
+  assert.doesNotMatch(system, /这是同一场面的单帧生图编译/u);
 });
 
 test('current landscape directions and negative prompts target empty environments only', () => {

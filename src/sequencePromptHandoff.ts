@@ -110,6 +110,23 @@ const text = (value: unknown): string => typeof value === 'string' ? value : '';
 // semantically altered prompt appear equivalent to the saved AI result.
 const promptText = (value: unknown): string => text(value).replace(/\r\n?/gu, '\n').trim();
 const promptHash = (value: string): string => sourceContentHash(promptText(value));
+
+const shotMarkerList = (prompt: string): string[] => [...prompt.matchAll(/\[Shot (\d+)\]/gu)].map((match) => match[1]);
+
+/** Continuity repair may change the opening shot. The already reviewed later
+ * shots and sound sections stay, so the next segment's last-shot basis does
+ * not move when the model also rewrites them. */
+export const retainSavedH3ContinuityTail = (savedPrompt: string, deliveredPrompt: string): string => {
+  const savedMarkers = shotMarkerList(savedPrompt);
+  const deliveredMarkers = shotMarkerList(deliveredPrompt);
+  if (savedMarkers.length < 2 || savedMarkers.join(',') !== deliveredMarkers.join(',')) return deliveredPrompt;
+  const savedAt = savedPrompt.indexOf('[Shot 2]');
+  const deliveredAt = deliveredPrompt.indexOf('[Shot 2]');
+  if (savedAt < 0 || deliveredAt < 0) return deliveredPrompt;
+  const savedFrom = savedAt > 0 && savedPrompt[savedAt - 1] === '\n' ? savedAt - 1 : savedAt;
+  const deliveredFrom = deliveredAt > 0 && deliveredPrompt[deliveredAt - 1] === '\n' ? deliveredAt - 1 : deliveredAt;
+  return deliveredPrompt.slice(0, deliveredFrom) + savedPrompt.slice(savedFrom);
+};
 const finitePositive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** This selects literal shot blocks by protocol, not characters/actions. A
@@ -392,3 +409,38 @@ export const getSequencePromptHandoffStatus = (
 export const isSequencePromptHandoffCurrent = (board: Storyboard, project: HandoffProject, format: 'h3' | 'seedance' = 'h3'): boolean => (
   ['not-sequence', 'first', 'current'].includes(getSequencePromptHandoffStatus(board, project, format).kind)
 );
+
+const lastShotKey = (shot: NonNullable<SequencePromptHandoffContext['previousLastShot']>): string => (
+  JSON.stringify([shot.marker, shot.startSec, shot.endSec, promptText(shot.prompt)])
+);
+
+/** Opening-only edits change the full previous prompt hash. A follower that
+ * was already aligned stays aligned when that previous last shot is unchanged. */
+export const resealFollowingHandoffIfPreviousTailUnchanged = <T extends HandoffProject>(
+  before: T, after: T, repairedBoardId: string, format: 'h3' | 'seedance' = 'h3',
+): T => {
+  if (format !== 'h3') return after;
+  let storyboards = after.storyboards;
+  let changed = false;
+  for (const board of after.storyboards) {
+    if (board.id === repairedBoardId || !board.sequencePlanId || !board.segmentId
+      || board.sequencePromptHandoff?.previousStoryboardId !== repairedBoardId) continue;
+    const beforeBoard = before.storyboards.find((item) => item.id === board.id);
+    if (!beforeBoard || getSequencePromptHandoffStatus(beforeBoard, before, format).kind !== 'current') continue;
+    const previousBuild = buildSequencePromptHandoff(before, board.sequencePlanId, board.segmentId, format);
+    const nextBuild = buildSequencePromptHandoff(after, board.sequencePlanId, board.segmentId, format);
+    const previousShot = previousBuild.context?.previousLastShot;
+    const nextShot = nextBuild.context?.previousLastShot;
+    if (!previousShot || !nextShot || nextBuild.issue || !nextBuild.context
+      || previousBuild.context?.previousPromptKind !== nextBuild.context.previousPromptKind
+      || lastShotKey(previousShot) !== lastShotKey(nextShot)) continue;
+    try {
+      const resealed = stampSequencePromptHandoff(board, nextBuild.context);
+      storyboards = storyboards.map((item) => item.id === board.id ? resealed : item);
+      changed = true;
+    } catch {
+      // A changed timing contract stays stale until an explicit repair.
+    }
+  }
+  return changed ? { ...after, storyboards } : after;
+};

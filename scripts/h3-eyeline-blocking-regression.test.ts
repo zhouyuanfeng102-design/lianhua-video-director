@@ -187,24 +187,23 @@ const result = await regenerateSequenceReferencePrompt({
   request: async (_system, user, stage) => {
     stages.push(stage);
     if (stage === 'convert') {
-      const data = JSON.parse(user.match(/<video_conversion_data>\s*([\s\S]*?)\s*<\/video_conversion_data>/u)![1]);
+      const data = JSON.parse(user);
       assert.equal(data.sourceStoryContent, currentStory);
-      assert.ok(!user.includes('老师？'));
       assert.ok(!user.includes('唤两人过来'));
-      assert.equal(data.shotEvidence.length, 3);
-      assert.match(data.shotEvidence[1].plannedSpace, /许宁领先，林月在她侧后半步/u);
-      return fixedCanonical;
+      assert.deepEqual(data.shots.map(({ id }: { id: string }) => id), shots.map(({ id }) => id));
+      return JSON.stringify({ speechByShot: [] });
     }
     if (stage === 'review') {
       const data = JSON.parse(user.match(/<video_staging_review_data>\s*([\s\S]*?)\s*<\/video_staging_review_data>/u)![1]);
       assert.equal(data.sourceStoryContent, currentStory);
-      assert.equal(data.adoptedVisualExpression[2].camera, fixedCamera[2]);
-      assert.equal(data.shots[2].camera, fixedCamera[2]);
-      assert.match(data.shots[2].space, /林月仍在她侧后半步/u);
-      assert.match(data.shots[2].direction, /许宁面朝陈舟，目光落在他身上/u);
-      assert.ok(!data.sourceStoryContent.includes('老师？'));
-      assert.ok(!data.sourceStoryContent.includes('转身并唤两人'));
+      assert.equal(data.shots.length, 3);
+      assert.match(data.shots[1].space, /许宁领先，林月在她侧后半步/u);
+      assert.equal(data.shots[2].camera, oldCameras[2]);
+      assert.deepEqual(data.scheduledDialogueByShot.map(({ speech }: { speech: unknown[] }) => speech), [[], [], []]);
+      assert.ok(!user.includes('老师？'));
+      assert.ok(!user.includes('唤两人过来'));
       return JSON.stringify({
+        canonicalPrompt: fixedCanonical,
         h3Prompt: [
           'integrated_multimodal_description:',
           '[Shot 1] 陈舟在槐树下等候。',
@@ -214,6 +213,7 @@ const result = await regenerateSequenceReferencePrompt({
           'non_diegetic_music: N/A',
         ].join('\n'),
         identityBindings: { version: 1, characters: [] },
+        characterParticipation: { version: 1, characters: [] },
       });
     }
     const translation = JSON.parse(user) as { slots: Array<{ id: string; sourceText: string }> };
@@ -227,11 +227,16 @@ const result = await regenerateSequenceReferencePrompt({
 });
 
 assert.deepEqual(stages, ['convert', 'review', 'translate']);
+assert.deepEqual(result.shots.map(({ id, startSec, endSec }) => ({ id, startSec, endSec })),
+  shots.map(({ id, startSec, endSec }) => ({ id, startSec, endSec })));
+assert.deepEqual(result.shots.map(({ dialogue }) => dialogue), ['无', '无', '无']);
 assert.equal(result.shots[2].camera, fixedCamera[2]);
 assert.ok(result.officialPromptZh?.includes('从陈舟肩旁稍偏侧拍'));
 assert.ok(result.officialPromptEn?.includes('over Chen Zhou’s shoulder'));
 assert.ok(!result.officialPromptZh?.includes('老师？'));
 assert.ok(!result.officialPromptEn?.includes('老师？'));
+assert.doesNotMatch(result.officialPromptZh || '', /<d>/u);
+assert.doesNotMatch(result.officialPromptEn || '', /<d>/u);
 assert.match(result.shots[2].space || '', /林月仍在她侧后半步/u);
 assert.match(result.shots[2].direction || '', /许宁面朝陈舟，目光落在他身上/u);
 console.log('H3 eyeline and blocking regression passed.');

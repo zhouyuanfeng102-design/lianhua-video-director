@@ -84,13 +84,13 @@ test('空manifest五图的用途与人物身份到达实际RunningHub提示词�
     assert.match(result.draft.prompt, /partially_preserved/u);
     assert.match(result.draft.prompt, language === 'zh'
       ? /锁住的衣服是这张图里已经穿的那一套/u
-      : /locks features and the clothes already in that picture/u);
+      : /locks the features on this person's own face and the clothes already worn on this person's body/u);
     assert.match(result.draft.prompt, language === 'zh'
       ? /腰头敞开，布褪到该部位下面/u
       : /its fastening open and the cloth resting below that part/u);
     assert.match(result.draft.prompt, language === 'zh'
-      ? /尾巴、兽耳、翅膀、角、爪只留在已绑定的那一个姓名身上/u
-      : /tail, animal ears, wings, horns, or claws in a character picture remain on the one named person/u);
+      ? /长在这个人自己头上或身上的尾巴、兽耳、翅膀、角、爪只留在已绑定的那一个姓名身上[\s\S]*卡通标志不长在头上/u
+      : /remain on the one named person only when they grow from that person's own head or body[\s\S]*stay off the head and off the chest/u);
     if (language === 'en') assert.match(result.draft.prompt, /Fabric that is pulled or slid remains those same clothes/u);
     assert.match(result.draft.prompt, language === 'zh'
       ? /不把参考图的正脸贴到后脑上/u

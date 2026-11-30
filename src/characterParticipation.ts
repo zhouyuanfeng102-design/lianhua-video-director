@@ -404,6 +404,6 @@ export const CHARACTER_PARTICIPATION_RULE = [
   '同步返回characterParticipation:{"version":1,"characters":[{"characterId":"已有ID","name":"对应原名","presence":"visible","shotIndex":1,"evidence":"逐字复制本次H3该镜中实际参与的短句","speaking":false}]}。这不是H3新增section。逐镜阅读全文，登记本段实际出现或被提及的已知人物；同一人物可跨镜重复，同镜同参与类型不重复。',
   'presence由你结合镜头语义判断：visible为真实入画（包括远景、背影、小比例、静默、后镜首次出现）；offscreen为画外行动者或画外发声者；mentioned为对白/回忆/地点方向等只提名字、未实际出场。画面焦点不是完整演员表；不能只登记首镜主角，也不能把所有资料人物塞入画面。evidence须逐字存在于所填shotIndex的H3正文，不能拿人物档案或旧原文冒充出场证据。',
   '先根据characterIdentityFacts的ID、原名、已确认aliases与具体形态确认对应；身份未揭示时仍保持正文原称呼，元数据可关联已知ID。没有唯一依据不得猜ID或合并形态；尚未有资料的人物保留正文原称呼，不伪造ID。speaking只表示本镜实际发声，mentioned不得为true。',
-  '所有visible人物以及speaking=true的人物都必须在identityBindings拥有对应唯一记录和纯身份句；远景、静默或稍后才出场不能省略。身份句写在其首次实际需要的镜头内，full-reference可写subject_definitions。offscreen不因有身份档案就改成入画，mentioned无需视觉绑定；不要为了通过检查改写参与类型或删人物。',
+  '对已确认对应characterIdentityFacts的人物，凡visible或speaking=true，都必须在identityBindings拥有对应唯一记录和纯身份句；远景、静默或稍后才出场不能省略。身份句写在其首次实际需要的镜头内，full-reference可写subject_definitions。未建档的可见临时人物保留在逐镜正文中，characterParticipation和identityBindings.characters只登记已有ID的人物。offscreen不因有身份档案就改成入画，mentioned无需视觉绑定；不要为了通过检查改写参与类型或删人物。',
   '同一次回答内对照最终H3逐镜自检人物参与和身份绑定是否遗漏、引用错误或把对白提及误当出镜；新正文与这些记录作为一次完整交付同步返回，不增加剧情或另行输出检查报告。',
 ].join('\n');

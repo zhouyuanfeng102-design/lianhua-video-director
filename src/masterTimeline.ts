@@ -603,9 +603,12 @@ export function applyConvertedPromptToShots(
       return value || undefined;
     };
     const camera = fieldValue('镜头：');
+    const dialogue = fieldValue('台词：');
     const space = options?.syncPresentationFields ? fieldValue('空间：') : undefined;
+    const lighting = options?.syncPresentationFields ? fieldValue('光影：') : undefined;
     const direction = options?.syncPresentationFields ? fieldValue('方向：') : undefined;
     const performance = options?.syncPresentationFields ? fieldValue('表演：') : undefined;
+    const sound = options?.syncPresentationFields ? fieldValue('音效：') : undefined;
     return {
       ...shot,
       startSec: entry.startSec,
@@ -613,9 +616,12 @@ export function applyConvertedPromptToShots(
       subject,
       action,
       ...(camera ? { camera } : {}),
+      ...(dialogue !== undefined ? { dialogue } : {}),
       ...(space ? { space } : {}),
+      ...(lighting ? { lighting } : {}),
       ...(direction ? { direction } : {}),
       ...(performance ? { performance } : {}),
+      ...(sound ? { sound } : {}),
       prompt: entry.prompt,
     };
   });

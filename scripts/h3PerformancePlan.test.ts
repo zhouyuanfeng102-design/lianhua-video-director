@@ -55,6 +55,34 @@ assert.match(H3_PERFORMANCE_DELIVERY_RULE, /人已经靠着家具时，第一句
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /手里的衣领是这一套的衣领/u);
 assert.match(H3_IDENTITY_BINDINGS_RULE, /写上的是已经穿在身上的那一套/u);
 
+test('a model written line is kept and not followed by a wordless stamp', () => {
+  const line = '这道第三题，先看这一步。';
+  const rendered = renderH3PerformancePlan({
+    plan: {
+      version: 1, timeBase: 'clip', descriptionLanguage: 'zh',
+      characters: [{ characterId: 'lead', name: '主角' }, { characterId: 'sister', name: '妹妹' }],
+      shots: [{
+        shotIndex: 1, startSec: 0, visualDescription: '书桌侧面。',
+        events: [{
+          eventId: 'explain', kind: 'visual', startSec: 0.5, endSec: 3,
+          description: `主角一边把左手从桌面收下。主角说：<d>[Chinese] ${line}</d>`,
+          silentCharacterIds: ['lead', 'sister'],
+          soundDescription: '瓶盖发出很轻的一声嘶。',
+        }],
+      }],
+      overallSoundscape: '', nonDiegeticMusic: 'N/A',
+    },
+    characters: [
+      { characterId: 'lead', name: '主角', referenceAnchor: '主角' },
+      { characterId: 'sister', name: '妹妹', referenceAnchor: '妹妹' },
+    ],
+    language: 'zh',
+  });
+  assert.match(rendered.body, /<d>\[Chinese\] 这道第三题，先看这一步。<\/d>/u);
+  assert.doesNotMatch(rendered.body, /你看这道题|你看这道第三题|保持无言/u);
+  assert.match(rendered.body, /瓶盖发出很轻的一声嘶/u);
+});
+
 test('segment 4 converts the declared shot clock once and never voices the source observation', () => {
   const untouched = JSON.stringify(segment4);
   const rendered = renderH3PerformancePlan({ plan: segment4, characters, language: 'zh' });

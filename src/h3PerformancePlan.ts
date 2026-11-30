@@ -17,7 +17,7 @@ const readableReaction = (value: unknown): value is H3PerformanceReaction => obj
   && typeof value.characterId === 'string' && typeof value.description === 'string'
   && (value.presence === undefined || value.presence === 'visible' || value.presence === 'offscreen');
 
-const readableEvent = (value: unknown): value is H3PerformanceEvent => {
+export const isH3PerformanceEvent = (value: unknown): value is H3PerformanceEvent => {
   if (!object(value) || typeof value.eventId !== 'string' || !optionalString(value.sourceFact)
     || !optionalTime(value.startSec) || !optionalTime(value.endSec)) return false;
   if (value.kind === 'visual') return typeof value.description === 'string'
@@ -46,7 +46,7 @@ export const parseH3PerformancePlan = (value: unknown): H3PerformancePlan | unde
     && optionalString(entry.name) && (entry.presence === undefined || entry.presence === 'visible' || entry.presence === 'offscreen')
     && optionalString(entry.voiceDescription)))) return undefined;
   if (!value.shots.every((shot) => object(shot) && finite(shot.shotIndex) && finite(shot.startSec)
-    && typeof shot.visualDescription === 'string' && Array.isArray(shot.events) && shot.events.every(readableEvent))) return undefined;
+    && typeof shot.visualDescription === 'string' && Array.isArray(shot.events) && shot.events.every(isH3PerformanceEvent))) return undefined;
   return normalizeH3PerformancePlan(value as unknown as H3PerformancePlan);
 };
 
@@ -106,6 +106,8 @@ export interface RenderH3PerformancePlanInput {
   pictureStyle?: string;
   /** Fixed clip length used by the official first/last-frame alignment line. */
   durationSec?: number;
+  /** A separately authored speech schedule already uses the clip clock. */
+  preserveSpeechTiming?: boolean;
   summary?: string;
   retentionAnalysis?: string;
 }
@@ -281,9 +283,9 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   });
   const events: H3IdentityEventBinding[] = [];
 
-  const reactions = (event: H3PerformanceVoiceEvent): string[] => {
+  const reactions = (event: H3PerformanceVoiceEvent, speaking: ReadonlySet<string>): string[] => {
     const output: string[] = [];
-    const listeners = unique(event.listenerCharacterIds || []).filter((id) => !event.speakerCharacterIds.includes(id));
+    const listeners = unique(event.listenerCharacterIds || []).filter((id) => !speaking.has(id));
     for (const id of listeners) {
       const reaction = event.reactions?.find((item) => item.characterId === id);
       const noLip = reaction?.presence === 'visible'
@@ -292,7 +294,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
     }
     for (const reaction of event.reactions || []) {
       if (!reaction.description.trim()) continue;
-      const speaker = event.speakerCharacterIds.includes(reaction.characterId);
+      const speaker = speaking.has(reaction.characterId);
       const state = speaker ? '' : (en ? ' remains silent' : '保持静默');
       output.push(sentence(`${label(reaction.characterId)}${state}: ${reaction.description}`, language));
     }
@@ -315,16 +317,27 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   }, '');
   const renderEvent = (event: H3PerformanceEvent, shot: H3PerformancePlan['shots'][number]): string => {
     const output: string[] = [];
+    const speaking = new Set(shot.events.flatMap((other) =>
+      other.kind === 'speech' && other.channel === 'on-screen' && (other.startSec ?? shot.startSec) < (event.endSec ?? Infinity)
+        && (event.startSec ?? shot.startSec) < (other.endSec ?? Infinity)
+        ? other.speakerCharacterIds : []));
     if (event.kind === 'visual') {
-      if (event.description.trim()) output.push(sentence(time(event) + event.description, language));
-      const silentActors = unique(event.silentCharacterIds || [])
+      const declaredSilent = unique(event.silentCharacterIds || [])
         .filter((id) => entries.has(id) || descriptions.get(id)?.name);
-      if (silentActors.length) {
+      const wordless = (performers: string, count: number) => en
+        ? `${performers} ${count === 1 ? 'remains' : 'remain'} wordless during this action.`
+        : `${performers}在这个动作中保持无言。`;
+      // Some authors repeat the renderer's own silence sentence in the action
+      // prose. Serialize that exact structured declaration only once.
+      const description = declaredSilent.length
+        ? [names(declaredSilent), declaredSilent.map(name).join(en ? ' and ' : '与')]
+          .reduce((text, actors) => text.split(wordless(actors, declaredSilent.length)).join('').trim(), event.description)
+        : event.description;
+      if (description.trim()) output.push(sentence(time(event) + description, language));
+      const silentActors = declaredSilent.filter((id) => !speaking.has(id));
+      if (silentActors.length && !/<d>/u.test(event.description)) {
         const timing = output.length ? '' : time(event);
-        const performers = names(silentActors);
-        output.push(en
-          ? `${timing}${performers} ${silentActors.length === 1 ? 'remains' : 'remain'} wordless during this action.`
-          : `${timing}${performers}在这个动作中保持无言。`);
+        output.push(timing + wordless(names(silentActors), silentActors.length));
       }
       if (event.soundDescription?.trim()) output.push(sentence(event.soundDescription, language));
       const rendered = output.join(en ? ' ' : '');
@@ -332,6 +345,12 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       return rendered;
     }
 
+    // Overlapping off-screen voices still count as speakers for audio roles.
+    for (const other of shot.events) {
+      if (other.kind !== 'speech' || (other.startSec ?? shot.startSec) >= (event.endSec ?? Infinity)
+        || (event.startSec ?? shot.startSec) >= (other.endSec ?? Infinity)) continue;
+      for (const id of other.speakerCharacterIds) speaking.add(id);
+    }
     const narration = event.channel === 'voiceover';
     const unseen = narration || event.channel === 'off-screen' || event.channel === 'inner-voice';
     const spokenNames = (ids: readonly string[]): string => {
@@ -360,10 +379,10 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       const action = authored(event.speakerAction);
       if (action) output.push(sentence(action, language));
     }
-    output.push(...reactions(event));
+    for (const id of event.speakerCharacterIds) speaking.add(id);
+    output.push(...reactions(event, speaking));
     const speakerFaceHidden = /脸朝下|后脑朝向镜头|后脑对着镜头|back of the head/u.test(shot.visualDescription || '');
     if (event.kind === 'speech' && !unseen && !speakerFaceHidden) {
-      const speaking = new Set(event.speakerCharacterIds);
       const roster = plan.characters?.length
         ? plan.characters.filter((entry) => entry.presence !== 'offscreen').map((entry) => entry.characterId)
         : input.characters.filter((entry) => descriptions.get(entry.characterId)?.presence !== 'offscreen').map((entry) => entry.characterId);
@@ -409,10 +428,11 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       identityShotIndex.set(entry.characterId, found >= 0 ? found : 0);
     }
   }
+  const canAdjustTiming = (event: H3PerformanceEvent) => !input.preserveSpeechTiming || event.kind !== 'speech';
   plan.shots.forEach((shot, index) => {
     const windowStart = shot.startSec;
     const windowEnd = plan.shots[index + 1]?.startSec;
-    const timed = shot.events.filter((event) => (event.startSec ?? windowStart) < windowStart - 0.001);
+    const timed = shot.events.filter((event) => canAdjustTiming(event) && (event.startSec ?? windowStart) < windowStart - 0.001);
     if (timed.length) {
       const spans = timed.map((event) => Math.max(0.4, (event.endSec ?? event.startSec ?? windowStart) - (event.startSec ?? windowStart)));
       const available = windowEnd !== undefined ? Math.max(0.4 * timed.length, windowEnd - windowStart) : spans.reduce((sum, span) => sum + span, 0);
@@ -430,7 +450,8 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   });
   const clipEnd = Number.isFinite(input.durationSec) && (input.durationSec || 0) > 0 ? Number(input.durationSec) : undefined;
   if (clipEnd) {
-    const timedEvents = plan.shots.flatMap((shot) => shot.events.filter((event) => event.startSec !== undefined || event.endSec !== undefined));
+    const timedEvents = plan.shots.flatMap((shot) => shot.events.filter((event) =>
+      canAdjustTiming(event) && (event.startSec !== undefined || event.endSec !== undefined)));
     const lastSpoken = Math.max(0, ...timedEvents.map((event) => event.endSec ?? event.startSec ?? 0));
     if (lastSpoken > clipEnd + 0.001) {
       const scale = clipEnd / lastSpoken;

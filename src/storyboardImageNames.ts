@@ -42,7 +42,7 @@ export const storyboardImageBoardLabel = (storyboardId: string): string => {
 export const buildStoryboardImageBaseName = (
   storyboard: Pick<Storyboard, 'id' | 'sourceStoryTitle' | 'segmentIndex'>,
   shotIndex: number,
-  purpose: 'first-frame' | 'last-frame' | 'storyboard-shot',
+  purpose: 'first-frame' | 'last-frame' | 'storyboard-shot' | 'landscape-scene',
   projectName?: string,
   customFrame?: Pick<StoryboardImageFrameMetadata, 'imageFrameIndex' | 'imageFrameCount'>,
 ): string => {
@@ -53,6 +53,7 @@ export const buildStoryboardImageBaseName = (
     : '';
   const frame = purpose === 'first-frame' ? '首帧'
     : purpose === 'last-frame' ? '尾帧'
+      : purpose === 'landscape-scene' ? `第 ${shotIndex} 镜风景场景`
       : customFrame?.imageFrameIndex && customFrame.imageFrameCount
         ? `第 ${shotIndex} 镜 · 第 ${customFrame.imageFrameIndex}/${customFrame.imageFrameCount} 张分镜图片`
       : `第 ${shotIndex} 镜分镜图片`;

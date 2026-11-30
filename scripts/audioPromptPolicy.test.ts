@@ -25,7 +25,7 @@ import { H3_DIALOGUE_FORMAT_RULE, H3_FINAL_BODY_FORMAT_RULE } from '../src/h3Pro
 import { H3_PERFORMANCE_DELIVERY_RULE } from '../src/h3IdentityBindings';
 import { VIDEO_DIALOGUE_STAGING_RULE } from '../src/videoConversionRules';
 import { SEEDANCE_CHINESE_WRITER_RULE } from '../src/seedancePromptRules';
-import { SPOKEN_CUE_CONTENT_RULE } from '../src/videoInteractionRules';
+import { SPOKEN_CUE_CONTENT_RULE, STORY_SPOKEN_CONTENT_RULE } from '../src/videoInteractionRules';
 
 assert.match(AUDIO_PROMPT_RULE, /新生成默认仅剧情内声音.*non_diegetic_music写N\/A/u);
 assert.match(AUDIO_PROMPT_RULE, /只有用户在本次请求中明确要求非叙事配乐.*才可写入non_diegetic_music/u);
@@ -112,7 +112,7 @@ for (const rule of [H3_FINAL_BODY_FORMAT_RULE, H3_PERFORMANCE_DELIVERY_RULE]) {
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /按原剧情和已有角色关系把实际听者写入listenerCharacterIds/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /speakerAction（人在画面里时只写身体/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /人不在这一镜时只写人留在画面外/u);
-assert.match(H3_PERFORMANCE_DELIVERY_RULE, /人在画面里照面说话时，在speakerAction里写胸口和眼睛留在这一句的听者身上。旁边其他人留在原位，不成为这一句的朝向对象。.*?摄影机在两人连线的侧面。/u);
+assert.match(H3_PERFORMANCE_DELIVERY_RULE, /人在画面里照面说话、两人胸口已经相对且他不在她身后时，在speakerAction里写胸口和眼睛留在这一句的听者身上。他留在她身后时，speakerAction写嘴留在她的后颈或耳侧，眼睛留在她的后颈。旁边其他人留在原位，不成为这一句的朝向对象。.*?摄影机在两人连线的侧面。/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /channel为off-screen、voiceover或inner-voice时.*speakerAction不写胸口、眼睛或画面里的嘴/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /每个vocal只归属实际发生的事件和镜头及其时间范围/u);
 
@@ -151,6 +151,14 @@ assert.match(NO_DIALOGUE_PERFORMANCE_RULE, /原文明确说话人和话题、但
 assert.match(SPOKEN_CUE_CONTENT_RULE, /明确话题、对象、回应目的或信息是原剧情已经成立的发话事件/u);
 assert.match(SPOKEN_CUE_CONTENT_RULE, /最短自然完整句.*不能把话题摘要原样塞进dialogue/u);
 assert.match(SPOKEN_CUE_CONTENT_RULE, /没有词语或沟通目的的声音位置说明，不创建可朗读台词/u);
+assert.match(SPOKEN_CUE_CONTENT_RULE, /讲、讲解、继续讲、边写边讲、边做边讲与一路说着相同/u);
+assert.match(SPOKEN_CUE_CONTENT_RULE, /讲到第三题就只说到这一题/u);
+assert.match(NO_DIALOGUE_PERFORMANCE_RULE, /像「门内的人低声应门」要写成口中的「进来。」一样/u);
+assert.match(H3_PERFORMANCE_DELIVERY_RULE, /像应门写成「进来。」一样/u);
+assert.match(H3_PERFORMANCE_DELIVERY_RULE, /这一条必须是speech，不能写成visual/u);
+assert.match(SPOKEN_CUE_CONTENT_RULE, /这一拍的说话人记为speech/u);
+assert.match(STORY_SPOKEN_CONTENT_RULE, /继续讲、边写边讲或边做边讲/u);
+assert.match(H3_PERFORMANCE_DELIVERY_RULE, /这一拍的说话人不写入silentCharacterIds/u);
 assert.match(DIALOGUE_DELIVERY_RULE, /有明确说话人和话题但仅为转述时.*整理成自然完整台词.*不能机械复制话题摘要/u);
 assert.match(DIALOGUE_DELIVERY_RULE, /明确听者不能代说/u);
 assert.match(DIALOGUE_DELIVERY_RULE, /引号内和明确逐字原话逐字保留/u);

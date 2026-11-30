@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import * as storyboardImageHelpers from '../src/storyboardImages';
 import {
   bindStoryboardImageAsset,
+  applyStoryboardImageOutputSize,
   buildStoryboardImageAssetVisualAnchor,
   buildCustomStoryboardImageRequests,
   buildStoryboardImageRequestFromFrame,
   buildSelectedStoryboardImageRequests,
+  buildSelectedStoryboardLandscapeImageRequests,
   buildStoryboardImageRequests,
   runStoryboardImageBatch,
   selectStoryboardImageReferences,
@@ -83,6 +85,94 @@ assert.deepEqual(
   ['shot-2'],
   'selected storyboard image generation must create requests only for checked shots',
 );
+const landscapeLocation: Location = {
+  id: 'location-gate',
+  name: '月夜石门',
+  description: '青灰色石门嵌在古老院墙中，门洞通向狭长石砌甬道。',
+  timeWeather: '月夜，薄雾',
+  lighting: '冷月光照亮石阶，门缝透出柔和暖光',
+  palette: '青灰石色与少量暖金色',
+  fixedProps: '门环、两侧石灯座、墙面刻纹',
+  anchor: '石门居中，甬道在门后向远处延伸',
+  assetIds: ['landscape-reference'],
+};
+const landscapeScene: Scene = {
+  id: 'scene-gate',
+  title: '月夜石门',
+  content: 'SCENE_STORY_SENTINEL：阿莲推门进入甬道。',
+  summary: 'SCENE_SUMMARY_SENTINEL：阿莲站在门前。',
+  characterIds: [],
+  locationId: landscapeLocation.id,
+  propIds: [],
+  storyboardIds: [],
+  storyReferenceAssetIds: ['landscape-reference'],
+  createdAt: 1,
+  updatedAt: 1,
+};
+const landscapeReference: ReferenceAsset = {
+  id: 'landscape-reference',
+  name: '石门环境参考',
+  type: 'location',
+  role: 'scene',
+  referenceRole: 'scene',
+  dataUrl: 'data:image/png;base64,AA==',
+  tags: [],
+  createdAt: 1,
+  updatedAt: 1,
+};
+const landscapeCharacterReference: ReferenceAsset = {
+  id: 'character-reference',
+  name: '阿莲角色参考',
+  type: 'character',
+  role: 'character',
+  referenceRole: 'character',
+  dataUrl: 'data:image/png;base64,AA==',
+  tags: [],
+  createdAt: 1,
+  updatedAt: 1,
+};
+const landscapeStoryboard: Storyboard = {
+  ...storyboard,
+  sceneId: landscapeScene.id,
+  sourceSceneSnapshots: [landscapeScene],
+  sourceStoryTitle: 'STORY_TITLE_SENTINEL：阿莲闯入石门',
+  sourceStoryContent: 'STORY_CONTENT_SENTINEL：阿莲推开石门，走进甬道。',
+  globalLock: 'GLOBAL_LOCK_SENTINEL：阿莲的长发和衣服保持一致。',
+  shots: [makeShot(1, {
+    subject: 'SHOT_SUBJECT_SENTINEL：阿莲在石门前',
+    action: 'SHOT_ACTION_SENTINEL：阿莲推开石门',
+    space: '石门、门洞、两侧院墙与甬道构成连续的静态空间。',
+    camera: '门外低机位，沿石阶朝门洞观察。',
+    lighting: '冷月光照亮石阶，门缝透出柔和暖光。',
+    referenceAssetIds: [landscapeCharacterReference.id],
+  })],
+};
+const landscapeRequests = buildSelectedStoryboardLandscapeImageRequests(landscapeStoryboard, ['shot-1'], {
+  characters: [], locations: [landscapeLocation], props: [], scenes: [landscapeScene],
+  assets: [landscapeReference, landscapeCharacterReference],
+});
+assert.equal(landscapeRequests.length, 1);
+assert.equal(landscapeRequests[0]?.purpose, 'landscape-scene');
+assert.equal(landscapeRequests[0]?.assetKind, 'storyboard');
+assert.equal(landscapeRequests[0]?.imageVariant, 'landscape');
+assert.equal(landscapeRequests[0]?.assetRole, 'scene');
+assert.equal(landscapeRequests[0]?.referenceRole, 'scene');
+assert.deepEqual(landscapeRequests[0]?.referenceAssetIds, ['landscape-reference']);
+assert.match(landscapeRequests[0]?.name || '', /第 1 镜风景场景/u);
+assert.match(landscapeRequests[0]?.conversionSource || '', /青灰色石门嵌在古老院墙中/u);
+assert.match(landscapeRequests[0]?.conversionSource || '', /门外低机位，沿石阶朝门洞观察/u);
+assert.doesNotMatch(
+  landscapeRequests[0]?.conversionSource || '',
+  /SCENE_STORY_SENTINEL|SCENE_SUMMARY_SENTINEL|STORY_TITLE_SENTINEL|STORY_CONTENT_SENTINEL|GLOBAL_LOCK_SENTINEL|SHOT_SUBJECT_SENTINEL|SHOT_ACTION_SENTINEL|阿莲/u,
+);
+const sizedLandscapeRequest = applyStoryboardImageOutputSize(landscapeRequests[0]!, {
+  width: 1920, height: 1080, sizeOverride: true, issue: '', layoutNote: '',
+});
+assert.match(sizedLandscapeRequest.conversionSource, /单幅无人风景场景，保留地点空间结构与静态视点/u);
+assert.doesNotMatch(sizedLandscapeRequest.conversionSource, /保留镜头原有主体数量/u);
+const boundLandscapeStoryboard = bindStoryboardImageAsset(landscapeStoryboard, landscapeRequests[0]!, 'landscape-result');
+assert.deepEqual(boundLandscapeStoryboard.shots[0]?.referenceAssetIds, ['character-reference', 'landscape-result']);
+assert.deepEqual(landscapeStoryboard.shots[0]?.referenceAssetIds, ['character-reference']);
 const namingContext = {
   characters: [], locations: [], props: [], scenes: [], assets: [], projectName: '云海归舟',
 };

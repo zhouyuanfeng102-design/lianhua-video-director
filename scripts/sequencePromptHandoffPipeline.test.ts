@@ -289,6 +289,23 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
   assert.equal(JSON.stringify(board), original);
 }
 
+// A continuity repair that also rewrites later shots keeps the saved tail.
+// Only the opening shot is adopted, so the next segment's last-shot basis stays.
+{
+  const board = results[1];
+  const savedTail = board.officialPromptZh!.slice(board.officialPromptZh!.indexOf('[Shot 2]'));
+  const rewritten = board.officialPromptZh!
+    .replace('[Shot 1]', '[Shot 1] 本段0.00–0.50秒接住上段末态。')
+    .replace(savedTail, savedTail.replace('AI_FINAL_END_2', 'TAIL_REWRITTEN_BY_MODEL'));
+  const result = await generateSingleSegmentPrompt({
+    board, context, purpose: 'continuity-repair', sequenceHandoff: handoffFor(2), clean,
+    request: async (_system, _user, stage) => stage === 'review' ? delivery(rewritten) : translateSlots(_user),
+  });
+  assert.ok(result.officialPromptZh!.includes('本段0.00–0.50秒接住上段末态。'));
+  assert.equal(result.officialPromptZh!.slice(result.officialPromptZh!.indexOf('[Shot 2]')), savedTail);
+  assert.equal(result.officialPromptEnError, '');
+}
+
 // English-only translates the saved Chinese without re-reading the parent.
 {
   const board = results[1];

@@ -61,6 +61,10 @@ export default defineConfig({
           // Size modules read this technical limit during initialization.
           // It has only type imports, so keep it outside domain's runtime cycle.
           if (['imageResolution.ts', 'imageProtocol.ts'].some((file) => normalized.endsWith(`/src/${file}`))) return 'image-resolution';
+          // H3 delivery reads the scene cast rule at module initialization.
+          // This leaf is shared with the identity reader and must evaluate
+          // before either consumer, outside the domain/delivery cycle.
+          if (normalized.endsWith('/src/h3SceneCast.ts')) return 'h3-scene-cast';
           // Dossier editing is independent of the large shared project domain.
           if (['characterDossierApplication.ts', 'components/CharacterDossierApplyDialog.tsx', 'components/CharacterDossierApplyDialog.css']
             .some((file) => normalized.endsWith(`/src/${file}`))) return 'character-dossier';

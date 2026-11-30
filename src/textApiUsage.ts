@@ -59,6 +59,8 @@ const stageLabels: Readonly<Record<string, string>> = {
   'comic-source-analysis': '漫画来源识别', 'story-reference-analysis': '剧情参考图识别',
   'vision-analysis': '参考图资料识别', 'video-frame-selection': '视频末帧选择',
   'image-custom-convert': '自定义生图提示词转换', 'identity-repair': '人物图片关联修复',
+  'h3-speech-schedule': 'H3 台词编排',
+  'h3-visual-writing': 'H3 画面与音效编写',
   convert: '提示词转换', deliver: 'H3 中文提示词生成', translate: '英文提示词生成',
   review: '提示词复核', repair: '已有格式修复',
 };

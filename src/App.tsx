@@ -235,7 +235,7 @@ import {
   type OfficialH3ProjectContext,
 } from "./officialPrompt";
 import { regenerateSequenceReferencePrompt } from "./sequenceReferencePrompt";
-import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, sequencePromptHandoffEvidence } from "./sequencePromptHandoff";
+import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, resealFollowingHandoffIfPreviousTailUnchanged, sequencePromptHandoffEvidence } from "./sequencePromptHandoff";
 import { generateSingleSegmentPrompt, getSingleSegmentReferences } from "./singleSegmentPrompt";
 import { listModelProfiles, type PromptDetailMode } from "./modelProfiles";
 import {
@@ -473,6 +473,7 @@ import {
   bindStoryboardImageAsset,
   applyStoryboardImageOutputSize,
   buildSelectedStoryboardImageRequests,
+  buildSelectedStoryboardLandscapeImageRequests,
   buildStoryboardImageAssetVisualAnchor,
   buildStoryboardImageRequests,
   buildCustomStoryboardImageRequests,
@@ -9100,11 +9101,12 @@ export default function App() {
           : `第 ${segment.index} 段中文已通过校验，正在调用 API ${mode === "translate-english" ? "仅重试" : "生成"}英文版。`),
         maxOutputTokens: snapshot.settings.textApi.maxTokens,
         request: (systemPrompt, userPrompt, stage, transport) => requestTextModel(
-          withTextApiUsageContext(transport?.maxTokens !== undefined ? { ...requestTextApi, maxTokens: transport.maxTokens } : requestTextApi, {}, stage),
+          withTextApiUsageContext(transport?.maxTokens !== undefined ? { ...requestTextApi, maxTokens: transport.maxTokens } : requestTextApi,
+            {}, transport?.usageStage ?? stage),
           systemPrompt,
           userPrompt,
           operation.controller.signal,
-          { disableThinking: true, jsonObject: transport?.jsonObject, ...(stage !== "translate" && referenceImages.length ? { referenceImages } : {}) },
+          { disableThinking: true, jsonObject: transport?.jsonObject, ...(stage !== "translate" && !transport?.textOnly && referenceImages.length ? { referenceImages } : {}) },
         ),
       });
       const refreshedChinesePrompt = refreshedOfficialBoard.officialPromptZh || "";
@@ -9204,15 +9206,17 @@ export default function App() {
           refreshedBoard.activeRevisionId = after.id;
         }
         commitAccepted = true;
+        const committedProject = {
+          ...current.project,
+          storyboards: current.project.storyboards.map((candidate) => (
+            candidate.id === refreshedBoard.id ? refreshedBoard : candidate
+          )),
+          updatedAt,
+        };
         return {
           ...current,
-          project: {
-            ...current.project,
-            storyboards: current.project.storyboards.map((candidate) => (
-              candidate.id === refreshedBoard.id ? refreshedBoard : candidate
-            )),
-            updatedAt,
-          },
+          project: mode === "translate-english" ? committedProject
+            : resealFollowingHandoffIfPreviousTailUnchanged(current.project, committedProject, refreshedBoard.id),
         };
       });
       if (!commitAccepted) {
@@ -13759,6 +13763,7 @@ function reserveStoryboardImagePreparationTasks(input: {
   storyboard: Storyboard;
   size: ReturnType<typeof resolveStoryboardImageOutputSize>;
   api: AppState["settings"]["imageApi"];
+  preparationStage?: ImageGenerationTask["preparationStage"];
   trace: Partial<ImageGenerationTask>;
 }): ImageGenerationTask[] {
   if (!input.requests.length) throw new Error("没有找到可生成的分镜镜头。");
@@ -13776,7 +13781,7 @@ function reserveStoryboardImagePreparationTasks(input: {
       model: input.api.backend === "runninghub" ? selectedRunningHubImageWorkflow(input.api)?.name || "RunningHub 云端图片" : input.api.backend === "comfyui"
         ? input.api.comfyuiWorkflows?.find((workflow) => workflow.id === input.api.activeComfyuiWorkflowId)?.name || "ComfyUI Workflow"
         : input.api.model.trim(),
-      prompt: "", preparationStage: "identity",
+      prompt: "", preparationStage: input.preparationStage || "identity",
       batchId: input.batchId, batchIndex: index + 1, batchCount: count,
       referenceAssetIds: [...request.referenceAssetIds], primaryReferenceAssetIds: [...request.primaryReferenceAssetIds],
     }, input.createdAt + index, "queued");
@@ -20642,7 +20647,8 @@ function ImageWorkbenchView(ctx: AppContext) {
         }).message, "error");
       });
   };
-  const generateSelectedStoryboardImages = async () => {
+  const generateSelectedStoryboardImages = async (mode: "storyboard" | "landscape" = "storyboard") => {
+    const landscapeMode = mode === "landscape";
     const sourceBoard = selectedStoryboard;
     if (!sourceBoard?.finalPrompt || !sourceBoard.shots.length) {
       notify("请先在提示词导演台生成包含镜头的最终视频提示词。", "error");
@@ -20653,7 +20659,7 @@ function ImageWorkbenchView(ctx: AppContext) {
       notify("请先勾选至少一个分镜镜头。", "error");
       return;
     }
-    if (sourceBoard.imageToImage?.referenceAssetIds.length) {
+    if (!landscapeMode && sourceBoard.imageToImage?.referenceAssetIds.length) {
       setBusy(true);
       const requestBusyEpoch = getBusyEpoch();
       try {
@@ -20745,6 +20751,10 @@ function ImageWorkbenchView(ctx: AppContext) {
     const sourceSnapshot = authoredStoryboardImageSourceFingerprint(sourceBoard);
     const requestedShotIds = [...selectedStoryboardShotIds];
     let projectContext = imagePreparationContext(state.project);
+    const buildSelectedRequests = landscapeMode
+      ? buildSelectedStoryboardLandscapeImageRequests
+      : buildSelectedStoryboardImageRequests;
+    const requestImageVariant = landscapeMode ? "landscape" : "storyboard-frame";
     const batchId = createId("storyboard_image_batch");
     const createdAt = Date.now();
     let preparationTasks: ImageGenerationTask[] = [];
@@ -20763,8 +20773,9 @@ function ImageWorkbenchView(ctx: AppContext) {
     };
     try {
       preparationTasks = reserveStoryboardImagePreparationTasks({
-        requests: buildSelectedStoryboardImageRequests(sourceBoard, requestedShotIds, projectContext),
+        requests: buildSelectedRequests(sourceBoard, requestedShotIds, projectContext),
         batchId, createdAt, storyboard: sourceBoard, size: requestedStoryboardOutputSize, api: imageApi,
+        preparationStage: landscapeMode ? "reference" : "identity",
         trace: {
           imagePromptRuleSetId: imagePromptSelection.ruleSet.id, imagePromptRuleSetName: imagePromptSelection.ruleSet.name,
           imagePromptRuleSetVersion: imagePromptSelection.ruleSet.version, imagePromptPresetId: imagePromptSelection.preset.id,
@@ -20776,24 +20787,28 @@ function ImageWorkbenchView(ctx: AppContext) {
       setBackgroundState((current: AppState) => applyOwnedProjectUpdate(current, requestedProjectId, (project) => ({
         ...project, generationTasks: [...preparationTasks, ...project.generationTasks],
       }), createdAt));
-      notify(`已登记 ${preparationTasks.length} 个选中分镜图片任务，正在准备，可在“生成任务”查看或取消。`);
+      notify(landscapeMode
+        ? `已登记 ${preparationTasks.length} 个选中镜头风景场景任务，可在“生成任务”查看或取消。`
+        : `已登记 ${preparationTasks.length} 个选中分镜图片任务，正在准备，可在“生成任务”查看或取消。`);
       assertImagePlanningCurrent();
-      notify("文本 AI 正在解析选中分镜的实际出镜人物，并对照最终 H3 锁定对应资料。邻镜仅供连续性参考，不会增加生图数量。");
-      const visibleCharacters = await requestStoryboardVisibleCharacters(textApi, {
-        story: [
-          sourceBoard.sourceStoryContent,
-          sourceBoard.sourceSceneSnapshots?.map((scene) => scene.content).join("\n"),
-          sourceBoard.finalPrompt,
-        ].filter(Boolean).join("\n\n"),
-        knownCharacterNames: projectContext.characters.map((character) => character.name),
-        shots: buildStoryboardVisibleCharacterAnalysisShots(sourceBoard),
-      });
-      assertImagePlanningCurrent();
-      projectContext = {
-        ...projectContext,
-        visibleCharacterNamesByShotId: visibleCharacters.visibleCharacterNamesByShotId,
-      };
-      const requests = buildSelectedStoryboardImageRequests(
+      if (!landscapeMode) {
+        notify("文本 AI 正在解析选中分镜的实际出镜人物，并对照最终 H3 锁定对应资料。邻镜仅供连续性参考，不会增加生图数量。");
+        const visibleCharacters = await requestStoryboardVisibleCharacters(textApi, {
+          story: [
+            sourceBoard.sourceStoryContent,
+            sourceBoard.sourceSceneSnapshots?.map((scene) => scene.content).join("\n"),
+            sourceBoard.finalPrompt,
+          ].filter(Boolean).join("\n\n"),
+          knownCharacterNames: projectContext.characters.map((character) => character.name),
+          shots: buildStoryboardVisibleCharacterAnalysisShots(sourceBoard),
+        });
+        assertImagePlanningCurrent();
+        projectContext = {
+          ...projectContext,
+          visibleCharacterNamesByShotId: visibleCharacters.visibleCharacterNamesByShotId,
+        };
+      }
+      const requests = buildSelectedRequests(
         sourceBoard,
         requestedShotIds,
         projectContext,
@@ -20820,26 +20835,38 @@ function ImageWorkbenchView(ctx: AppContext) {
       }
       const imagePromptConverterRules = buildImagePromptConverterSystemPrompt(
         imagePromptSelection,
-        [
-          "分镜图片先锁定所选瞬间的人物世界位置、距离及测量端点、地标关系和行动通路，再按当时机位与裁切表现一个静止瞬间，保持人物、场景、道具和画风连续。",
-          gptImage25MicroNsfwConverterExtraRule(imagePromptSelection, "storyboard", "storyboard-frame"),
-          "不得输出剧情原文、时间戳、音效、台词、运镜过程、字段标题、Markdown 或制作说明；距离、地标内外关系和可行动间隔直接保留在最终正向正文，不能随过程说明删除。",
-        ].join("\n"),
-        "storyboard-frame",
+        landscapeMode
+          ? [
+              "当前目标是当前分镜镜头对应的无人风景场景。",
+              "只组织地点环境、空间层次、建筑或地貌、固定陈设、材质、色彩、天气、时间、光线、视觉风格和静态机位构图。",
+              "本镜摄影描述只提取摄影机位置、方向、角度和景别，不把运镜过程或人物表演转换成画面内容。",
+            ].join("\n")
+          : [
+              "分镜图片先锁定所选瞬间的人物世界位置、距离及测量端点、地标关系和行动通路，再按当时机位与裁切表现一个静止瞬间，保持人物、场景、道具和画风连续。",
+              gptImage25MicroNsfwConverterExtraRule(imagePromptSelection, "storyboard", "storyboard-frame"),
+              "不得输出剧情原文、时间戳、音效、台词、运镜过程、字段标题、Markdown 或制作说明；距离、地标内外关系和可行动间隔直接保留在最终正向正文，不能随过程说明删除。",
+            ].join("\n"),
+        requestImageVariant,
         { width: requestedStoryboardOutputSize.width, height: requestedStoryboardOutputSize.height, aspectRatio: requestedStoryboardOutputSize.resolutionPlan?.logicalAspectRatio || sourceBoard.aspectRatio, resolution: requestedStoryboardOutputSize.resolutionPlan?.tier },
       );
       const requestNegativePrompts = requests.map((request) => sanitizeFinalImagePrompt(
-        [
-          imagePromptSelection.ruleSet.negativePrompt,
-          imagePromptSelection.preset.negativePrompt,
-          getStoryboardMorphologyNegativePrompt(
-            sourceBoard,
-            request,
-            projectContext,
-            imagePromptSelection.ruleSet.format,
-          ),
-          "字幕, 文字, Logo, 水印, UI, 边框, 拼贴, 九宫格, 多格漫画, 无关人物, 错误肢体, 重复人物",
-        ].filter(Boolean).join(", "),
+        landscapeMode
+          ? [
+              imagePromptSelection.ruleSet.negativePrompt,
+              imagePromptSelection.preset.negativePrompt,
+              ordinaryImageVariantNegativePrompt("landscape"),
+            ].filter(Boolean).join(", ")
+          : [
+              imagePromptSelection.ruleSet.negativePrompt,
+              imagePromptSelection.preset.negativePrompt,
+              getStoryboardMorphologyNegativePrompt(
+                sourceBoard,
+                request,
+                projectContext,
+                imagePromptSelection.ruleSet.format,
+              ),
+              "字幕, 文字, Logo, 水印, UI, 边框, 拼贴, 九宫格, 多格漫画, 无关人物, 错误肢体, 重复人物",
+            ].filter(Boolean).join(", "),
         imagePromptSelection.ruleSet.format,
       ));
       if (requests.length !== preparationTasks.length) throw new Error("分镜数量与已登记任务不一致，本批未提交生图。");
@@ -20864,8 +20891,11 @@ function ImageWorkbenchView(ctx: AppContext) {
         batchIndex: index + 1, batchCount: requests.length,
         sourceFingerprint: storyboardImageSourceFingerprint(sourceBoard, request, projectContext),
         conversionSource: request.conversionSource,
-        conversionIdentityContext: buildImagePromptIdentityContext(imagePreparationProject(getCurrentState(), requestedProjectId)!,
-          projectContext.visibleCharacterNamesByShotId?.[request.shotId] || [], sourceBoard),
+        conversionIdentityContext: landscapeMode ? "" : buildImagePromptIdentityContext(
+          imagePreparationProject(getCurrentState(), requestedProjectId)!,
+          projectContext.visibleCharacterNamesByShotId?.[request.shotId] || [],
+          sourceBoard,
+        ),
         converterSystemPrompt: imagePromptConverterRules,
         referenceAssetIds: [...request.referenceAssetIds],
         primaryReferenceAssetIds: [...request.primaryReferenceAssetIds],
@@ -20955,16 +20985,18 @@ function ImageWorkbenchView(ctx: AppContext) {
                 imagePromptSelection.ruleSet.format,
                 imagePromptConverterRules,
                 task.conversionIdentityContext,
-                undefined,
+                request.imageVariant,
                 signal,
               );
               assertTaskCurrent();
               const sanitized = sanitizeFinalImagePrompt(converted, imagePromptSelection.ruleSet.format);
-              references = await completeStoryboardImageReferenceInputs(sanitized, references, requestContext, {
-                readManagedImageDataUrl: window.lianhuaDesktop?.readManagedImageDataUrl,
-                downloadImage: window.lianhuaDesktop?.downloadImage,
-              }, referenceImageCache);
-              assertTaskCurrent();
+              if (!landscapeMode) {
+                references = await completeStoryboardImageReferenceInputs(sanitized, references, requestContext, {
+                  readManagedImageDataUrl: window.lianhuaDesktop?.readManagedImageDataUrl,
+                  downloadImage: window.lianhuaDesktop?.downloadImage,
+                }, referenceImageCache);
+                assertTaskCurrent();
+              }
               const preflight = checkNovelAIReferenceImagePreflight(imageApi.backend, references.referenceAssets.map((asset) => asset.id));
               if (!preflight.allowed) throw new Error(preflight.message);
               task.referenceAssetIds = references.referenceAssets.map((asset) => asset.id);
@@ -20975,7 +21007,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                   imageInputMode: task.referenceAssetIds?.length ? "image-to-image" : "text-to-image",
                 })),
               })));
-              return imagePromptSelection.ruleSet.format === "natural-language"
+              return !landscapeMode && imagePromptSelection.ruleSet.format === "natural-language"
                 ? buildStoryboardImagePromptWithReferences(sanitized, references.referenceAssets, {
                   ...requestContext, currentFrameSpatialSource: task.currentFrameSpatialSource, continuityAssetId: task.continuityAssetId,
                 })
@@ -21053,7 +21085,7 @@ function ImageWorkbenchView(ctx: AppContext) {
             width: actualImageSize?.width,
             height: actualImageSize?.height,
             imageRequestSize: { width: request.width, height: request.height, sizeOverride: request.sizeOverride, resolutionPlan: request.resolutionPlan },
-            tags: ["剧情分镜", `第${request.shotIndex}镜`, "AI生成"],
+            tags: [landscapeMode ? "风景场景" : "剧情分镜", `第${request.shotIndex}镜`, "AI生成"],
             createdAt: timestamp,
             updatedAt: timestamp,
           };
@@ -21158,16 +21190,18 @@ function ImageWorkbenchView(ctx: AppContext) {
       const failed = results.filter((result) => result.status === "failed").length;
       const succeeded = results.filter((result) => result.status === "succeeded").length;
       const cancelled = results.filter((result) => result.status === "cancelled").length;
+      const outputLabel = landscapeMode ? "选中镜头风景场景" : "选中分镜图片";
       notify(failed || cancelled
-        ? `选中分镜图片处理完成：成功 ${succeeded} 个${failed ? `，失败 ${failed} 个` : ""}${cancelled ? `，已取消 ${cancelled} 个` : ""}。`
-        : `已完成 ${succeeded} 个选中分镜图片生成。`, failed ? "error" : "normal");
+        ? `${outputLabel}处理完成：成功 ${succeeded} 个${failed ? `，失败 ${failed} 个` : ""}${cancelled ? `，已取消 ${cancelled} 个` : ""}。`
+        : `已完成 ${succeeded} 个${outputLabel}生成。`, failed ? "error" : "normal");
     } catch (error) {
       const cancelled = isAbortError(error) || isGenerationTaskCancelledError(error);
       const safeError = getSafeErrorDiagnostics(error, {
         knownSecrets: [textApi.apiKey, imageApi.apiKey],
         sensitiveTexts: [sourceBoard.finalPrompt, sourceBoard.sourceStoryContent || ""],
       });
-      const message = `选中分镜图片${cancelled ? "准备已停止" : "处理失败"}：${safeError.message}`;
+      const outputLabel = landscapeMode ? "选中镜头风景场景" : "选中分镜图片";
+      const message = `${outputLabel}${cancelled ? "准备已停止" : "处理失败"}：${safeError.message}`;
       setBackgroundState((current: AppState) => applyOwnedProjectUpdate(current, requestedProjectId, (project) => ({
         ...project, generationTasks: failImagePreparationTasks(project.generationTasks, preparationTasks, message, cancelled),
       })));
@@ -21411,16 +21445,26 @@ function ImageWorkbenchView(ctx: AppContext) {
                   </div>
                   <div className="storyboard-shot-picker-actions">
                     <span className="field-hint">{selectedStoryboard.imageToImage?.referenceAssetIds.length
-                      ? `仅生成勾选镜头，每张均带 ${selectedStoryboard.imageToImage.referenceAssetIds.length} 张所选原图，并按画面人物补充角色参考图。`
-                      : "仅生成勾选镜头；选择参考图后，先转换提示词，再携带原图生图。"}</span>
-                    <Button
-                      variant="primary"
-                      icon={<WandSparkles size={16} />}
-                      disabled={busy || !selectedStoryboardShotIds.length || Boolean(storyboardOutputSizeIssue)}
-                      onClick={() => void generateSelectedStoryboardImages()}
-                    >
-                      {busy ? "生成中…" : `生成选中分镜图片（${selectedStoryboardShotIds.length} 张）`}
-                    </Button>
+                      ? `普通分镜图仅生成勾选镜头，每张均带 ${selectedStoryboard.imageToImage.referenceAssetIds.length} 张所选原图，并按画面人物补充角色参考图；风景场景使用地点资料和场景参考。`
+                      : "仅生成勾选镜头；普通分镜图可携带所选参考图，风景场景使用地点资料和场景参考。"}</span>
+                    <div className="row storyboard-shot-picker-generation-actions">
+                      <Button
+                        variant="ghost"
+                        icon={<WandSparkles size={16} />}
+                        disabled={busy || !selectedStoryboardShotIds.length || Boolean(storyboardOutputSizeIssue)}
+                        onClick={() => void generateSelectedStoryboardImages("landscape")}
+                      >
+                        {busy ? "生成中…" : `生成选中镜头风景场景（${selectedStoryboardShotIds.length} 张）`}
+                      </Button>
+                      <Button
+                        variant="primary"
+                        icon={<WandSparkles size={16} />}
+                        disabled={busy || !selectedStoryboardShotIds.length || Boolean(storyboardOutputSizeIssue)}
+                        onClick={() => void generateSelectedStoryboardImages("storyboard")}
+                      >
+                        {busy ? "生成中…" : `生成选中分镜图片（${selectedStoryboardShotIds.length} 张）`}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -25077,7 +25121,7 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
         ? { ...primaryReferences, primaryReferenceImageCount: primaryReferences.referenceImages.length }
         : mergeStoryboardReferenceInputs(primaryReferences, resolvedReferences);
       const completeCurrentShotReferences = async (prompt: string) => {
-        if (!currentShotRegeneration) return;
+        if (!currentShotRegeneration || task.imageVariant === "landscape") return;
         const completionContext = {
           characters: state.project.characters,
           // Frozen original slots win over later edits to those same assets.
@@ -25130,6 +25174,7 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
       // Saved AI prose remains unchanged. Refresh only this version's own
       // attachment table when a legacy non-frozen retry resolves fewer images.
       if (!directImageRetry && task.assetKind === "storyboard"
+        && task.imageVariant !== "landscape"
         && (task.imagePromptFormat || "natural-language") === "natural-language" && task.prompt.trim()) {
         const refreshed = refreshStoryboardImageReferenceMetadata(task.prompt, references.referenceAssets, {
           ...state.project, currentFrameSpatialSource: task.currentFrameSpatialSource, continuityAssetId: task.continuityAssetId,
@@ -25185,7 +25230,8 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
           assertSubmissionCurrent();
           await completeCurrentShotReferences(prompt);
           assertSubmissionCurrent();
-          return promptKind === "storyboard" && (task.imagePromptFormat || "natural-language") === "natural-language"
+          return promptKind === "storyboard" && task.imageVariant !== "landscape"
+            && (task.imagePromptFormat || "natural-language") === "natural-language"
             ? buildStoryboardImagePromptWithReferences(prompt, references.referenceAssets, {
               ...state.project, currentFrameSpatialSource: source.currentFrameSpatialSource,
               continuityAssetId: source.continuityAssetId,
@@ -25228,11 +25274,13 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
       const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : "png";
       const timestamp = Date.now();
       const roles = { character: "character", location: "scene", prop: "prop", grid: "grid", storyboard: "composition", custom: "composition" } as const;
+      const landscapeRegeneration = task.assetKind === "storyboard" && task.imageVariant === "landscape";
       const asset: ReferenceAsset = {
         id: createId("asset"), name: task.name,
         type: task.imageVariant === "first-frame" ? "first-frame" : task.imageVariant === "last-frame" ? "last-frame"
           : task.assetKind === "storyboard" || task.assetKind === "custom" ? "reference" : task.assetKind,
-        role: task.imageVariant === "first-frame" ? "first-frame" : task.imageVariant === "last-frame" ? "last-frame" : roles[task.assetKind],
+        role: task.imageVariant === "first-frame" ? "first-frame" : task.imageVariant === "last-frame" ? "last-frame"
+          : landscapeRegeneration ? "scene" : roles[task.assetKind],
         dataUrl, url, mimeType, fileName: managed?.fileName || `${safeFileName(task.name)}.${extension}`,
         relativePath: managed?.relativePath, checksum: managed?.checksum, sizeBytes: managed?.sizeBytes,
         managed: Boolean(managed?.managed), missing: false, mediaType: "image", source: "generated",
@@ -25244,6 +25292,7 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
         referenceScope: task.referenceScope,
         nsfwPrivatePart: task.nsfwPrivatePart,
         sourceStoryboardId: task.sourceStoryboardId, sourceShotId: task.sourceShotId, sourceEntityId: task.sourceEntityId,
+        referenceRole: landscapeRegeneration ? "scene" : undefined,
         sourceEntityKind: task.assetKind === "character" || task.assetKind === "location" || task.assetKind === "prop" ? task.assetKind : undefined,
         visualAnchor: currentShotRegeneration ? buildCurrentShotImageRegenerationVisualAnchor(task, state.project) : sourceAsset?.visualAnchor,
         gridStates: sourceAsset?.gridStates?.map((entry) => ({ ...entry })),
@@ -25253,7 +25302,8 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
         imagePromptPresetName: task.imagePromptPresetName,
         imagePromptFormat: task.imagePromptFormat, imageBackend: task.backend, width: actualImageSize?.width, height: actualImageSize?.height,
         imageRequestSize: { width: task.width, height: task.height, sizeOverride: task.sizeOverride, resolutionPlan: task.resolutionPlan },
-        tags: [...new Set([...(sourceAsset?.tags || []), task.assetKind === "storyboard" ? "剧情分镜" : task.assetKind, "重新生图"])],
+        tags: [...new Set([...(sourceAsset?.tags || []), landscapeRegeneration ? "风景场景"
+          : task.assetKind === "storyboard" ? "剧情分镜" : task.assetKind, "重新生图"])],
         createdAt: timestamp, updatedAt: timestamp,
       };
       setBackgroundState((current) => applyOwnedProjectUpdate(current, requestedProjectId, (project) => {

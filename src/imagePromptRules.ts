@@ -2224,6 +2224,7 @@ const imagePromptNeedsProportionContract = (
 ): boolean => (
   ['character', 'character-sheet', 'storyboard'].includes(selection.assetKind)
   && selection.assetKind !== 'character-private'
+  && !isLandscapeImageRequest(selection.assetKind, imageVariant)
   && !(imageVariant || '').startsWith('private-')
 );
 
@@ -2247,7 +2248,7 @@ export const IMAGE_PROMPT_FULL_BODY_LAYOUT_CONTRACT = [
 export const isNarrativeImageRequest = (
   kind: ImagePromptAssetKind,
   imageVariant?: ImageVariant,
-): boolean => kind === 'storyboard'
+): boolean => kind === 'storyboard' && !isLandscapeImageRequest(kind, imageVariant)
   || kind === 'grid'
   || kind === 'location' && (imageVariant === 'snapshot' || imageVariant === 'first-frame');
 
@@ -2260,6 +2261,7 @@ const STORYBOARD_IMAGE_CONVERSION_RULE = [
 /** One runtime owner for narrative conversion. The full storyboard contract
  * already contains the visibility and world-state contracts. */
 export const imagePromptNarrativeContract = (kind: ImagePromptAssetKind, imageVariant?: ImageVariant): string => kind === 'storyboard'
+  && !isLandscapeImageRequest(kind, imageVariant)
   ? [STORYBOARD_IMAGE_CONVERSION_RULE, STORYBOARD_SPATIAL_FRAME_RULE, IMAGE_PROMPT_PROP_SCALE_CONTRACT].join('\n')
   : isNarrativeImageRequest(kind, imageVariant)
     ? [IMAGE_STORY_SPATIAL_STATE_RULE, DIRECTED_ACTION_RELATION_RULE, SPATIAL_COORDINATE_RULE, IMAGE_PROMPT_PROP_SCALE_CONTRACT].join('\n')
@@ -2293,7 +2295,7 @@ export const stripImagePromptNarrativeContracts = (
   rules: string,
   kind: ImagePromptAssetKind,
   imageVariant?: ImageVariant,
-): string => isNarrativeImageRequest(kind, imageVariant)
+): string => isNarrativeImageRequest(kind, imageVariant) || isLandscapeImageRequest(kind, imageVariant)
   ? narrativeContractBlocks.reduce((result, contract) => result.split(contract).join(''), rules)
   : rules;
 

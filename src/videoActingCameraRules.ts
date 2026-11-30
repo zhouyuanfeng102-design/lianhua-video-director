@@ -34,9 +34,17 @@ export const LEGACY_VIDEO_NATURAL_PERFORMANCE_RULE_V5_1_0 = [
   "身体姿态、头部与目光按当时动作或注意对象自然变化，转身、回头或改换注意需有事件依据。头的变化来自剧情里的回头或转身。机位和身份图不构成这个动作。可见面服从既定机位：远景、背影和遮挡用可读姿态与节奏表达，正面或特写可表达当前可见表情；完整身份不强制露脸。说话者口型跟随自己的原话与停顿，听者按实际信息回应，画外发声和沉默按原意保留。",
 ].join('\n\n');
 
+const LEGACY_VIDEO_APPEARANCE_RULE_V5_1_1 = "羞、愧、怒、怕、冷、醉、挣、憋仍写在这一镜，强度保持原文：用这个人的目光、呼吸、下颌、停顿、声音和正在做的动作来演。耳根红、脸红、涨红、脸色发白、面色铁青改写成同一个人的目光、呼吸、下颌或青筋。耳朵、脸和脖子保持参考图上的肤色。英文写成 Shyness or strain remains in the gaze, the breath, the jaw, and the pause. The ears, face, and neck remain the skin color on the reference image。";
+
+export const VIDEO_CHARACTER_APPEARANCE_RULE = [
+  '人物固有肤色或体表颜色、服装和道具配色、当镜照明、临时可见反应各按自己的来源写。人物外观及服装以已确认人物资料和实际绑定的人物参考为准，可见耳部、脸和颈部延续同一人物的本底肤色。各处保留角色原有的局部显色、妆容、斑纹和非人特征。暖光和冷光写明光源、方向及受光表面，参考图的光照仅按本次已经明确的参考用途沿用。衣服、饰物或轮廓光的颜色归给实际所属物件或受光位置。',
+  '羞、愧、怒、怕、冷、醉、挣、憋仍写在这一镜，强度保持原文，用当时可见的目光、眉眼、呼吸、下颌、停顿和动作表达。仅有情绪或用力时，耳部、脸和颈部延续原有肤色。原文或已确认画面明确有实际局部颜色变化时，按该人物、对应部位、发生时段和实际范围表达，并保持其余肤色。人物参考的静态表情只用于辨认，不覆盖本镜动作或听者反应。',
+  '把稳定外观保留在人物定义或该人物真正入画时的可见状态；全参考稿按角色和实际参考职责写明保留属性。无人物参考时沿用已知外观。按景别和遮挡写可见部位，沿用角色原有明暗关系。最终正文用正向停留句，例如人物参考明确适用且这些部位可见时写 The ears, face, and neck remain the skin color on the reference image.',
+].join('\n\n');
+
 export const VIDEO_NATURAL_PERFORMANCE_RULE = [
   LEGACY_VIDEO_NATURAL_PERFORMANCE_RULE_V5_1_0,
-  "羞、愧、怒、怕、冷、醉、挣、憋仍写在这一镜，强度保持原文：用这个人的目光、呼吸、下颌、停顿、声音和正在做的动作来演。耳根红、脸红、涨红、脸色发白、面色铁青改写成同一个人的目光、呼吸、下颌或青筋。耳朵、脸和脖子保持参考图上的肤色。英文写成 Shyness or strain remains in the gaze, the breath, the jaw, and the pause. The ears, face, and neck remain the skin color on the reference image。",
+  VIDEO_CHARACTER_APPEARANCE_RULE,
 ].join('\n\n');
 
 /** Exact prior projection block, used only to recognize saved request rules. */
@@ -47,7 +55,7 @@ export const LEGACY_VIDEO_WORLD_SPACE_CAMERA_RULE_V2_6_6 = [
 
 export const VIDEO_WORLD_SPACE_CAMERA_RULE = [
   "摄影采用worldRelations、participants已建立的具名人物实例、世界站位、路径、动作阶段与末态；旧稿无这些字段时沿用已确认正文。再确定当前相机相对行动轴的位置、视向、运动和取景。cameraTarget是摄影机的观察对象，和人物bodyFacing、gazeTarget及actionTarget分开；跟拍、推近、反打与环绕改变观察，不自动改变人物朝向、视线、距离或动作终点。",
-  "从相机当前位置为每个人物实例推导同一时刻唯一的画面位置与可见范围：前景、中景或背景中的具体位置，以及实际入画的全身、局部、遮挡或画外状态。越肩的肩、后脑与背部属于该具名人物的同一个身体；已在前景以局部入画的这名人物，不再另置一份在中景或背景。换机位时从同一世界站位重新推导投影，画面左右与层次可改变，只有真实行动才改变人物位置；不得为保留上一机位的背景人物而复制同一身体。原剧情或用户明确成立的分身、镜像、倒影等多实例或成像关系分别标明来源、位置与可见范围，按原意保留，不将它们合并或一律禁止。",
+  "从相机当前位置为每个人物实例推导同一时刻唯一的画面位置与可见范围：前景、中景或背景中的具体位置，以及实际入画的全身、局部、遮挡或画外状态。越肩的肩、后脑与背部属于该具名人物的同一个身体；已在前景以局部入画的这名人物，不再另置一份在中景或背景。H3 写成他留在已经坐下或站着的那一处，摄影机留在他肩后，这个肩属于这一个身体。英文写成 He remains seated in that one place. The camera stays behind his shoulder. That shoulder remains part of the same body。换机位时从同一世界站位重新推导投影，画面左右与层次可改变，只有真实行动才改变人物位置；不得为保留上一机位的背景人物而复制同一身体。原剧情或用户明确成立的分身、镜像、倒影等多实例或成像关系分别标明来源、位置与可见范围，按原意保留，不将它们合并或一律禁止。",
   "面对面交谈按既定身体朝向和视线选择关系构图、越肩或反打，听者可以仅有肩背入画或处于画外；不得为了同框正脸把听者搬到说话者身后，画外关系也不成为补人指令。将实际可见面、身体侧别、前后层次、地标与遮挡写入现有space/camera及逐镜正文，不新增人物清单或报告。推近、环绕、反打、越肩只改可见面。身后写后脑和耳；要看脸就换到朝向对方的那一侧。行进时身体仍朝目的地，目的地不画到身后，头也不拧向镜头。行进目的地不是人物背后背景，正面退拍观察人物继续前行时，背景来自其身后实际可见路段。以当前动作可读性选择正面、侧面、背后、越肩、主观或其他有依据的视角，不把某类机位硬设为所有事件默认。",
 ].join('\n\n');
 
@@ -109,12 +117,17 @@ export const VIDEO_ACTING_CAMERA_PRESERVATION_RULES = [
   'VIDEO_ACTING_CAMERA_PRESERVE_V1：本次只忠实转写已有摄影排程，保留既定镜数、顺序、切点、景别、机位、轴线侧别、运镜、观察对象与注意交接。完整导演风格、运镜多选与人物资料只帮助理解既定内容，不授权主动选镜、改机位、切特写、拆合镜头或另编摄影；原稿的静态机位、长镜头与有意义的切换均原样传递。',
   '保留逐镜身份、世界站位、间距、朝向、行动路径、强度、对方回应、接触/释放、持物归属和物品状态。实际行动不降成摆姿势，原来等待、尝试、未接触收手和有意义静止不补成完成；注意改变与被打断动作按源稿顺序。原对白逐字保持原语言、具名声源、完整区间、听者与口型状态，画外发声和无对白保真，不因构图转交台词。',
   '只在现有字段与正文中消除转写遗漏和表达歧义，说明原稿已经成立的空间与动作关系，不借澄清重做摄影。简短身份定义用于辨认，不朗读档案、不逐镜复制长外貌，不把已完成状态再写成一次行动；普通微动作按原先后自然表述，未给定的小数时间不自行添加。保持当前六字段或H3字段格式、[Shot N]、At切点、参考标签与声音标签，不新增审核字段、调用或重试。',
+  VIDEO_CHARACTER_APPEARANCE_RULE,
 ].join('\n\n');
 
 export const VIDEO_ACTING_CAMERA_REVIEW_RULE = '提交前由同一AI对照当前段原文、人物资料、实际选择的运镜/光影、参考资料职责与完整候选稿自行复核并修复：表演是否有触发依据和自然变化，是否将克制误写成木偶或将普通对白写成持续夸张表情，说话者/倾听者是否分清，切镜是否重置反应；每镜的机位和视向是否确实能看到所写背景，人物是否仍沿既定世界路线行进，光源是否与空间一致；镜头是否重复怼正脸而漏掉信息或空间，所选运镜是否落实、有动机且不过度堆叠。发现问题直接在当前阶段允许的字段和边界内修正，保留身份、事件因果、原话、原说话人及当前段范围，不以新增转身、赶路事件或其他剧情来圆场；保留本来合理的强烈表演、固定镜头、正面跟拍和背景变化。复核修复后返回完整最终正文，不只给通过结论、问题清单或让用户手动修改。全部内容判断由AI完成，不增加本地语义拦截、关键词否决或表情/镜数配额，不要求先生成视频或重新运行收费视频来验证提示词。';
 
+const VIDEO_ACTING_CAMERA_TRANSLATION_BASE = "英文翻译以已采用sourcePrompt为执行稿，保留实际动作阶段、停续、未发生的接触和末态，以及身体、头部、视线、动作对象与cameraTarget各自关系。取放、交接、观察、情绪中断和战斗均保留已写过程及人物/物品状态；转身、回头和可见面按原稿表达，不从人物资料增加露脸或动作。表演强度、说话/倾听归属、光源和背景保持，克制不变成僵硬。";
+const VIDEO_ACTING_CAMERA_TRANSLATION_END = 'sceneStaging只作理解，不补机位、路径、操作或结果；格式、标签、切点和对白保持。';
+const LEGACY_VIDEO_APPEARANCE_TRANSLATION_V5_1_1 = '羞、愧、怒、怕、冷、醉、挣、憋留在 gaze、breath、jaw 和 pause。耳根红、脸红、涨红、脸色发白、面色铁青译成同一个人的目光、呼吸、下颌或青筋，并写成 The ears, face, and neck remain the skin color on the reference image。不译成 ears red、face flushes red 或 blushing cheeks。';
+
 export const VIDEO_ACTING_CAMERA_TRANSLATION_RULE = [
-  "英文翻译以已采用sourcePrompt为执行稿，保留实际动作阶段、停续、未发生的接触和末态，以及身体、头部、视线、动作对象与cameraTarget各自关系。取放、交接、观察、情绪中断和战斗均保留已写过程及人物/物品状态；转身、回头和可见面按原稿表达，不从人物资料增加露脸或动作。表演强度、说话/倾听归属、光源和背景保持，克制不变成僵硬。羞、愧、怒、怕、冷、醉、挣、憋留在 gaze、breath、jaw 和 pause。耳根红、脸红、涨红、脸色发白、面色铁青译成同一个人的目光、呼吸、下颌或青筋，并写成 The ears, face, and neck remain the skin color on the reference image。不译成 ears red、face flushes red 或 blushing cheeks。sceneStaging只作理解，不补机位、路径、操作或结果；格式、标签、切点和对白保持。",
+  VIDEO_ACTING_CAMERA_TRANSLATION_BASE + '英文逐项保真已采用中文给出的固有肤色、服饰颜色、光源及受光表面和临时可见变化。保持各自对应的人物、部位与时窗，情绪和动作保持原有强度。已确认的正向肤色停留句按原适用范围翻译，例如 The ears, face, and neck remain the skin color on the reference image。' + VIDEO_ACTING_CAMERA_TRANSLATION_END,
   SPATIAL_TRANSLATION_RULE,
   VIDEO_INTERACTION_TRANSLATION_RULE,
 ].join('\n\n');
@@ -218,7 +231,7 @@ export const stripLegacyVideoActingCameraRules = (value: string): string => {
   const currentRules = [
     SCENE_STAGING_GENERATION_RULE, VIDEO_ACTING_CAMERA_RULES, VIDEO_ACTING_CAMERA_TRANSLATION_RULE,
     VIDEO_ACTING_CAMERA_PRESERVATION_RULES, VIDEO_CONTINUOUS_SCENE_RULE,
-    VIDEO_WORLD_SPACE_CAMERA_RULE, VIDEO_NATURAL_PERFORMANCE_RULE,
+    VIDEO_WORLD_SPACE_CAMERA_RULE, VIDEO_NATURAL_PERFORMANCE_RULE, VIDEO_CHARACTER_APPEARANCE_RULE,
     VIDEO_AI_SHOT_COVERAGE_RULE, VIDEO_CAMERA_SELECTION_RULE,
     VIDEO_MOTIVATED_LIGHTING_RULE, VIDEO_ACTING_CAMERA_FIELD_RULE,
     VIDEO_ACTING_CAMERA_REVIEW_RULE, STORYBOARD_SPATIAL_FRAME_RULE,
@@ -226,6 +239,9 @@ export const stripLegacyVideoActingCameraRules = (value: string): string => {
     SPATIAL_CONTINUITY_REVIEW_RULE, SPATIAL_TRANSLATION_RULE, SPATIAL_COORDINATE_RULE,
   ];
   const legacyRules = [
+    [LEGACY_VIDEO_NATURAL_PERFORMANCE_RULE_V5_1_0, LEGACY_VIDEO_APPEARANCE_RULE_V5_1_1].join('\n\n'),
+    [VIDEO_ACTING_CAMERA_TRANSLATION_BASE + LEGACY_VIDEO_APPEARANCE_TRANSLATION_V5_1_1 + VIDEO_ACTING_CAMERA_TRANSLATION_END,
+      SPATIAL_TRANSLATION_RULE, VIDEO_INTERACTION_TRANSLATION_RULE].join('\n\n'),
     LEGACY_VIDEO_NATURAL_PERFORMANCE_RULE_V5_1_0,
     LEGACY_VIDEO_ACTING_CAMERA_RULES_V4_9_0, LEGACY_VIDEO_CAMERA_SELECTION_RULE_V4_9_0, LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0,
     ...Object.entries(previousNovelRules).filter(([key]) =>

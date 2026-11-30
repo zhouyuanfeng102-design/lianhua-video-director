@@ -10,6 +10,7 @@ import { STORY_PACING_RULE } from '../storyPacing';
 import { STORY_CAUSALITY_RULE } from '../storyCausalityRules';
 import { VIDEO_SCENE_CONTEXT_RULE } from '../videoSceneContext';
 import { SPOKEN_CUE_CONTENT_RULE } from '../videoInteractionRules';
+import { storyVisualEventUtterances, storyVisualSourceQuotes } from '../storyVisualAction';
 import { NOVEL_ACTION_SOURCE_RULE, NOVEL_ACTION_CONTINUITY_RULE } from '../novelActionDirection';
 import { MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE } from '../nsfwPromptRules';
 import { hasNsfwDetailSignal } from '../promptConstraints';
@@ -122,7 +123,7 @@ const semanticSceneStagingExample = {
 /** The model owns all narrative decisions and its self-review in this one
  * generation. Shared pacing prose never becomes a local acceptance gate. */
 const SEMANTIC_SEQUENCE_COMMON_RULE = [
-  `输出结构契约优先于所有叙事说明：根对象必须包含 reason（字符串）、fitStatus（comfortable/balanced/compressed/insufficient 之一）和 segments（数组）。每个成功段必须包含 title、content、summary、narrativePurpose、entryState、exitState、transitionHint、boundaryReason、continuityPack（均为字符串）以及 semanticSource（对象）；semanticSource必须包含sourceEvidence、events、dialogues（均为数组，即使为空也要写出）。sourceEvidence元素只写逐字原文摘录text，不写字符位置。events元素至少有id和description。dialogues元素只写id、speaker、text及已有可选归属字段：引号内或明确逐字原话的text逐字保留；话题转述的text可是在获准生成阶段整理的自然完整句，不写成摘要短语。凡被识别为真实发话的事件，dialogues.text必须是完整、可朗读的句子，不能写“人物发声”“低声应门”“声音从门后传来”“回应声”这类声源或表演提示；这些提示分别写入事件说明、channel或delivery，不能替代text。像“应门”这种已有明确沟通目的的提示，依据同一场景的说话人、听者和事实写出最短自然回应（本项目示例为“进来。”）；没有词语的笑、哭、咳、喘保留为非语言人声，不伪装成dialogues。`,
+  `输出结构契约优先于所有叙事说明：根对象必须包含 reason（字符串）、fitStatus（comfortable/balanced/compressed/insufficient 之一）和 segments（数组）。每个成功段必须包含 title、content、summary、narrativePurpose、entryState、exitState、transitionHint、boundaryReason、continuityPack（均为字符串）以及 semanticSource（对象）；semanticSource必须包含sourceEvidence、events、dialogues（均为数组，即使为空也要写出）。sourceEvidence元素只写逐字原文摘录text，不写字符位置。events元素至少有id和description。dialogues元素只写id、speaker、text及已有可选归属字段：引号内或明确逐字原话的text逐字保留；话题转述的text可是在获准生成阶段整理的自然完整句，不写成摘要短语。凡被识别为真实发话的事件，dialogues.text必须是完整、可朗读的句子，不能写“人物发声”“低声应门”“声音从门后传来”“回应声”这类声源或表演提示；这些提示分别写入事件说明、channel或delivery，不能替代text。像“应门”这种已有明确沟通目的的提示，依据同一场景的说话人、听者和事实写出最短自然回应（本项目示例为“进来。”）。讲、讲解、继续讲、边写边讲、边做边讲且话题已在原文里时，同样写入dialogues，text是用本段已有事实说出的一句完整话，不把“讲着题”三个字本身写入text；没有词语的笑、哭、咳、喘保留为非语言人声，不伪装成dialogues。`,
   '你是原文语义分段规划器。本次从完整原文直接制定按段拍摄计划，不存在新全片总稿，也不先生成全片H3、英文提示词或全片镜头表。只交付规定的语义分段JSON。',
   '先完整阅读story、creativeDirection、pacing和characterContinuity，理解全部剧情后再决定语义边界和每段实际推进的内容。本阶段时长权限以请求的durationAdjustmentPolicy为准：单段D=segmentDurationSec，每段足额D秒，总长N×D，无短尾段。实际段数N只取完整segments数组的元素数量，范围1–900且总长不超过3600秒，这是技术容量而不是建议段数；不再另外输出segmentCount，避免先报段数后展开正文造成重复数字矛盾。',
   STORY_CAUSALITY_RULE,
@@ -224,21 +225,35 @@ const envelope = (tag: string, value: unknown): string => `${tag}=${JSON.stringi
   .replace(/</gu, '\\u003c').replace(/>/gu, '\\u003e').replace(/&/gu, '\\u0026')
   .replace(/\u2028/gu, '\\u2028').replace(/\u2029/gu, '\\u2029')}`;
 
-const sourcePayload = (input: SemanticSequencePlanningInput) => orderTextPromptData({
-  title: input.title, story: input.story, segmentDurationSec: input.segmentDurationSec,
-  directorSettingsFingerprint: input.directorSettingsFingerprint,
-  creativeDirection: input.creativeDirection, pacing: videoPacingWithoutCreativeRequirement(input.pacing),
-  characterContinuity: input.characterContinuity ?? [], sourceSceneIds: input.sourceSceneIds ?? [],
-  ...(input.sceneContext ? { sceneContext: input.sceneContext } : {}),
-  ...(input.originalSourceContext ? { originalSourceContext: input.originalSourceContext } : {}),
-  ...(input.shotMode !== undefined ? { shotMode: input.shotMode } : {}),
-  ...(input.shotCount !== undefined ? { shotCount: input.shotCount } : {}),
-  durationMode: input.durationMode ?? 'ai-estimated',
-  ...(input.durationMode === 'fixed' ? {
-    requestedTotalDurationSec: input.requestedTotalDurationSec,
-    durationAdjustmentPolicy: 'fixed-total-duration',
-  } : { durationAdjustmentPolicy: 'ai-chooses-segment-count' }),
-}, ['story', 'originalSourceContext', 'characterContinuity', 'creativeDirection', 'pacing', 'title']);
+const sourcePayload = (input: SemanticSequencePlanningInput) => {
+  const plan = input.originalSourceContext?.actionPlan;
+  const quotes = plan?.sourceQuotes ?? (plan ? storyVisualSourceQuotes(plan.sourceParagraphs) : []);
+  const adoptedDialogueEvents = plan?.events.flatMap((event) => {
+    const speaker = event.speaker || event.actor;
+    if (event.kind !== 'dialogue' || !speaker) return [];
+    const utterances = storyVisualEventUtterances(event, quotes);
+    return utterances.map((text, index) => ({
+      id: utterances.length === 1 ? event.id : `${event.id}-line-${index + 1}`,
+      speaker, text, evidence: event.evidence,
+    }));
+  });
+  return orderTextPromptData({
+    title: input.title, story: input.story, segmentDurationSec: input.segmentDurationSec,
+    directorSettingsFingerprint: input.directorSettingsFingerprint,
+    creativeDirection: input.creativeDirection, pacing: videoPacingWithoutCreativeRequirement(input.pacing),
+    characterContinuity: input.characterContinuity ?? [], sourceSceneIds: input.sourceSceneIds ?? [],
+    ...(input.sceneContext ? { sceneContext: input.sceneContext } : {}),
+    ...(input.originalSourceContext ? { originalSourceContext: input.originalSourceContext } : {}),
+    ...(adoptedDialogueEvents?.length ? { adoptedDialogueEvents } : {}),
+    ...(input.shotMode !== undefined ? { shotMode: input.shotMode } : {}),
+    ...(input.shotCount !== undefined ? { shotCount: input.shotCount } : {}),
+    durationMode: input.durationMode ?? 'ai-estimated',
+    ...(input.durationMode === 'fixed' ? {
+      requestedTotalDurationSec: input.requestedTotalDurationSec,
+      durationAdjustmentPolicy: 'fixed-total-duration',
+    } : { durationAdjustmentPolicy: 'ai-chooses-segment-count' }),
+  }, ['story', 'adoptedDialogueEvents', 'originalSourceContext', 'characterContinuity', 'creativeDirection', 'pacing', 'title']);
+};
 
 export const requestSemanticSequencePlan = async (
   config: TextApiConfig,
@@ -260,6 +275,7 @@ export const requestSemanticSequencePlan = async (
   const inputPayload = sourcePayload(snapshot);
   const planningRule = [
     semanticSequencePlanningRule(snapshot),
+    '先为发话安排段落归属，再连同动作切段。adoptedDialogueEvents是本轮采用的转化稿发话目录。对应事件进入本段时，semanticSource.dialogues沿用其id、原字和说话人；真实跨段时只分配各段实际说出的词并沿用同一id。正文与记录中的同一次发话只安排一次。旧转化无对白记录而当前story明确人物在讲已知话题或具有明确沟通目的时，依据这一拍写出最短自然台词并记录归属。发话与同时发生的动作独立归档，物件声音留在动作中。',
     ...(hasNsfwDetailSignal(snapshot.story) ? [
       MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE,
       SEMANTIC_SEQUENCE_NSFW_SCOPE_RULE,
