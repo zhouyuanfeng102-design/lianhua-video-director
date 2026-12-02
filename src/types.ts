@@ -303,6 +303,8 @@ export interface H3PerformancePlan {
     shotIndex: number;
     /** Always measured from the beginning of this submitted clip. */
     startSec: number;
+    /** Static cut-in state and initial view, before any timed action or camera movement. */
+    openingFrame?: string;
     visualDescription: string;
     events: H3PerformanceEvent[];
   }>;

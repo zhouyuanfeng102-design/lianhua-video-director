@@ -4,12 +4,15 @@ import { isLaoliVideoBuiltinProtocol } from './genericVideoApi';
 import { getVideoApiModelParameterCapabilities } from './videoApiCapabilities';
 import type { VideoApiParameterControl } from './videoApiCapabilityTypes';
 import { effectiveComfyVideoParameterBindings } from './comfyuiVideo';
+import { isReelBoxVideoApi, reelBoxVideoMode } from './reelBoxVideoApi';
 
 /** Display-only API schema metadata; RunningHub keeps its existing wire values. */
-export type VideoOutputParameterControl = VideoApiParameterControl;
+export type VideoOutputParameterControl = Omit<VideoApiParameterControl, 'source'> & {
+  source?: VideoApiParameterControl['source'] | 'builtin';
+};
 
 type ParameterPresentationApi = Pick<VideoTaskApiConfig, 'runningHubParameterControls' | 'runningHubMappedFields'>
-  & Partial<Pick<VideoTaskApiConfig, 'provider' | 'model' | 'baseUrl' | 'endpoint' | 'statusEndpointTemplate' | 'parameterCapabilities' | 'rhWebFields'>>;
+  & Partial<Pick<VideoTaskApiConfig, 'provider' | 'model' | 'baseUrl' | 'endpoint' | 'statusEndpointTemplate' | 'requestTemplate' | 'parameterCapabilities' | 'rhWebFields'>>;
 
 export const videoOutputParameterKeys = ['duration', 'aspect_ratio', 'resolution', 'steps', 'width', 'height'] as const;
 export type VideoOutputParameterKey = typeof videoOutputParameterKeys[number];
@@ -39,7 +42,7 @@ export const isVideoOutputParameterKey = (key: string): key is VideoOutputParame
 /** Capabilities come from mappings or a proven seconds-input graph, never titles or override values. */
 export const availableVideoParameterKeys = (
   source: VideoGenerationSource,
-  api?: Pick<VideoTaskApiConfig, 'provider' | 'runningHubMappedFields' | 'requestTemplate'> & Partial<Pick<VideoTaskApiConfig, 'baseUrl' | 'endpoint' | 'rhWebFields'>>,
+  api?: Pick<VideoTaskApiConfig, 'provider' | 'runningHubMappedFields' | 'requestTemplate'> & Partial<Pick<VideoTaskApiConfig, 'baseUrl' | 'endpoint' | 'model' | 'rhWebFields'>>,
   workflow?: Pick<ComfyVideoWorkflowPreset, 'mapping'> & Partial<Pick<ComfyVideoWorkflowPreset, 'workflowJson'>>,
 ): string[] => {
   if (source === 'comfyui') return workflow ? Object.keys(effectiveComfyVideoParameterBindings(workflow)) : [];
@@ -49,6 +52,11 @@ export const availableVideoParameterKeys = (
   }
   if (source === 'api' && api?.provider === 'rhtv_web') return ['duration', 'resolution'];
   if (source === 'api' && api?.provider === 'minimax_h3') return ['duration', 'aspect_ratio', 'resolution'];
+  if (source === 'api' && isReelBoxVideoApi(api)) {
+    const mode = reelBoxVideoMode(api?.model);
+    if (mode === 'fixed' || mode === 'upscale') return [];
+    return mode === 'easy' ? ['duration'] : ['duration', 'aspect_ratio'];
+  }
   if (source === 'api' && api && isLaoliVideoBuiltinProtocol({ ...api, endpoint: api.endpoint || '' })) return ['duration', 'aspect_ratio', 'resolution'];
   if (source === 'runninghub' || api?.provider === 'runninghub' && Array.isArray(api.runningHubMappedFields)) return [...new Set(
     (api?.runningHubMappedFields || []).flatMap((field) => field.kind === 'parameter' && field.parameter ? [field.parameter] : []),
@@ -106,7 +114,19 @@ export const videoOutputParameterPresentation = (
     controls.aspect_ratio = { kind: 'select', options: ['adaptive', '16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] };
     Object.assign(defaultValues, { duration: 5, resolution: '768P', aspect_ratio: '16:9' });
   }
-  if (upstreamParameters && api) {
+  if (upstreamParameters && api && isReelBoxVideoApi(api)) {
+    const mode = reelBoxVideoMode(api.model);
+    if (mode === 'reference' || mode === 'tail' || mode === 'easy') {
+      controls.duration = { kind: 'select', options: mode === 'easy' ? ['4', '6', '8', '12', '15'] : ['4', '6', '8'], restricted: true, source: 'builtin' };
+      defaultValues.duration = mode === 'easy' ? 15 : 8;
+    } else if (mode === 'template') {
+      controls.duration = { kind: 'number', min: 2, max: 15, step: 1, source: 'builtin' };
+      defaultValues.duration = 8;
+    }
+    if (mode === 'reference' || mode === 'tail' || mode === 'template') {
+      controls.aspect_ratio = { kind: 'select', options: ['16:9', '9:16', '1:1'], restricted: true, source: 'builtin' };
+    }
+  } else if (upstreamParameters && api) {
     const capabilities = getVideoApiModelParameterCapabilities(api);
     Object.assign(controls, capabilities?.controls);
     Object.assign(defaultValues, capabilities?.defaults);

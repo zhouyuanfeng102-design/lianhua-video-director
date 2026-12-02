@@ -82,19 +82,14 @@ test('空manifest五图的用途与人物身份到达实际RunningHub提示词�
       ? /<Subject \d+> is the place, referenced from <Picture 3>/u
       : /<Subject \d+> 是这处空间，视觉参考为 <Picture 3>/u);
     assert.match(result.draft.prompt, /partially_preserved/u);
+    assert.doesNotMatch(result.draft.prompt, /腰头敞开|卡通标志|生殖器资料图|cartoon marks|genital reference|fastening open/u);
     assert.match(result.draft.prompt, language === 'zh'
-      ? /锁住的衣服是这张图里已经穿的那一套/u
-      : /locks the features on this person's own face and the clothes already worn on this person's body/u);
+      ? /<Picture 1>的构图用于第 1 镜开场。后续镜头按各自正文构图/u
+      : /The composition from <Picture 1> applies at the start of Shot 1\. Later shots follow their written composition/u);
     assert.match(result.draft.prompt, language === 'zh'
-      ? /腰头敞开，布褪到该部位下面/u
-      : /its fastening open and the cloth resting below that part/u);
-    assert.match(result.draft.prompt, language === 'zh'
-      ? /长在这个人自己头上或身上的尾巴、兽耳、翅膀、角、爪只留在已绑定的那一个姓名身上[\s\S]*卡通标志不长在头上/u
-      : /remain on the one named person only when they grow from that person's own head or body[\s\S]*stay off the head and off the chest/u);
-    if (language === 'en') assert.match(result.draft.prompt, /Fabric that is pulled or slid remains those same clothes/u);
-    assert.match(result.draft.prompt, language === 'zh'
-      ? /不把参考图的正脸贴到后脑上/u
-      : /does not place that front face on the back of the head/u);
+      ? /人物站位、头身朝向、视线目标、动作和机位均按每镜正文/u
+      : /Placement, body and head orientation, gaze targets, action, and camera position follow each written shot/u);
+    assert.doesNotMatch(result.draft.prompt, /摄影机留在这个肩后|机位在他身旁|The camera stays behind that shoulder|the camera stays beside them/u);
     assert.doesNotMatch(result.draft.prompt, /environment layout and lighting reference|场景空间与光照参考/u);
     assert.match(result.draft.prompt, /<Subject 1> is 马雷 referenced from <Picture 4>/u);
     assert.match(result.draft.prompt, /<Subject 2> is 绝死绝命 referenced from <Picture 5>/u);
@@ -202,6 +197,7 @@ test('六字段稿保持首镜与At切点，新增用途不污染对白或声音
 
 test('一图兼有明确人物身份与构图用途时两种职责都保留', () => {
   const input = fixture();
+  for (const character of input.project.characters) character.assetIds.push(input.project.assets[0].id);
   input.draft.references[0].characterIds = ['mare', 'zesshi'];
   const result = prepare(input).draft;
   assert.match(result.prompt, /<Picture 1> opening composition reference/u);

@@ -1,5 +1,6 @@
 import type { VideoTaskApiConfig } from './types';
 import type { VideoGenerationDraft } from './videoGenerationTypes';
+import { isReelBoxVideoApi, reelBoxReferenceMediaCapacity } from './reelBoxVideoApi';
 
 type AudioApi = VideoTaskApiConfig | Omit<VideoTaskApiConfig, 'apiKey'> | undefined;
 export interface VideoAudioCapability {
@@ -12,6 +13,11 @@ export interface VideoAudioCapability {
 export const videoAudioCapability = (api: AudioApi, backend: VideoGenerationDraft['backend'] = 'api'): VideoAudioCapability => {
   if (backend !== 'api') return { status: 'unsupported', capacity: 0, reason: '当前视频连接尚未实现参考音频传输；可以继续使用文字声线描述。' };
   if (!api) return { status: 'unknown', capacity: 0, reason: '尚未选择视频连接，参考音频能力未确定。' };
+  if (isReelBoxVideoApi(api)) {
+    const { audio: capacity } = reelBoxReferenceMediaCapacity(api.model);
+    return capacity ? { status: 'supported', capacity, reason: '当前 ReelBox 档位支持参考音频。' }
+      : { status: 'unsupported', capacity: 0, reason: '当前 ReelBox 档位没有参考音频输入。' };
+  }
   if (api.provider === 'minimax_h3') return { status: 'supported', capacity: 3,
     reason: 'MiniMax H3 v2 支持参考音频；仅使用本次选择的音频，声音效果由模型决定。' };
   if (api.provider === 'rh_web') {

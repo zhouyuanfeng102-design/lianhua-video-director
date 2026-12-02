@@ -847,7 +847,7 @@ export const semanticSegmentSourceContext = (plan: VideoSequencePlan, segment: V
         name: character.name, ...(character.id ? { id: character.id } : {}),
         ...(character.aliases ? { aliases: [...character.aliases] } : {}),
       })),
-      instruction: '本区全文及原始小说只用于理解人物指代、别名、行为意图、行动来源、比喻和跨段因果，不是本段演出清单。本段完整演出范围以generationStoryContent为准，semanticSource.events与sceneStaging是来源和连续状态记录，不是动作白名单；记录缺失的本段正文动作仍须演出，记录内旧phase时窗不能替代完整正文的统一排程。延续正文中的真实动作阶段、物品状态和人物反应，不搬入前后段新剧情，不重演已完成事件，不把未实施的意图变成完成动作，不提前揭示身份或未知原因。contentOverridden=true时以用户当前正文为准，不从旧证据或全文恢复用户已删除、修改的事件和对白。',
+      instruction: '本区全文及原始小说只用于理解人物指代、别名、行为意图、行动来源、比喻和跨段因果，不是本段演出清单。本段完整演出范围以generationStoryContent为准，semanticSource.events与sceneStaging是来源和连续状态记录，不是动作白名单；记录缺失的本段正文动作仍须按读懂后的这一拍演出，不把小说原句抄进镜头。记录内旧phase时窗不能替代完整正文的统一排程。延续正文中的真实动作阶段、物品状态和人物反应，不搬入前后段新剧情，不重演已完成事件，不把未实施的意图变成完成动作，不提前揭示身份或未知原因。contentOverridden=true时以用户当前正文为准，不从旧证据或全文恢复用户已删除、修改的事件和对白。',
     },
     ...(segment.contentOverridden ? { contentOverridden: true } : {}),
     creativeDirection, pacing: copyPacing(snapshot.pacing), characterContinuity: copyCharacters(snapshot.characterContinuity),

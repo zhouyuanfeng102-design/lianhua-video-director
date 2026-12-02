@@ -43,25 +43,31 @@ export function VideoOutputParameters({ scope, source, parameterText, availableK
     const choices = videoOutputParameterChoices(key, control, upstreamParameters);
     const { options } = choices;
     const fixedMpChoices = control?.kind === 'select' && control.unit === 'MP' && options.length > 0;
-    const fixedUpstreamChoices = upstreamParameters && control?.restricted === true && options.length > 0;
+    const allowsCustomDuration = upstreamParameters && key === 'duration' && supported(key);
+    const fixedUpstreamChoices = upstreamParameters && control?.restricted === true && options.length > 0 && !allowsCustomDuration;
     const fixedChoices = fixedMpChoices || fixedUpstreamChoices;
     const selectedOption = options.find((option) => option === value || fixedMpChoices && value.trim() !== '' && Number(option) === Number(value));
     const optionLabel = (option: string) => `${option}${unit}${control?.optionLabels?.[option] ? `（${control.optionLabels[option]}）` : ''}`;
     const defaultOption = options.find((option) => option === defaultValue || fixedMpChoices && defaultValue.trim() !== '' && Number(option) === Number(defaultValue));
-    const defaultLabel = defaultValue ? `${upstreamParameters ? '保留原值；上游默认' : '使用默认值'}（${optionLabel(defaultOption ?? defaultValue)}）` : upstreamParameters ? '保留原值 / 接口默认' : '使用默认值';
+    const defaultSource = control?.source === 'builtin' ? '软件默认' : '上游默认';
+    const defaultLabel = defaultValue ? `${upstreamParameters ? `保留原值；${defaultSource}` : '使用默认值'}（${optionLabel(defaultOption ?? defaultValue)}）` : upstreamParameters ? '保留原值 / 接口默认' : '使用默认值';
     const compactDefaultValue = key === 'aspect_ratio' ? defaultValue.match(/\d+(?:\.\d+)?\s*[:：]\s*\d+(?:\.\d+)?/u)?.[0] || defaultValue : defaultValue;
-    const displayedDefaultLabel = scope === 'batch' ? upstreamParameters ? defaultValue ? `保留原值（上游默认 ${compactDefaultValue}）` : '保留原值 / 接口默认'
+    const displayedDefaultLabel = scope === 'batch' ? upstreamParameters ? defaultValue ? `保留原值（${defaultSource} ${compactDefaultValue}）` : '保留原值 / 接口默认'
       : defaultValue ? `默认：${compactDefaultValue}${unit}` : '默认' : defaultLabel;
     const workflowHint = (unit ? fixedMpChoices ? 'MP 为百万像素；按工作流档位选择。' : 'MP 为百万像素；可直接输入小数。' : '可选择选项或直接输入。')
       + ((control?.min !== undefined || control?.max !== undefined) ? ` 范围 ${control.min ?? '不限'}–${control.max ?? '不限'}${unit}。` : '')
       + (control?.step !== undefined ? ` 步长 ${control.step}。` : '')
       + (control?.optionLabels && control.optionLabelAspectRatio ? ` 尺寸按 ${control.optionLabelAspectRatio}，二采后以成片为准。` : '');
     const hasRange = control?.min !== undefined || control?.max !== undefined;
+    const optionHint = allowsCustomDuration && control?.restricted
+      ? '可选择列出的秒数或手动输入，实际支持以服务商为准。'
+      : control?.source === 'builtin' ? '软件内置选项。'
+        : fixedUpstreamChoices ? '上游允许选项。' : '上游推荐选项；也可自定义。';
     const upstreamHint = (choices.common ? hasRange ? '范围内常用选项；也可自定义。' : control ? '上游未限定可选值；常用选项可选，也可自定义。' : '上游未提供参数限制。常用选项，上游支持情况未读取；也可自定义。'
-      : options.length > 0 ? fixedUpstreamChoices ? '上游允许选项。' : '上游推荐选项；也可自定义。' : hasRange ? '' : '上游未提供参数限制。')
+      : options.length > 0 ? optionHint : hasRange ? '' : '上游未提供参数限制。')
       + (hasRange ? ` 上游范围 ${control.min ?? '不限'}–${control.max ?? '不限'}${key === 'duration' ? ' 秒' : ''}。` : '')
       + (control?.step !== undefined ? ` 步长 ${control.step}。` : '')
-      + (defaultValue ? ` 上游默认 ${defaultValue}${key === 'duration' ? ' 秒' : ''}；留空保持原值。` : '')
+      + (defaultValue ? ` ${defaultSource} ${defaultValue}${key === 'duration' ? ' 秒' : ''}；留空保持原值。` : '')
       + (control?.description ? ` ${control.description}` : '');
     const controlHint = upstreamParameters ? upstreamHint.trim() : workflowHint;
     const controlTitle = `${hasValue(key) ? value : defaultLabel} ${controlHint}`;

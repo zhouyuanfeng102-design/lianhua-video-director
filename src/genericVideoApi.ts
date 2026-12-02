@@ -29,8 +29,8 @@ const versionedBase = (config: AddressConfig): string => {
 export const genericVideoApiEndpoints = (config: EndpointConfig): { submit: string; status: string; models: string } => {
   const versioned = versionedBase(config);
   const submit = config.endpoint.trim() || (config.baseUrl?.trim() && versioned ? `${versioned}/videos` : '');
-  // Legacy connections without baseUrl never acquire a new polling protocol.
-  const status = config.statusEndpointTemplate.trim() || (config.baseUrl?.trim() && versioned ? `${versioned}/videos/{id}` : '');
+  const status = config.statusEndpointTemplate.trim() || (isStandardVideosUrl(submit) ? `${trimSlash(submit)}/{id}`
+    : config.baseUrl?.trim() && versioned ? `${versioned}/videos/{id}` : '');
   return { submit, status, models: versioned ? `${versioned}/models` : '' };
 };
 
@@ -38,6 +38,70 @@ export const genericVideoSubmitEndpoint = (config: AddressConfig): string => con
   || (config.baseUrl?.trim() && versionedBase(config) ? `${versionedBase(config)}/videos` : '');
 export const genericVideoStatusEndpoint = (config: EndpointConfig): string => genericVideoApiEndpoints(config).status;
 export const genericVideoModelsEndpoint = (config: AddressConfig): string => versionedBase(config) ? `${versionedBase(config)}/models` : '';
+
+const isStandardVideosUrl = (endpoint: string): boolean => {
+  try {
+    const url = new URL(endpoint);
+    return /^https?:$/u.test(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+      && /\/v1\/videos\/?$/u.test(url.pathname);
+  } catch { return false; }
+};
+
+export const isStandardVideoApi = (config: AddressConfig & Partial<Pick<VideoTaskApiConfig, 'provider' | 'requestTemplate' | 'statusEndpointTemplate' | 'imageUploadEndpoint' | 'videoUploadEndpoint'>>): boolean => {
+  if ((config.provider && config.provider !== 'generic') || config.requestTemplate?.trim()
+    || config.imageUploadEndpoint?.trim() || config.videoUploadEndpoint?.trim()) return false;
+  const endpoint = genericVideoSubmitEndpoint(config);
+  const status = config.statusEndpointTemplate?.trim();
+  return isStandardVideosUrl(endpoint) && (!status || status === `${trimSlash(endpoint)}/{id}`);
+};
+
+export const reelBoxVideoOrigin = 'https://h3.coolhs.com';
+export const isReelBoxVideoApi = (config?: Partial<AddressConfig & Pick<VideoTaskApiConfig, 'provider' | 'requestTemplate'>>): boolean => {
+  if (!config || (config.provider && config.provider !== 'generic') || config.requestTemplate?.trim()) return false;
+  const endpoint = genericVideoSubmitEndpoint({ ...config, endpoint: config.endpoint || '' });
+  if (!isStandardVideosUrl(endpoint)) return false;
+  const url = new URL(endpoint);
+  return url.origin === reelBoxVideoOrigin && /^\/v1\/videos\/?$/u.test(url.pathname);
+};
+
+export const videoApiRequestSize = (parameters: Record<string, unknown>): string | undefined => {
+  const { size, width, height, aspect_ratio, ratio, resolution } = parameters;
+  if (typeof size === 'string' && size.trim()) return size.trim();
+  if (width && height) return `${width}x${height}`;
+  const aspect = String(aspect_ratio ?? ratio ?? '');
+  const resolutionKey = String(resolution ?? '').toLowerCase();
+  if (resolutionKey === '1080p' && ['16:9', '9:16'].includes(aspect)) return aspect === '9:16' ? '1080x1920' : '1920x1080';
+  return ({ '16:9': '1280x720', '9:16': '720x1280', '1:1': '960x960' } as Record<string, string>)[aspect];
+};
+
+export const buildStandardVideoApiBody = (
+  config: Pick<VideoTaskApiConfig, 'model'>, draft: VideoGenerationDraft, images: string[],
+) => {
+  const { seconds, duration } = draft.parameters;
+  const model = config.model?.trim();
+  const size = videoApiRequestSize(draft.parameters);
+  return { prompt: draft.prompt, ...(model ? { model } : {}), ...(size ? { size } : {}),
+    ...(seconds != null || duration != null ? { seconds: String(seconds ?? duration) } : {}),
+    ...(images.length ? { input_reference: images } : {}),
+  };
+};
+
+export const buildStandardVideoMultipart = (
+  url: string, body: ReturnType<typeof buildStandardVideoApiBody>, headers: Record<string, string>,
+): Omit<VideoDesktopRequest, 'requestId'> => {
+  const { input_reference = [], ...fields } = body;
+  return {
+    url, method: 'POST',
+    headers: Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'content-type')),
+    multipart: {
+      fields,
+      files: input_reference.map((dataUrl, index) => {
+        const extension = dataUrl.match(/^data:(?:image|video|audio)\/([^;+,]+)/u)?.[1] || 'bin';
+        return { fieldName: 'input_reference', fileName: `reference-${index + 1}.${extension === 'jpeg' ? 'jpg' : extension}`, dataUrl };
+      }),
+    },
+  };
+};
 
 export const isLaoliVideoApi = (config: AddressConfig & Pick<VideoTaskApiConfig, 'provider'>): boolean => {
   if (config.provider && config.provider !== 'generic') return false;
@@ -86,10 +150,12 @@ export async function fetchGenericVideoModelMetadata(
     const url = validHttpUrl(configuredBase, 'API 地址');
     if (url.search || url.hash) throw new Error('API 地址不能包含查询参数或片段。');
   }
-  const url = validHttpUrl(genericVideoModelsEndpoint(config), 'API 地址').toString();
+  const endpoint = validHttpUrl(genericVideoModelsEndpoint(config), 'API 地址');
+  const reelBox = endpoint.origin === reelBoxVideoOrigin && endpoint.pathname === '/v1/models';
+  const url = endpoint.toString();
   const key = config.apiKey.trim();
-  const authHeader = config.authHeader.trim() || 'Authorization';
-  const authScheme = config.authScheme ?? 'Bearer';
+  const authHeader = reelBox ? 'Authorization' : config.authHeader.trim() || 'Authorization';
+  const authScheme = reelBox ? 'Bearer' : config.authScheme ?? 'Bearer';
   if (/[\r\n]/u.test(`${key}${authHeader}${authScheme}`)) throw new Error('API 认证设置包含无效换行。');
   const headers: Record<string, string> = { Accept: 'application/json', ...(key ? { [authHeader]: `${authScheme ? `${authScheme} ` : ''}${key}` } : {}) };
   const desktop = typeof window !== 'undefined' ? window.lianhuaDesktop : undefined;

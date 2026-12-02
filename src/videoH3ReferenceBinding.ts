@@ -13,7 +13,7 @@ import { videoSeedanceReferencePlan } from './videoSeedanceReferencePlan';
 import { renderVideoSeedanceSpecification } from './videoSeedanceSpecification';
 import { sourceContentHash } from './sourceContentHash';
 import { videoH3MediaModeContract, videoH3MediaModeIssue } from './videoH3MediaMode';
-import { assetReferenceCharacterOwners, assetReferenceLocationOwners } from './assetCharacterBinding';
+import { assetReferenceLocationOwners } from './assetCharacterBinding';
 import { renderH3ReferenceExecution, type H3ReferenceExecutionCharacter } from './h3ReferenceExecution';
 import { h3CompositionAnchorRole, h3PictureCitedInSubject, h3ReferenceProseRanges, h3TraitPictureLines, renderH3SceneReferenceRetention, renderH3SceneReferenceShots } from './h3TraitPictures';
 import { videoMotionReferenceNumbers } from './videoMotionReferences';
@@ -424,37 +424,11 @@ const videoH3ReferenceUses = (project: Project, draft: VideoGenerationDraft, res
  * states the trait duty. A picker label does not prove first/last-frame
  * conditioning in the remote workflow. Existing authored Picture uses remain
  * authoritative. */
-const headMarks = (anchor: string, name: string): string => {
-  const text = anchor.replace(/\s+/gu, ' ');
-  const at = name ? text.indexOf(name) : -1;
-  const rest = (at >= 0 ? text.slice(at + name.length) : text).replace(/^[\s:：,，.。]+/u, '');
-  const parts = rest.split(/[,，]/u).map((part) => part.trim()).filter((part) => part.length > 1 && part.length < 80);
-  const marked = parts.filter((part) => /发|辫|耳|hair|braid|curl|ear|ornament/iu.test(part)).slice(0, 3);
-  return (marked.length ? marked : parts.slice(0, 2)).join(', ');
-};
-
-const characterHeadLockText = (
-  identities: readonly { characterId: string; name: string; referenceAnchor: string }[],
-  picturesByCharacter: ReadonlyMap<string, readonly number[]>,
-  language: 'zh' | 'en',
-): string => {
-  const lines = identities.flatMap((entry) => {
-    const numbers = picturesByCharacter.get(entry.characterId) || [];
-    if (!entry.name || numbers.length === 0) return [];
-    const pictures = numbers.map((number) => `<Picture ${number}>`).join(language === 'zh' ? '、' : ', ');
-    const marks = headMarks(entry.referenceAnchor || '', entry.name);
-    return [language === 'zh'
-      ? `${pictures}只属于${entry.name}。${entry.name}的发型留在${entry.name}自己的头上${marks ? `，已经写明的是${marks}` : ''}。图上的文字、标题、水印、角标和卡通标志不长在头上，也不印在胸口。`
-      : `${pictures} remains only ${entry.name}. ${entry.name}'s hair remains on ${entry.name}'s own head${marks ? `; the written marks are ${marks}` : ''}. Letters, titles, watermarks, badges, and cartoon marks on the sheet stay off the head and off the chest.`];
-  });
-  return lines.length > 1 ? lines.join(language === 'zh' ? '' : ' ') : '';
-};
-
 const videoH3ReferenceUsageEdit = (
   prompt: string, references: readonly VideoImageReference[], numbers: readonly number[],
   language: 'zh' | 'en', authoredPictureNumbers: ReadonlySet<number>,
   rememberedRoles?: readonly ReferenceRole[], multiViewNumbers: readonly number[] = [],
-  referenceUses: readonly VideoH3ReferenceUse[] = [], headLocks = '',
+  referenceUses: readonly VideoH3ReferenceUse[] = [],
 ): VideoPictureReferenceEdit | undefined => {
   const en = language === 'en';
   const uses: Partial<Record<ReferenceRole, readonly [string, string]>> = {
@@ -480,27 +454,29 @@ const videoH3ReferenceUsageEdit = (
     if (!trait || h3PictureCitedInSubject(prompt, number)) return [];
     return [trait.inline(number)];
   });
+  const openingPictures = referenceUses.flatMap((use, index) => use.role === 'first-frame' && !use.previousTail && numbers[index]
+    ? [`<Picture ${numbers[index]}>`] : []);
+  const openingScope = openingPictures.length ? (en
+    ? ` The composition from ${openingPictures.join(', ')} applies at the start of Shot 1. Later shots follow their written composition.`
+    : `${openingPictures.join('、')}的构图用于第 1 镜开场。后续镜头按各自正文构图。`) : '';
   const castPlate = references.some((reference, index) => Boolean(numbers[index])
     && ['character', 'subject', 'scene', 'style', 'general'].includes(reference.role));
-  if (!selectedUses.length && !multiViewNumbers.length && !castPlate) return undefined;
+  if (!selectedUses.length && !openingScope && !multiViewNumbers.length && !castPlate) return undefined;
   const { sectionStart, shots } = h3ReferenceProseRanges(prompt);
   // Insert before the real shot header, never inside its At time prefix or
   // a masked dialogue/quote. Unsectioned source prose needs no new envelope.
   const start = shots.find((shot) => shot.index === 1)?.start ?? sectionStart;
   const multiViewPictures = unique(multiViewNumbers).map((number) => `<Picture ${number}>`).join(language === 'zh' ? '、' : ', ');
-  const hasTail = referenceUses.some((use) => use.previousTail);
   const text = [
-    selectedUses.length ? language === 'zh'
-      ? `本段参考图用途：${selectedUses.join('；')}。人物朝向与动作时序按正文推进，静态姿态不延长动作。正面身份图锁住这个人自己脸上的五官和已经穿在身上的衣服。长在这个人自己头上或身上的尾巴、兽耳、翅膀、角和爪留在这个姓名身上。图上的文字、标题、水印、角标和卡通标志不长在头上，也不印在胸口。同一镜有两个以上的已写姓名时，每个人的发型，以及已经长在这个人自己头上的发饰，留在这个人自己的身份句里，这一镜分别保留每个人的姓名。生殖器资料图提供已经连在这个绑定人物自己身上的那一部位的形状。它的长度留在这个人自己的身体上，从着生处连到这一截自己的末端，资料图的取景不决定它有多长。锁住的衣服是这张图里已经穿的那一套。扯开或滑落的是这一套。这一镜已经看见通常被衣服盖住的部位时，盖住它的仍是这一套的那一件，腰头敞开，布褪到该部位下面。留着这件时，这件仍然扣好，形状留在布下面。不把参考图的正脸贴到后脑上。同一个姓名在这一镜只有一个身体。前景的肩、后脑和背属于这个人已经坐着或站着的那一个身体，摄影机留在这个肩后。参考图只提供这一个身体的脸和衣服，不在房间里再站出一个参考图里的人。`
-      : `Reference uses for this clip: ${selectedUses.join('; ')}. Facing and action timing follow the written sequence; still poses do not prolong actions. A front identity image locks the features on this person's own face and the clothes already worn on this person's body. A tail, animal ears, wings, horns, or claws stay only when they grow from that named person's own head or body. Letters, titles, watermarks, badges, and cartoon marks on the sheet stay off the head and off the chest. When more than one named person is in the shot, each person's hair, and any ornament already growing from that person's own head, remain in that person's identity line, and the shot keeps each of those names. A genital reference supplies only that bound person\'s own organ shape. It does not become a second organ on another person or a separate piece at the join. Its length remains the length of that part on this person's own body, from its attachment to its own end. The reference crop does not set that length. Fabric that is pulled or slid remains those same clothes. When this shot already shows a part those clothes usually cover, the piece over that part remains that same costume, with its fastening open and the cloth resting below that part. When that piece stays closed, the shape remains under the cloth. It does not place that front face on the back of the head.` : '',
-    multiViewPictures ? language === 'zh'
-      ? `多视图身份参考：${multiViewPictures} 各自展示其已关联的同一个人物的多个角度，仅参考身份与外观；图内不同视角不是同时入画的多个人，实际人数、站位、朝向与动作沿用本镜正文。正面参考不把正脸贴到后脑。`
-      : `Multi-view identity references: ${multiViewPictures} each show multiple angles of their respective single bound character, for identity and appearance only; the views are not multiple people entering the frame. Character count, placement, facing and action follow the current shot. A front view does not place that face on the back of the head.` : '',
-    headLocks,
-    language === 'zh'
-      ? `本镜每个已写姓名的人只有一个身体。前景的肩、后脑和背属于这个人已经坐着或站着的那一个身体，摄影机留在这个肩后。这个人只站在这一镜正文写的那一个位置。同一人物的多张图、图内多个角度、未分开标注的设定图、多视图、${hasTail ? '场景图' : '开场构图、场景图和通用参考'}只提供这个人的外观或场面，不在画面里再复制一个身体。长在这个人自己头上或身上的尾巴、兽耳、翅膀、角、爪只留在已绑定的那一个姓名身上。图上的文字、标题、水印、角标和卡通标志不长在头上，也不印在胸口。同一镜有两个以上的已写姓名时，每个人的发型，以及已经长在这个人自己头上的发饰，留在这个人自己的身份句里，这一镜分别保留每个人的姓名。生殖器资料图提供已经连在这个绑定人物自己身上的那一部位的形状。它的长度留在这个人自己的身体上，从着生处连到这一截自己的末端，资料图的取景不决定它有多长。其他已写姓名的人保持正文为他写的头、躯干和附肢。摄影机模拟某人的视角时，这个人不再作为第二个身体画进同一镜；机位在他身旁，或他留在画外作为视点。`
-      : `Each named person in this shot has one body. The shoulder and the back of the head in the foreground remain part of that same body. The camera stays behind that shoulder. That person stands only where this shot places them. Several pictures of one person, several angles inside one picture, an unlabeled character sheet, a multi-view sheet, ${hasTail ? 'or a scene plate' : 'an opening frame, a scene plate, or a general reference'} supply that person\'s appearance or the setting only and do not add another body. A tail, animal ears, wings, horns, or claws remain on the one named person only when they grow from that person's own head or body. Letters, titles, watermarks, badges, and cartoon marks on the sheet stay off the head and off the chest. When more than one named person is in the shot, each person's hair, and any ornament already growing from that person's own head, remain in that person's identity line, and the shot keeps each of those names. A genital reference supplies only that bound person\'s own organ shape. It does not become a second organ on another person or a separate piece at the join. Its length remains the length of that part on this person's own body, from its attachment to its own end. The reference crop does not set that length. Every other named person keeps the head, torso, and limbs written for them. When the camera uses that person\'s viewpoint, that person is not drawn as a second body in the same shot; the camera stays beside them, or they remain off-screen as the viewpoint. This named person remains one body. Later sentences change that same body. The reference image keeps the face and clothes of that body.`,
-  ].filter(Boolean).join('\n');
+    selectedUses.length ? en ? `Reference uses for this clip: ${selectedUses.join('; ')}.`
+      : `本段参考图用途：${selectedUses.join('；')}。` : '',
+    multiViewPictures ? en
+      ? `Multi-view identity references: ${multiViewPictures} show additional views of the respective bound characters.`
+      : `多视图身份参考：${multiViewPictures} 展示各自已关联人物的不同角度。` : '',
+    castPlate ? en
+      ? 'Placement, body and head orientation, gaze targets, action, and camera position follow each written shot.'
+      : '人物站位、头身朝向、视线目标、动作和机位均按每镜正文。' : '',
+  ].filter(Boolean).join('\n') + openingScope;
   return { start, end: start, text: `${text}\n` };
 };
 
@@ -533,11 +509,9 @@ const prepareVideoH3ReferenceDraftInternal = (
     if (!['character', 'subject'].includes(reference.role) && reference.characterIds === undefined) continue;
     const assets = project.assets.filter((asset) => asset.id === reference.assetId && !asset.missing);
     if (assets.length !== 1 || videoReferenceCharacterBindingWarning(reference)) continue;
-    const owned = assetReferenceCharacterOwners(referenceProject, assets[0]);
-    const allowed = reference.characterIds === undefined ? undefined : new Set(reference.characterIds);
-    for (const owner of owned) {
-      if (allowed && !allowed.has(owner.id)) continue;
-      selectedSlots.set(owner.id, unique([...(selectedSlots.get(owner.id) || []), videoReferenceSlotIndex(reference, index) + 1]));
+    for (const owner of videoReferenceCharacterOwners(referenceProject, assets[0], reference)) {
+      const number = plan.numbers?.[index] ?? videoReferenceSlotIndex(reference, index) + 1;
+      selectedSlots.set(owner.id, unique([...(selectedSlots.get(owner.id) || []), number]));
     }
   }
   const relevantIds = unique([...participation.characters.map((entry) => entry.characterId),
@@ -591,9 +565,7 @@ const prepareVideoH3ReferenceDraftInternal = (
     if (!['character', 'subject'].includes(reference.role) && reference.characterIds === undefined) continue;
     const assets = project.assets.filter((asset) => asset.id === reference.assetId && !asset.missing);
     const asset = assets.length === 1 ? assets[0] : undefined;
-    const owned = asset ? assetReferenceCharacterOwners(referenceProject, asset) : [];
-    const allowed = reference.characterIds === undefined ? undefined : new Set(reference.characterIds);
-    const owners = owned.filter((owner) => !allowed || allowed.has(owner.id));
+    const owners = asset ? videoReferenceCharacterOwners(referenceProject, asset, reference) : [];
     if (!owners.length) {
       warnings.push(`图片槽 ${videoReferenceSlotIndex(reference, index) + 1} 尚未明确绑定本项目人物或形态，仅提示，不阻止生成。`);
       continue;
@@ -766,6 +738,7 @@ const prepareVideoH3ReferenceDraftInternal = (
     && [...characterPictures.keys()].every((id) => identities.some((identity) => identity.characterId === id))
     && (Boolean(executionPerformance) || executionMode === 'full-reference')
     ? renderH3ReferenceExecution({ prompt, identities: executionIdentities, characterPictures,
+      participation: participation.usedFallback ? undefined : sourceBoard[0]?.h3CharacterParticipation,
       mode: executionMode === 'full-reference' ? 'full-reference' : 'integrated',
       language: binding.sourceLanguage || draft.source?.language,
       pictureUses }) : undefined;
@@ -785,7 +758,6 @@ const prepareVideoH3ReferenceDraftInternal = (
     const authoredPictureNumbers = new Set([...pictureNumbers.values()].flatMap((numbers) => numbers || []));
     const sheetVariants = new Set(['five-view', 'three-view', 'turnaround', 'private-five-view', 'private-turnaround']);
     const picturesByCharacter = new Map<string, number[]>();
-    const headPictures = new Map<string, number[]>();
     const sheetNumbers: number[] = [];
     draft.references.forEach((reference, index) => {
       if (!['character', 'subject'].includes(reference.role) && reference.characterIds === undefined) return;
@@ -800,16 +772,12 @@ const prepareVideoH3ReferenceDraftInternal = (
       // fallback prose visibility here could discard a proven identity use.
       if (!(state?.status === 'bound' && state.slots.includes(number))) return;
       picturesByCharacter.set(owners[0].id, unique([...(picturesByCharacter.get(owners[0].id) || []), number]));
-      if (reference.role === 'character' || reference.role === 'subject') {
-        headPictures.set(owners[0].id, unique([...(headPictures.get(owners[0].id) || []), number]));
-      }
       if (sheetVariants.has(asset.imageVariant || '')) sheetNumbers.push(number);
     });
     const repeatedAngles = [...picturesByCharacter.values()].filter((numbers) => numbers.length > 1).flat();
     const multiViewNumbers = unique([...sheetNumbers, ...repeatedAngles]);
-    const headLocks = characterHeadLockText(identities, headPictures, language);
     const usage = videoH3ReferenceUsageEdit(prompt, draft.references, plan.numbers, language,
-      authoredPictureNumbers, draft.referenceSlotRoles, multiViewNumbers, referenceUses, headLocks);
+      authoredPictureNumbers, draft.referenceSlotRoles, multiViewNumbers, referenceUses);
     if (usage) prompt = prompt.slice(0, usage.start) + usage.text + prompt.slice(usage.end);
   }
   const tailIndex = referenceUses.findIndex((use) => use.previousTail);

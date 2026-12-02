@@ -46,6 +46,7 @@ const fixedCanonical = canonical(fixedCamera)
   .replace('两人停在离陈舟数步的路上，槐树与陈舟在前方', '许宁停在陈舟数步外，林月仍在她侧后半步')
   .replace('许宁面朝陈舟，目光落在他身上；林月随许宁停下',
     '许宁面朝陈舟，目光落在他身上；林月在许宁侧后半步停下');
+const shotThreeStaging = '许宁停在数步外，目光落在陈舟脸上。林月在许宁侧后半步停下，视线留在许宁身上。';
 
 const shots: VideoShot[] = oldCameras.map((camera, index) => ({
   id: `meeting-shot-${index + 1}`,
@@ -72,7 +73,7 @@ const shots: VideoShot[] = oldCameras.map((camera, index) => ({
 const board: Storyboard = {
   id: 'meeting-board',
   sceneId: 'locust-tree',
-  sourceStoryTitle: '路口等候与走近',
+  sourceStoryTitle: '槐树下的等候与走近',
   sourceStoryContent: currentStory + nextStory,
   workflow: 'drama',
   inputMode: 'text_reference',
@@ -96,7 +97,7 @@ const board: Storyboard = {
 const currentSegment: VideoSegment = {
   id: 'meeting-current',
   index: 1,
-  title: '路口等候与走近',
+  title: '槐树下的等候与走近',
   globalStartSec: 0,
   globalEndSec: 15,
   durationSec: 15,
@@ -113,7 +114,7 @@ const currentSegment: VideoSegment = {
 const nextSegment: VideoSegment = {
   id: 'meeting-next',
   index: 2,
-  title: '叫住与交谈',
+  title: '叫住与托出玉瓶',
   globalStartSec: 15,
   globalEndSec: 30,
   durationSec: 15,
@@ -130,7 +131,7 @@ const nextSegment: VideoSegment = {
 const plan: VideoSequencePlan = {
   id: 'meeting-plan',
   title: '槐树下相遇',
-  sourceStoryTitle: '路口等候与走近',
+  sourceStoryTitle: '槐树下的等候与走近',
   sourceStoryContent: currentStory + nextStory,
   durationMode: 'fixed',
   totalDurationSec: 30,
@@ -184,14 +185,16 @@ const result = await regenerateSequenceReferencePrompt({
   converter,
   clean: (text) => text,
   reviewWithAi: true,
-  request: async (_system, user, stage) => {
+  request: async (system, user, stage) => {
     stages.push(stage);
     if (stage === 'convert') {
       const data = JSON.parse(user);
       assert.equal(data.sourceStoryContent, currentStory);
       assert.ok(!user.includes('唤两人过来'));
       assert.deepEqual(data.shots.map(({ id }: { id: string }) => id), shots.map(({ id }) => id));
-      return JSON.stringify({ speechByShot: [] });
+      assert.equal(data.shots[2].direction, oldDirections[2]);
+      assert.equal(data.shots[2].result, shots[2].result);
+      return JSON.stringify({ speechByShot: [], visualByShot: [{ shotIndex: 3, staging: shotThreeStaging }] });
     }
     if (stage === 'review') {
       const data = JSON.parse(user.match(/<video_staging_review_data>\s*([\s\S]*?)\s*<\/video_staging_review_data>/u)![1]);
@@ -199,6 +202,7 @@ const result = await regenerateSequenceReferencePrompt({
       assert.equal(data.shots.length, 3);
       assert.match(data.shots[1].space, /许宁领先，林月在她侧后半步/u);
       assert.equal(data.shots[2].camera, oldCameras[2]);
+      assert.equal(data.shots[2].staging, shotThreeStaging);
       assert.deepEqual(data.scheduledDialogueByShot.map(({ speech }: { speech: unknown[] }) => speech), [[], [], []]);
       assert.ok(!user.includes('老师？'));
       assert.ok(!user.includes('唤两人过来'));
@@ -208,7 +212,7 @@ const result = await regenerateSequenceReferencePrompt({
           'integrated_multimodal_description:',
           '[Shot 1] 陈舟在槐树下等候。',
           '[Shot 2] At 00:05.000，许宁走在前面，林月在她侧后半步，两人沿路走向陈舟。',
-          '[Shot 3] At 00:11.000，从陈舟肩旁稍偏侧拍。许宁停在数步外，目光落在陈舟脸上。林月在许宁侧后半步停下。',
+          '[Shot 3] At 00:11.000\n从陈舟肩旁稍偏侧拍。两人停下。',
           'overall_soundscape: 清晨轻风与碎石脚步声。',
           'non_diegetic_music: N/A',
         ].join('\n'),
@@ -217,11 +221,14 @@ const result = await regenerateSequenceReferencePrompt({
       });
     }
     const translation = JSON.parse(user) as { slots: Array<{ id: string; sourceText: string }> };
+    assert.match(system, /逐镜原样传递每个人胸口和头部的朝向/u);
+    assert.ok(translation.slots.some(({ sourceText }) => sourceText.includes('视线留在')));
     return JSON.stringify({
       slots: translation.slots.map((slot) => ({ id: slot.id, text: slot.sourceText
         .replace('从陈舟肩旁稍偏侧拍', 'filmed slightly to the side from over Chen Zhou’s shoulder')
         .replace('许宁停在数步外，目光落在陈舟脸上', 'Xu Ning stops several steps away, looking at Chen Zhou’s face')
-        .replace('林月在许宁侧后半步停下', 'Lin Yue stops half a step behind Xu Ning') })),
+        .replace('林月在许宁侧后半步停下，视线留在许宁身上', 'Lin Yue stops half a step behind Xu Ning and keeps her eyes on Xu Ning')
+        .replace('视线留在', 'keeps her eyes on ') })),
     });
   },
 });
@@ -233,6 +240,8 @@ assert.deepEqual(result.shots.map(({ dialogue }) => dialogue), ['无', '无', '�
 assert.equal(result.shots[2].camera, fixedCamera[2]);
 assert.ok(result.officialPromptZh?.includes('从陈舟肩旁稍偏侧拍'));
 assert.ok(result.officialPromptEn?.includes('over Chen Zhou’s shoulder'));
+assert.match(result.officialPromptZh || '', /\[Shot 3\] At 00:11\.000\n[\s\S]*林月在许宁侧后半步停下，视线留在许宁身上/u);
+assert.match(result.officialPromptEn || '', /keeps her eyes on/u);
 assert.ok(!result.officialPromptZh?.includes('老师？'));
 assert.ok(!result.officialPromptEn?.includes('老师？'));
 assert.doesNotMatch(result.officialPromptZh || '', /<d>/u);

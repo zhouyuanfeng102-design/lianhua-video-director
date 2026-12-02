@@ -1,7 +1,8 @@
 import type { VideoTaskApiConfig } from './types';
 import type { VideoApiParameterCapabilities } from './videoApiCapabilityTypes';
-import { fetchGenericVideoModelMetadata, genericVideoApiBaseUrl, genericVideoApiEndpoints } from './genericVideoApi';
+import { fetchGenericVideoModelMetadata, genericVideoApiBaseUrl, genericVideoApiEndpoints, isReelBoxVideoApi } from './genericVideoApi';
 import { mergeVideoApiParameterCapabilities, parseVideoApiModelMetadata, parseVideoApiOpenApiCapabilities, videoApiCapabilityScope } from './videoApiCapabilities';
+import { reelBoxVideoMode } from './reelBoxVideoApi';
 
 type JsonRecord = Record<string, unknown>;
 type Operation = { path: string; item: JsonRecord; operation: JsonRecord; method: 'get' | 'post' | 'delete' };
@@ -35,11 +36,12 @@ const standardPatch = (config: VideoTaskApiConfig): Partial<VideoTaskApiConfig> 
     progressPath: 'progress', errorPath: 'error.message', requestTemplate: '',
     fileIdPath: '', fileEndpointTemplate: '', fileUrlPath: '', cancelEndpointTemplate: '', cancelMethod: 'POST',
     imageUploadEndpoint: '', imageUploadField: '', imageUploadUrlPath: '',
+    videoUploadEndpoint: '', videoUploadField: '', videoUploadUrlPath: '',
   };
 };
 
-/** Optional documents use only GET, never follow redirects, and share cancellation with model discovery. */
-const getDocument = async (url: URL, config: VideoTaskApiConfig, signal: AbortSignal): Promise<unknown | undefined> => {
+/** Discovery uses only same-origin, non-redirecting GET requests. */
+const getDiscoveryJson = async (url: URL, config: VideoTaskApiConfig, signal: AbortSignal, timeoutMs: number): Promise<unknown> => {
   if (signal.aborted) throw abortError();
   const base = safeUrl(genericVideoApiBaseUrl(config));
   if (!base || base.origin !== url.origin) return undefined;
@@ -57,7 +59,7 @@ const getDocument = async (url: URL, config: VideoTaskApiConfig, signal: AbortSi
       const finish = (action: () => void) => { if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener('abort', onAbort); action(); };
       const cancel = () => { controller.abort(); try { void desktop?.cancelModelRequest?.(requestId).catch(() => undefined); } catch { /* Cancellation still settles locally. */ } };
       const onAbort = () => finish(() => { cancel(); reject(abortError()); });
-      const timer = setTimeout(() => finish(() => { cancel(); resolve(undefined); }), 2_500);
+      const timer = setTimeout(() => finish(() => { cancel(); resolve(undefined); }), timeoutMs);
       signal.addEventListener('abort', onAbort, { once: true });
       if (signal.aborted) { onAbort(); return; }
       const perform = async () => {
@@ -84,9 +86,13 @@ const getDocument = async (url: URL, config: VideoTaskApiConfig, signal: AbortSi
     });
     if (signal.aborted) throw abortError();
     if (!response || response.status < 200 || response.status >= 300 || response.body.length > maxDocumentBytes || new TextEncoder().encode(response.body).byteLength > maxDocumentBytes) return undefined;
-    const body: unknown = JSON.parse(response.body);
-    return record(body) && (typeof body.openapi === 'string' || body.swagger === '2.0') && record(body.paths) ? body : undefined;
+    return JSON.parse(response.body);
   } catch (error) { if (isAbort(error)) throw error; return undefined; }
+};
+
+const getDocument = async (url: URL, config: VideoTaskApiConfig, signal: AbortSignal) => {
+  const body = await getDiscoveryJson(url, config, signal, 2_500);
+  return record(body) && (typeof body.openapi === 'string' || body.swagger === '2.0') && record(body.paths) ? body : undefined;
 };
 
 const resolveLocal = (source: unknown, document: JsonRecord, visited = new Set<string>()): JsonRecord | undefined => {
@@ -292,6 +298,12 @@ export async function discoverGenericVideoApi(
     const { models, body } = await fetchGenericVideoModelMetadata(config, { ...options, signal: controller.signal });
     const fallback = standardPatch(config);
     const versioned = new URL(genericVideoApiEndpoints({ ...config, baseUrl: genericVideoApiBaseUrl(config), endpoint: '', statusEndpointTemplate: '' }).models);
+    const metadata = parseVideoApiModelMetadata(body);
+    const standard = { ...config, ...fallback };
+    if (isReelBoxVideoApi(standard)) {
+      fallback.parameterCapabilities = { ...metadata, scope: videoApiCapabilityScope(standard), source: 'models', fetchedAt: Date.now(), sourceUrl: versioned.toString() };
+      return { models, patch: fallback, source: 'standard', warnings: [], message: `已获取 ${models.length} 个模型，并补齐视频接口配置。` };
+    }
     const unversionedPath = base.pathname.replace(/\/(?:v\d+(?:beta|alpha)?)(?:\/(?:videos|models))?\/?$/iu, '').replace(/\/+$/u, '');
     const candidates = [...new Set([
       `${base.origin}${unversionedPath}/openapi.json`,
@@ -304,7 +316,6 @@ export async function discoverGenericVideoApi(
       if (timedOut && !options.signal?.aborted) return [];
       throw error;
     });
-    const metadata = parseVideoApiModelMetadata(body);
     for (const [index, document] of documents.entries()) if (record(document)) {
       const discovered = parseDocument(document, base, fallback);
       if (discovered) {
@@ -343,6 +354,20 @@ export async function refreshGenericVideoParameterCapabilities(
   options.signal?.addEventListener('abort', onAbort, { once: true });
   try {
     if (options.signal?.aborted) controller.abort();
+    if (isReelBoxVideoApi(config)) {
+      const presetsUrl = new URL('/api/v1/presets', genericVideoApiEndpoints(config).submit);
+      const catalog = await getDiscoveryJson(presetsUrl, { ...config, authHeader: 'Authorization', authScheme: 'Bearer' }, controller.signal, 15_000);
+      if (!record(catalog) || !Array.isArray(catalog.presets)) throw new Error('未读取到服务商档位目录，请检查 API 地址、密钥与网络。');
+      const models: VideoApiParameterCapabilities['models'] = Object.create(null);
+      for (const preset of catalog.presets.slice(0, 512)) {
+        if (!record(preset) || preset.available === false || typeof preset.name !== 'string' || !preset.name.trim()
+          || typeof preset.max_images !== 'number' || !Number.isSafeInteger(preset.max_images) || preset.max_images < 0) continue;
+        models[preset.name.trim()] = { controls: {}, defaults: {}, imageReferences: { maxCount: preset.max_images, source: 'presets', field: 'input_reference' } };
+      }
+      const model = config.model?.trim();
+      if (model && model !== 'reference' && reelBoxVideoMode(model) === 'reference' && !models[model] && models.reference) models[model] = models.reference;
+      return { models, scope: videoApiCapabilityScope(config), source: 'presets', fetchedAt: Date.now(), sourceUrl: presetsUrl.toString() };
+    }
     const versioned = new URL(genericVideoApiEndpoints(config).models);
     const unversionedPath = base.pathname.replace(/\/(?:v\d+(?:beta|alpha)?)(?:\/(?:videos|models))?\/?$/iu, '').replace(/\/+$/u, '');
     const candidates = [...new Set([

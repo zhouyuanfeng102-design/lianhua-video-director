@@ -129,6 +129,12 @@ export const buildImagePromptIdentityContext = (
   const names = [...new Set(characterNames.map(trim).filter(Boolean))];
   const selectedCharacters = project.characters.filter((character) => !character.dossier?.archivedIntoCharacterId && selectedCharacterNames(character)
     .some((name) => names.includes(name)));
+  if (options?.imageVariant === 'first-frame') {
+    return selectedCharacters.map((character) => [
+      `切入画面实际可见时采用的人物外貌《${character.name}》`,
+      [character.race, character.apparentAge, character.appearance, character.outfit].map(trim).filter(Boolean).join('，'),
+    ].join('\n')).join('\n\n');
+  }
   if (selectedCharacters.length && selectedCharacters.every((character) => character.dossier?.useStory === false)) return '';
   const evidenceNames = [...new Set([
     ...names,

@@ -15,12 +15,14 @@ import {
   VIDEO_ACTING_CAMERA_PRESERVATION_RULES, LEGACY_VIDEO_ACTING_CAMERA_RULES_V2_5_1,
   LEGACY_VIDEO_ACTING_CAMERA_RULES_V2_6_6, LEGACY_VIDEO_WORLD_SPACE_CAMERA_RULE_V2_6_6,
   LEGACY_VIDEO_ACTING_CAMERA_RULES_V2_1_0, LEGACY_VIDEO_ACTING_CAMERA_RULES_V2_0_1,
-  LEGACY_VIDEO_ACTING_CAMERA_RULES_V1_8_1, stripLegacyVideoActingCameraRules,
+  LEGACY_VIDEO_ACTING_CAMERA_RULES_V1_8_1, LEGACY_VIDEO_CAMERA_SELECTION_RULE_V5_6_4, stripLegacyVideoActingCameraRules,
 } from '../src/videoActingCameraRules';
 import {
-  LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9, VIDEO_SPATIAL_CONTINUITY_RULE, stripLegacyVideoQuotaRules,
+  LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9, LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4,
+  VIDEO_SPATIAL_CONTINUITY_RULE, stripLegacyVideoQuotaRules,
 } from '../src/videoConversionRules';
 import { H3_IDENTITY_BINDINGS_RULE, H3_PERFORMANCE_DELIVERY_RULE } from '../src/h3IdentityBindings';
+import { H3_FINAL_BODY_FORMAT_RULE } from '../src/h3PromptProtocol';
 import { VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT,
   VIDEO_PROMPT_ENGLISH_AI_REVIEW_SYSTEM_PROMPT,
   VIDEO_PROMPT_ENGLISH_DOCUMENT_TRANSLATION_SYSTEM_PROMPT } from '../src/promptTranslation';
@@ -31,6 +33,16 @@ const ownAppendage = '尾巴、兽耳、翅膀、角、爪只写在拥有它们�
 const customDirection = '这个蒙太奇按原稿先展示抵达，再倒叙回忆行走的过程。';
 assert.equal(stripLegacyVideoQuotaRules(`${LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9}\n${customDirection}`),
   `${VIDEO_SPATIAL_CONTINUITY_RULE}\n${customDirection}`);
+assert.equal(stripLegacyVideoQuotaRules(`${LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4}\n${customDirection}`),
+  `${VIDEO_SPATIAL_CONTINUITY_RULE}\n${customDirection}`);
+assert.equal(stripLegacyVideoActingCameraRules(`${LEGACY_VIDEO_CAMERA_SELECTION_RULE_V5_6_4}\n${customDirection}`), `\n${customDirection}`);
+for (const rule of [VIDEO_SPATIAL_CONTINUITY_RULE, VIDEO_CAMERA_SELECTION_RULE]) {
+  assert.ok(rule.includes('镜头从乙肩旁拍甲，前景只露乙的肩缘，侧光落在甲的脸上'));
+  assert.ok(rule.includes('移焦展示乙手里的信'));
+}
+for (const rule of [VIDEO_SPATIAL_CONTINUITY_RULE, VIDEO_ACTING_CAMERA_RULES, VIDEO_PROMPT_ENGLISH_DOCUMENT_TRANSLATION_SYSTEM_PROMPT]) {
+  assert.ok(!rule.includes('视线或机位要过到肩膀后面时'));
+}
 for (const rule of [SCENE_STAGING_GENERATION_RULE, H3_IDENTITY_BINDINGS_RULE, H3_PERFORMANCE_DELIVERY_RULE, VIDEO_SPATIAL_CONTINUITY_RULE, VIDEO_ACTING_CAMERA_RULES, VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT]) {
   assert.ok(rule.includes('动作完成后才呈现结果'));
   assert.ok(!rule.includes('两种状态写成较后的那一种'));
@@ -43,9 +55,13 @@ for (const rule of [SCENE_STAGING_GENERATION_RULE, H3_IDENTITY_BINDINGS_RULE, H3
 assert.equal(SCENE_STAGING_GENERATION_RULE.includes(onePlace), true);
 assert.equal(SCENE_STAGING_GENERATION_RULE.includes(ownAppendage), true);
 assert.equal(VIDEO_SPATIAL_CONTINUITY_RULE.includes('这些附肢只留在已绑定的那一个姓名身上'), true);
-assert.equal(VIDEO_SPATIAL_CONTINUITY_RULE.includes('注意力、目光和脚下只改观察，不换人'), true);
-assert.equal(VIDEO_ACTING_CAMERA_RULES.includes('注意力、目光和脚下只改观察，不换人'), true);
-assert.equal(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The others remain where this shot already placed them, still in the frame'), true);
+for (const rule of [VIDEO_SPATIAL_CONTINUITY_RULE, VIDEO_ACTING_CAMERA_RULES]) {
+  assert.match(rule, /转头、移开目光和低头看脚下是人物动作。摄影机按本镜已定的取景和运动拍摄/u);
+  assert.match(rule, /逐人照本镜取景决定谁入画、谁在画外/u);
+}
+assert.match(H3_FINAL_BODY_FORMAT_RULE, /摄影机沿用本镜已经选定的机位与运镜/u);
+assert.match(H3_PERFORMANCE_DELIVERY_RULE, /嘴在取景内清楚可见时写对应口型，在画外时保留声源方位/u);
+assert.match(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT, /转移注意力只改变人物视线/u);
 assert.equal(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('A tail, animal ears, wings, horns, or claws remain on the named person who has them'), true);
 
 // These checks cover generation authority, ordering and request compatibility.
@@ -111,14 +127,14 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /They remain in one file along the pat
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /She keeps stepping toward the destination\. Her chest and the foot she steps with face that destination/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /这次路程还没走完/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /走来、下楼、进门、见面或把东西交到对方面前已经在前面的镜头发生过/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /The walk in stays finished/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /后面的镜头保持那个已经完成的状态/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her sole meets the walkable surface/u);
 assert.match(HEAD_ON_CHEST_RULE, /Her eyes, palm, and chest stay toward the named person, object, or place/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The solid piece keeps its volume/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /Her waist and hips stay in the open space inside the railing/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /She follows the open path already in the shot/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /This named person remains one body/u);
-assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /If they are already inside, those feet stay the only feet/u);
+assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /下一镜采用前镜已达到的位置/u);
 assert.match(VIDEO_ACTING_CAMERA_RULES, /后入时机位跟着已经写好的人来写/u);
 assert.doesNotMatch(VIDEO_ACTING_CAMERA_RULES, /看见她的髋侧、他留在她身后的躯干/u);
 assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /看见她的髋侧、他留在她身后的躯干/u);
@@ -136,7 +152,7 @@ assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /她的两膝和两只脚是�
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /这一段原文是系束带、退出或退开时，写这一段的动作/u);
 assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /seeing her face, his face, his groin/u);
 assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /outside her body between/u);
-assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /A second profile of the same person does not stand opposite them/u);
+assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /同一姓名在画面里始终对应同一身体/u);
 assert.match(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT, /A second profile of the same person does not stand opposite them/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The order along the path stays the same/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /后面每一镜开头用同一句再写一次先后/u);
@@ -153,9 +169,8 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /One lamp keeps this color and this di
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /Only the named people are in this shot/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The other action uses his remaining hand/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The thread remains from his palm to her wrist/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera pushes in with small amplitude at slow speed toward her shoulder and stops at a medium shot/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /Xiao Wu remains on the stone platform, still in the frame\. Tang San remains where this shot already placed him, still in the frame/u);
-assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /still in the frame/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /运镜按已选的实际动作类型、幅度和速度书写/u);
+assert.doesNotMatch(VIDEO_CAMERA_SELECTION_RULE, /Xiao Wu remains on the stone platform, still in the frame|pushes in with small amplitude at slow speed toward her shoulder/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The robe remains outside the arm and the torso\. The sleeve follows that arm/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /His beard remains outside the collar, from his chin to his chest/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The hem stays against her legs/u);
@@ -163,7 +178,7 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her soles meet the stone and she stop
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The Grand Elder remains a head taller than Xiao Wu/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her shoulders turn with her head until her chin stays in front of her shoulder\. Her chest stays with that turn/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The action stays at real-time speed/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /This shot has one camera move/u);
+assert.match(H3_FINAL_BODY_FORMAT_RULE, /一镜只一种/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera holds this frame\. It stays at this distance/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera arcs around her with small amplitude at slow speed\. Her feet, hips and shoulders stay facing the path\. The doorway slides across the frame/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The letter is already in her hand\. She raises that hand/u);
@@ -176,9 +191,11 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /The scar remains on her right cheek, 
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /That hand stays beside her waist, palm toward the path\. Five fingers remain separated on that palm/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /One shot carries the change from the first frame to the last frame/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her eyes stay on Tang San\. Tang San looks toward the doorway/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera holds from behind and to the side of Xiao Wu, looking along the path\. Tang San remains ahead of her, in the depth of the frame\. Her chest and eyes stay toward Tang San/u);
-assert.match(SCENE_STAGING_GENERATION_RULE, /The camera holds a medium close shot from just behind Tang San's shoulder\. Xiao Wu remains several steps ahead of the camera, her chest and eyes toward Tang San/u);
-assert.match(SCENE_STAGING_GENERATION_RULE, /Tang San remains seated in that one place\. The camera stays behind his shoulder\. That shoulder remains part of the same body/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /本镜有人正走向另一位在场的人且两人都要入画时，可以从行走者侧后方/u);
+assert.match(SCENE_STAGING_GENERATION_RULE, /本镜有人正走向另一位在场的人且两人都要入画时，可以从行走者侧后方/u);
+assert.match(SCENE_STAGING_GENERATION_RULE, /双人关系是本镜重点时，取能同时交代双方位置和间隔的侧方中远景/u);
+assert.doesNotMatch(SCENE_STAGING_GENERATION_RULE, /medium close shot from just behind Tang San's shoulder/u);
+assert.match(SCENE_STAGING_GENERATION_RULE, /本镜已经选越肩时，让前景肩缘属于该人物在原位置上的同一身体/u);
 assert.match(VIDEO_WORLD_SPACE_CAMERA_RULE, /He remains seated in that one place\. The camera stays behind his shoulder\. That shoulder remains part of the same body/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her eyes look toward Tang San, off to her right\. Her face stays three-quarters toward him/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Xiao Wu remains on screen-left, facing screen-right\. Tang San remains on screen-right, facing screen-left/u);
@@ -240,8 +257,8 @@ assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('让摄影�
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('It is not a second body')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Her hair remains tied as in the first frame')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('One lamp keeps this color and this direction')
-  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('stops at a medium shot')
-  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('still in the frame')
+  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('固定镜头保持机位')
+  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('具名视线目标、原有间距、取景与画外方位')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('While he says these lines, his weight stays on one foot and his hand keeps a small motion until the last line ends')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('His beard remains outside the collar, from his chin to his chest')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Her shoulders turn with her head until her chin stays in front of her shoulder. Her chest stays with that turn')

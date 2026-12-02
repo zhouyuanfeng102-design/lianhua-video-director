@@ -1,7 +1,7 @@
-import type { H3IdentityBindings, ReferenceRole } from './types';
+import type { H3IdentityBindings, PromptCharacterParticipation, ReferenceRole } from './types';
 import { buildPromptTranslationDocument } from './promptTranslationDocument';
 import { maskVideoPictureReferenceLiterals } from './videoPictureReferences';
-import { h3KeepsScore, renderH3PerformancePlan } from './h3PerformancePlan';
+import { h3KeepsScore, renderH3PerformancePlan, scopeH3CharacterReferences } from './h3PerformancePlan';
 import { h3TraitPictureLines, renderH3SceneReferenceRetention, renderH3SceneReferenceShots, type H3PictureUse } from './h3TraitPictures';
 import { H3_EXISTING_SOUND_SUMMARY_EN, H3_EXISTING_SOUND_SUMMARY_ZH } from './h3DeliverySections';
 
@@ -26,6 +26,7 @@ export interface H3ReferenceExecutionInput {
   prompt: string;
   identities: H3IdentityBindings;
   characterPictures: ReadonlyMap<string, readonly number[]>;
+  participation?: PromptCharacterParticipation;
   pictureUses?: ReadonlyArray<H3PictureUse & { role: ReferenceRole }>;
   language?: 'zh' | 'en';
   mode?: 'integrated' | 'full-reference';
@@ -276,7 +277,7 @@ export const renderH3ReferenceExecution = (input: H3ReferenceExecutionInput): H3
       const picture = /^\s*<Picture\s+(\d+)>\s+(?:is\b|用于|是|为)/u.exec(line);
       return !picture || !uses.has(Number(picture[1]));
     }).join('\n').trim();
-    const rendered = renderH3PerformancePlan({ plan: identities.performance, characters: identities.characters,
+    const rendered = renderH3PerformancePlan({ plan: identities.performance, characters: identities.characters, participation: input.participation,
       keepScore: h3KeepsScore(identities.performance.nonDiegeticMusic),
       language: input.language || identities.performance.descriptionLanguage || 'zh',
       mode: input.mode || 'full-reference', characterPictures: input.characterPictures, characterAudio, pictureUses: input.pictureUses,
@@ -443,7 +444,9 @@ export const renderH3ReferenceExecution = (input: H3ReferenceExecutionInput): H3
   const summaryBody = /^\[reference generation(?:[^\]]*)\]/u.test(authoredSummary) ? authoredSummary : `[reference generation] ${authoredSummary}`;
   const partRetention = (input.pictureUses || []).flatMap((use) => use.role === 'private-part' && use.text
     ? [`<Picture ${use.number}>: ${use.text}`] : []);
-  const retentionBody = renderH3SceneReferenceRetention([renderRetention(retention?.body || '', characters), ...partRetention, ...traitRetention]
+  const scopedRetention = scopeH3CharacterReferences(renderRetention(retention?.body || '', characters),
+    characters.filter((entry) => entry.pictureNumbers.length), input.participation, en ? 'en' : 'zh');
+  const retentionBody = renderH3SceneReferenceRetention([scopedRetention, ...partRetention, ...traitRetention]
     .filter(Boolean).join('\n'), definitionBody, input.pictureUses, en);
   const bodyTail = /[\r\n]$/u.test(body) ? body : `${body}\n`;
   // Missing legacy sound sections do not mean the shot's existing sounds are

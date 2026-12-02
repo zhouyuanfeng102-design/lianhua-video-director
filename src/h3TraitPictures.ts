@@ -26,8 +26,8 @@ const traits: Record<string, TraitCopy> = {
     nameEn: 'the place', nameZh: '这处空间',
     dutyEn: 'architecture, fixed furnishings, and light only',
     dutyZh: '只保留建筑、固定陈设和光线',
-    stayEn: 'The architecture and fixed furnishings retain their positions, materials, structure and scale relative to the people. People appear where the shot places them. Figures already depicted in the plate remain part of the setting. The shot keeps its written framing.',
-    stayZh: '建筑与固定陈设保持原有位置、材料、结构和相对人物的尺度。人物出现在本镜写明的位置。参考图中原有的人像保留为场景的一部分。本镜保持正文写明的取景。',
+    stayEn: 'The architecture and fixed furnishings retain their positions, materials, structure and scale relative to the people. Each visible character appears at their current position in the shot. Each movable prop remains with its current holder or on its current supporting surface. The shot keeps its written framing.',
+    stayZh: '建筑与固定陈设保持原有位置、材料、结构和相对人物的尺度。可见人物各自在本镜当前的位置入画。移动道具随当前持有人移动，放稳后持续留在承托面上。本镜保持正文写明的取景。',
   },
   prop: {
     marker: 'partially_preserved',
@@ -158,8 +158,10 @@ export const renderH3SceneReferenceRetention = (source: string, definitions: str
     if (at < 0) { lines.push(line); continue; }
     const existing = lines[at];
     const generated = en ? existing.includes(`partially_preserved - ${traits.scene.dutyEn}. ${traits.scene.stayEn}`)
+      || existing.trimEnd().endsWith('partially_preserved - architecture, fixed furnishings, and light only. The architecture and fixed furnishings retain their positions, materials, structure and scale relative to the people. People appear where the shot places them. Figures already depicted in the plate remain part of the setting. The shot keeps its written framing.')
       || existing.includes('partially_preserved - architecture, fixed furnishings, and light only. People appear where the shot places them. Furnishings remain in their own material and structure.')
       : existing.includes(`partially_preserved - ${traits.scene.dutyZh}。${traits.scene.stayZh}`)
+        || existing.trimEnd().endsWith('partially_preserved - 只保留建筑、固定陈设和光线。建筑与固定陈设保持原有位置、材料、结构和相对人物的尺度。人物出现在本镜写明的位置。参考图中原有的人像保留为场景的一部分。本镜保持正文写明的取景。')
         || existing.includes('partially_preserved - 只保留建筑、固定陈设和光线。人物出现在本镜写明的位置。陈设留下自己的材料和结构，尺寸跟着这一镜里的人。');
     if (generated) {
       lines[at] = line;

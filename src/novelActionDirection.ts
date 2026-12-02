@@ -8,11 +8,14 @@ export const MOUNTED_PART_MOTION_RULE = '已经装在墙上、门洞、窗洞或
  * stay inside that shot. Prompt wording only; saved text is left as written. */
 export const CONNECTED_PRESENCE_RULE = '手留在这条小臂上，手指留在这只手上。握住的物件留在这只手里，松开的那一拍才离开这只手。杯中、壶中的液体留在容器里，沿杯沿或壶嘴离开才算倒出。衣服留在身上，原文写了脱、解或破才离开。头留在这截脖子上，脖子留在这对肩膀上，躯干留在这截腰上，脚留在这截脚踝上。近景可以只拍其中一段，露出来的部分仍连在这个关节上。转头是这颗头在这截脖子上转动。头发、发带和蒙眼布留在头的表面上，后脑是头的后表面。这一镜的动作、脚步和音效落在这一镜的起点和下一镜开始之前。下一镜从自己的起点接着写，不把上一镜后半段再演一遍。英文写成 The hand remains on that forearm, and the fingers remain on that hand. The gripped object remains in that hand until the release. Liquid remains in the cup or pot until it leaves over the rim. Clothing remains on the body until the source removes, unties, or tears it. The head remains on this neck, the neck remains on these shoulders, the torso remains on these hips, and the foot remains on this ankle. A close view may crop the rest, and the visible part remains on that joint. Turning the head rotates this head on this neck. Hair, a ribbon, and a cloth over the eyes remain on the surface of the head, across the back of the head. This shot\'s action and sound stay between this shot\'s start and the next shot\'s start.';
 
+export const PROP_SUPPORT_RULE = '持物操作先沿用物品此刻的承重处。人在移动中整理怀里的物品，一侧前臂从底下托稳整体，另一只手操作需要调整的部分。按已有姿势描述分工，左右有依据才指定。原文明示双手操作时保留双手动作，写清与该姿势相容的已有支撑，如物品底部仍贴在前臂上，或已落稳的台面承重。落放或交接时写同一件物品何时接触新支撑、由谁或哪个表面接住，再按原文保留手的接触或松开。手轻搭在物品上时，其重量仍由下方支撑承担。原文已有抛掷、悬停等运动照原定方式展开。';
+
 /** Shared directing instructions. These shape existing model requests; they do
  * not inspect generated content, introduce a stage, or authorize new events. */
 export const NOVEL_ACTION_SOURCE_RULE = [
   'NOVEL_ACTION_SOURCE_V1：将小说理解为连续发生的场面，再编排其中已有行为；范围包含行进、起坐、取放、饮食、穿衣、开门、递接、搀扶、拥抱、观察、劳动、仪式、对话、情绪变化、追逐和战斗。先明确人物此刻在做什么、与谁或什么发生关系，以及原文有依据的目标、阻碍和触发；未知动机不猜成事实。',
   STORY_GROUP_PARTICIPATION_RULE,
+  PROP_SUPPORT_RULE,
   '先区分实际事件与状态/约束：身份、服装、既有站姿、动作习惯、无兵刃、点到为止是辨认或行为约束，不各自另占动作时长；收手、稳住、拍土、整理衣带、重新摆架势若实际发生，则仍是完整保留的动作。一个旧事件条目同时包含原则与“又过几个照面”等真实行动时，只让原则约束这段行动，不删掉其中任何行动或回合。实际事件再区分已经发生、正在进行、想做、尝试、中断、否定、条件假设与回忆；“想推门”不等于门已开，“伸手又收回”不补成抓住，“若有人来就拔刀”不自动执行。沿用现有事件、阶段、结果与不确定性记录，不添加新表。',
   '区分事件发生、人物获知和观众获知的时刻。未知的开门者、伤害来源、尚未揭示身份继续未知；叙述者未看见不必等于观众永远看不见，但不得提前揭示原文刻意保留的悬念或把结果倒写成当时已知的原因。心理与必要设定可保留简短说明，不为“全部可见”硬加动作、闪回、同伴或台词。',
   '编排权限：仅为同一已有事件选择与剧情相容的站位、接近、操作、接触、停续、释放和衔接，保留全部实际动作、身份、人数、能力、道具、世界规则、动作性质、对白和结果。明确次数照录：“三步”保持三步，“第三步”仍在第三步触发；“几个照面”“接连攻防”保持其连续多次性质，不擅自定成两回合或缩成一次。detailed 模式可补足原文省略的实现过程，将选择写入已有 stagingAdditions/stagingChoices；faithful 模式仅展开原文有依据的过程，不指定未知左右、脚步、新姿势。已采用的具体演出沿用，只有尚未编排的已有事件需要展开；不新增冲突、拒绝、伤害、能力、动机或后续事件。',
@@ -28,6 +31,7 @@ export const NOVEL_ACTION_SOURCE_RULE = [
 export const NOVEL_ACTION_CONTINUITY_RULE = [
   'NOVEL_ACTION_CONTINUITY_V1：沿同一 sceneId、参与者和已采用 phase 继续已有行为。用现有 participants、worldRelations、phases.startState/action/endState 与 entryState/exitState/continuityPack 记录当前需要的身体姿态、位置、注意、接触对象、持物归属、物品开合/放置状态，以及行为完成、进行、等待或中断；无需新增固定字段或为填表补事件。',
   STORY_TIME_RELATION_RULE,
+  '把上一拍最后的承重处、物品位置和手是否仍接触写进下一镜真实切入状态，直到原文出现下一次移动或拿起。近景裁掉支撑面时，同一件物品仍停在原处。对白与操作重叠时共用同一次动作的进度，末态从操作实际完成时开始。',
   '切镜、分段或参考帧更换不重置人和物：接过的信仍归接收者，放下的杯仍在桌上，未完成伸手不变成已抓住，已获知信息不重复惊讶。装在墙上或柜体上的门、窗、抽屉和盖仍留在原来的铰链或轨道上，开合进度从上一镜的角度或滑出位置继续。手仍留在这条小臂上，上一镜还握着的物件仍在这只手里，杯中液体和身上的衣服从上一镜的状态继续。下一镜从自己的起点接着写。同一事件可跨段，以当前完整本段正文确定实际推进范围；旧事件/phase记录是辅助依据，不能因漏记或旧秒数占满时长而排除正文后续动作。已完成的起手、接触、结果或对白不重播，也不导入其他段的新事件。镜尾可以仍在运动中，exitState记录正在转身、滑移或操作的进度；不因切镜额外添加收手、站稳或摆架势，原文真实发生的这些动作仍完整保留。下一镜从当前进度直接继续。原文明确跳时/换场时保留揭示顺序与跳过后的实际状态，不自行跳过已叙明的连续动作。',
   '用户当前正文及 contentOverridden 优先；旧场面记录只沿用仍适用部分，不能恢复用户删除的事件或用旧状态撤销修改。旧稿缺少结构时按其已有正文理解关系，不以补字段为由追加剧情、动作、请求或重试。',
 ].join('\n');

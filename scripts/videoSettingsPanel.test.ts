@@ -8,7 +8,7 @@ import { importComfyVideoWorkflow, parseComfyVideoWorkflow } from '../src/comfyu
 import { createInitialState } from '../src/storage';
 import type { AppSettings } from '../src/types';
 import { formatUserFacingError } from '../src/userFacingError';
-import { assertNoEmbeddedVideoCredentials, defaultRunningHubVideoApi, videoApiSubmitEndpoint } from '../src/videoGenerationApi';
+import { assertNoEmbeddedVideoCredentials, defaultMiniMaxH3VideoApi, defaultMiniMaxVideoApi, defaultRunningHubVideoApi, videoApiSubmitEndpoint } from '../src/videoGenerationApi';
 import { defaultComfyVideoConfig, type ComfyVideoWorkflowPreset } from '../src/videoGenerationTypes';
 import { isVideoWorkflowReady, uniqueVideoWorkflowName } from '../src/videoWorkflowLibrary';
 import * as videoWorkflowLibrary from '../src/videoWorkflowLibrary';
@@ -111,7 +111,7 @@ function harness(initial = fixture(), modelFetcher?: (config: VideoTaskApiConfig
     React, Copy: Icon, Film: Icon, FolderOpen: Icon, RefreshCw: Icon, Save: Icon, Settings2: Icon, Trash2: Icon, Upload: Icon, X: Icon,
     VideoWorkflowManager: Manager, RunningHubVideoSettings: RunningHub, defaultRunningHubVideoConfig,
     RhTvBridgeSettings: () => null, defaultRhTvApi,
-    formatUserFacingError, importComfyVideoWorkflow, assertNoEmbeddedVideoCredentials, defaultRunningHubVideoApi,
+    formatUserFacingError, importComfyVideoWorkflow, assertNoEmbeddedVideoCredentials, defaultMiniMaxH3VideoApi, defaultMiniMaxVideoApi, defaultRunningHubVideoApi,
     videoApiSubmitEndpoint, defaultComfyVideoConfig, isVideoWorkflowReady, uniqueVideoWorkflowName,
     genericVideoApiBaseUrl, genericVideoApiEndpoints,
     fetchGenericVideoModels: (config: VideoTaskApiConfig, options: { signal?: AbortSignal; allowPrivateNetwork?: boolean }) => {
@@ -235,7 +235,11 @@ function managerHarness(props: VideoWorkflowManagerProps) {
 }
 
 let count = 0;
-const test = async (name: string, run: () => void | Promise<void>) => { await run(); console.log(`ok ${++count} - ${name}`); };
+const test = async (name: string, run: () => void | Promise<void>) => {
+  if (process.argv.includes('--reelbox-only') && !name.startsWith('ReelBox')) return;
+  await run();
+  console.log(`ok ${++count} - ${name}`);
+};
 
 await test('common settings stay in bounded cards; advanced fields are mounted only on demand', () => {
   const h = harness();
@@ -245,7 +249,7 @@ await test('common settings stay in bounded cards; advanced fields are mounted o
   assert.doesNotMatch(h.text(), /老李/u, 'the generic settings UI does not advertise a specific service');
   assert.equal(h.find('input', '提交端点'), undefined); assert.equal(h.find('input', '任务查询端点'), undefined);
   assert.equal(h.required('input', 'API 密钥').props.type, 'password');
-  assert.deepEqual(nodesOf(h.required('select', '视频接口协议').props.children).filter((node) => node.type === 'option').map((node) => node.props.value), ['generic', 'minimax', 'runninghub', 'rhtv_web']);
+  assert.deepEqual(nodesOf(h.required('select', '视频接口协议').props.children).filter((node) => node.type === 'option').map((node) => node.props.value), ['generic', 'minimax', 'minimax_h3', 'runninghub', 'rhtv_web']);
   assert.equal(h.all().filter((node) => String(node.props.className || '').split(' ').includes('vgs-card')).length, 3);
   assert.equal(h.all().filter((node) => node.type === 'textarea' || node.type === 'details' || node.props.role === 'dialog').length, 0);
   assert.equal(h.find('input', '认证头名称'), undefined);
@@ -386,6 +390,39 @@ await test('model selection checks authoritative connection and unmounted fetche
   const disposed = harness(fixture(), () => new Promise<string[]>((resolve) => { release = resolve; }));
   disposed.click('获取模型'); disposed.dispose(); assert.equal(disposed.modelRequests[0].options.signal?.aborted, true);
   release(['after-unmount']); await disposed.settle(); assert.equal(disposed.patches.length, 0);
+});
+
+await test('ReelBox and another standard video service use the same editable generic fields', async () => {
+  const settings = fixture();
+  const reelBoxBase = 'https://h3.coolhs.com/v1';
+  const previous = { ...settings.videoTaskApi, id: 'previous', name: '已保存的连接', createdAt: 1, updatedAt: 1,
+    baseUrl: reelBoxBase, endpoint: `${reelBoxBase}/videos`, statusEndpointTemplate: `${reelBoxBase}/videos/{id}`,
+    model: 'reference', apiKey: 'RB-test-only' };
+  settings.videoApiProfiles = [previous];
+  const h = harness(settings, async () => ['reference', 'sora-2', 'tail_frame']);
+  h.change('select', '已保存的视频接口', previous.id);
+  const protocol = h.required('select', '视频接口协议');
+  assert.equal(protocol.props.value, 'generic');
+  assert.equal(nodesOf(protocol.props.children).some(({ props }) => props.value === 'reelbox'), false);
+  assert.equal(h.required('input', '视频 API 地址').props.value, reelBoxBase);
+  assert.equal(Boolean(h.required('input', '视频 API 地址').props.readOnly), false);
+  assert.equal(h.required('input', 'API 密钥').props.value, 'RB-test-only');
+  h.required('button', '高级协议与请求模板');
+  h.click('获取模型'); await h.settle();
+  assert.equal(h.modelRequests[0].config.baseUrl, reelBoxBase);
+  assert.equal(h.modelRequests[0].config.apiKey, 'RB-test-only');
+  h.change('select', '选择视频模型', 'tail_frame');
+  assert.equal(h.state().videoTaskApi.model, 'tail_frame');
+
+  const otherBase = 'https://another-video.example.invalid/gateway/v1';
+  h.change('input', '视频 API 地址', otherBase);
+  h.change('input', 'API 密钥', 'other-test-key');
+  assert.equal(h.required('select', '视频接口协议').props.value, 'generic');
+  assert.equal(genericVideoApiEndpoints(h.state().videoTaskApi).submit, `${otherBase}/videos`);
+  assert.equal(genericVideoApiEndpoints(h.state().videoTaskApi).status, `${otherBase}/videos/{id}`);
+  h.click('获取模型'); await h.settle();
+  assert.equal(h.modelRequests[1].config.baseUrl, otherBase);
+  assert.equal(h.modelRequests[1].config.apiKey, 'other-test-key');
 });
 
 await test('rhTV creates a dedicated profile and retains saved or unsaved previous connections', () => {

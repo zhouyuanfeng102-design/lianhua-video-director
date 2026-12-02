@@ -5,7 +5,7 @@ import type { ResolvedImageOutputSize } from './imageOutputSize';
 import type {
   StoryboardImageBuildContext, StoryboardImageRequest, StoryboardReferenceImageLoader,
 } from './storyboardImages';
-import { hasUsableStoryboardReferencePixels, resolveStoryboardReferenceImages } from './storyboardImages';
+import { hasUsableStoryboardReferencePixels, resolveStoryboardReferenceImages, storyboardOpeningFrameSource } from './storyboardImages';
 import { readStoryboardImageH3Source } from './storyboardImageH3Source';
 import { buildStoryboardImageBaseName, createStoryboardImageNameAllocator } from './storyboardImageNames';
 import { resolveStoryboardImageOutputSize, defaultStoryboardImageOutputSize } from './storyboardImageOutputSize';
@@ -193,7 +193,7 @@ export const directStoryboardImageSourceFingerprint = (
     directPromptConversion: context.directPromptConversion,
     // Only converter-authored prompts depend on their frozen identity evidence.
     ...(hasConversion ? { conversionIdentityContext: context.conversionIdentityContext || '' } : {}),
-    visual: shot ? directVisualSource(storyboard, shot) : null,
+    visual: !shot ? null : request.purpose === 'first-frame' ? storyboardOpeningFrameSource(storyboard, shot) : directVisualSource(storyboard, shot),
     references: request.referenceAssetIds.map((id) => {
       const asset = assets.get(id);
       return asset ? {
@@ -272,6 +272,8 @@ export const buildDirectStoryboardImageBatchRequests = (
   ]);
   return moments.map(({ shotId, purpose, frame }) => {
     const template = templates.get(shotId)!;
+    const shot = storyboard.shots.find((item) => item.id === shotId)!;
+    const opening = purpose === 'first-frame' ? storyboardOpeningFrameSource(storyboard, shot) : '';
     const momentLines = purpose === 'first-frame' ? [
       '本张是视频首帧：只表现第一镜的开始边界与入口状态；原稿从动作进行中开始时，只取该起始瞬间。先保留具名世界位置、人物间及人物到固定地标的距离端点、阻隔与可通行间隔，再按起始机位确定实际可见集合。随后后拉才揭示的侧肩、走近才成立的接触与后续入画者，不默认合入首帧，也不能把画外的人移到门边凑同框。原镜完整动作与未来剧情只解释起始空间余量和身份，之后的动作结果、镜尾状态和后续事件尚未发生，不能提前画入首帧。',
     ] : purpose === 'last-frame' ? [
@@ -299,16 +301,20 @@ export const buildDirectStoryboardImageBatchRequests = (
       referenceRole: purpose === 'storyboard-shot' ? 'composition' : purpose,
       imageVariant: purpose === 'storyboard-shot' ? 'storyboard-frame' : purpose,
       referenceAssetIds: [...referenceAssetIds], primaryReferenceAssetIds: [...referenceAssetIds],
+      ...(purpose === 'first-frame' ? { currentFrameSpatialSource: opening } : {}),
       // A cached converter result is already a final picture prompt. Do not
       // put local production constraints back into it after conversion.
-      directPrompt: template.directPromptSource === 'current-image-prompt'
+      directPrompt: purpose === 'first-frame' ? buildDirectStoryboardImagePromptWithReferences(
+        [...momentLines, storyboardImageFramingInstruction(purpose), line('切入画面', opening)].join('\n'),
+        referenceAssetIds.map((id) => context.assets.find((asset) => asset.id === id)!), context, context.includeReferenceMetadata,
+      ) : template.directPromptSource === 'current-image-prompt'
         ? template.directPrompt
         : [...momentLines, storyboardImageFramingInstruction(purpose), template.directPrompt].join('\n'),
       conversionSource: [
         // Keep the selected moment as data; generic framing belongs to the
         // converter rules. The unconverted direct fallback above still needs it.
         ...conversionMomentLines,
-        directVisualSource(storyboard, storyboard.shots.find((shot) => shot.id === shotId)!).body,
+        purpose === 'first-frame' ? line('切入画面', opening) : template.conversionSource,
       ].join('\n'),
     };
     return request;

@@ -212,7 +212,7 @@ function VideoImageCapacityNotice({ api, selectedCount }: { api: ReferenceUsageC
   } catch { /* Missing source remains explicit. */ }
   return <p className="vd-reference-usage-hint" aria-label="接口图片容量">
     {capacity ? <>接口已返回 {capacity.maxCount} 个图片槽 · 已选 {selectedCount} 张。
-      {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer">{capacity.source === 'models' ? '模型信息来源' : 'OpenAPI 来源'}</a>}
+      {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer">{capacity.source === 'presets' ? '服务商档位目录' : capacity.source === 'models' ? '模型信息来源' : 'OpenAPI 来源'}</a>}
       {capacity.fetchedAt && <> · 读取于 {new Date(capacity.fetchedAt).toLocaleString('zh-CN')}</>}
       {selectedCount > capacity.maxCount && <span className="vd-error"> 已选数量超过接口返回容量，请调整选图。</span>}
     </> : <>未读取到当前接口、当前模型的图片容量；这里只显示已有选图和用途记录的槽位。</>}

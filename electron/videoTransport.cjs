@@ -29,7 +29,7 @@ const videoRequestOptions = (payload, signal) => {
   if (payload.multipart != null) {
     const fields = Array.isArray(payload.multipart.fields) ? payload.multipart.fields : Object.entries(payload.multipart.fields || {}).map(([name, value]) => ({ name, value }));
     const files = payload.multipart.files;
-    if (!Array.isArray(files) || !files.length) throw new Error('视频素材上传缺少媒体文件');
+    if (!Array.isArray(files) || !files.length && !fields.length) throw new Error('视频表单没有可发送的内容');
     const boundary = `----lianhua-video-${randomBytes(18).toString('hex')}`;
     const chunks = [];
     const append = (value) => {

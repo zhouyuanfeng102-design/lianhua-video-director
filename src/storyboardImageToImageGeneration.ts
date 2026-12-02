@@ -177,6 +177,7 @@ export const generateDirectStoryboardImages = async (
     > | undefined;
     let imagePromptConverterRules = '';
     let conversionIdentityContext = '';
+    let firstFrameIdentityContext = '';
     let selectedPromptFormat: NonNullable<ImageGenerationTask['imagePromptFormat']> = 'natural-language';
     let negativePrompt = '';
     try {
@@ -203,6 +204,9 @@ export const generateDirectStoryboardImages = async (
         // with this board's own story before any broader project context.
         // This text never changes H3, direct visual sources or image prompts.
         conversionIdentityContext = buildImagePromptIdentityContext(initial.project, characterNames, board);
+        if (requested.mode === 'boundary-frames') {
+          firstFrameIdentityContext = buildImagePromptIdentityContext(initial.project, characterNames, board, { imageVariant: 'first-frame' });
+        }
         imagePromptTrace = {
           imagePromptRuleSetId: imagePromptSelection.ruleSet.id,
           imagePromptRuleSetName: imagePromptSelection.ruleSet.name,
@@ -290,7 +294,8 @@ export const generateDirectStoryboardImages = async (
         ...(imagePromptTrace || {}),
         conversionSource: request?.conversionSource || '', width: size.width, height: size.height,
         sizeOverride: size.sizeOverride, resolutionPlan: size.resolutionPlan,
-        ...(directPromptConversion ? { conversionIdentityContext, converterSystemPrompt: imagePromptConverterRules } : {}),
+        ...(directPromptConversion ? { conversionIdentityContext: request?.purpose === 'first-frame' ? firstFrameIdentityContext : conversionIdentityContext,
+          converterSystemPrompt: imagePromptConverterRules } : {}),
         backend: api.backend, model: api.backend === 'comfyui'
           ? api.comfyuiWorkflows?.find((item) => item.id === api.activeComfyuiWorkflowId)?.name || 'ComfyUI Workflow'
           : api.backend === 'runninghub' ? selectedRunningHubImageWorkflow(api)?.name || 'RunningHub 云端图片'
@@ -453,7 +458,7 @@ export const generateDirectStoryboardImages = async (
           })));
           const converted = await (ctx.convertPrompt || requestImagePromptConverter)(
             textApi, 'storyboard', request.conversionSource, imagePromptTrace!.imagePromptFormat!,
-            imagePromptConverterRules, conversionIdentityContext, undefined, signal,
+            imagePromptConverterRules, task.conversionIdentityContext, undefined, signal,
           );
           assertActive();
           finalPrompt = assertValidFinalImagePrompt(converted, selectedPromptFormat!, request.conversionSource);

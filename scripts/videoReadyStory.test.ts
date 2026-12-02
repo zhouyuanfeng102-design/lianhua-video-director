@@ -18,7 +18,7 @@ const plan: StoryVisualActionPlan = { version: 1, sourceParagraphs: storyVisualS
   { id: 'e3', sourceParagraphIds: ['p2'], evidence: '尸体穿过门廊撞在后方墙上', actor: '尸体', target: '后方墙', action: '撞墙', result: '巨响，血花绽开', uncertainties: [] },
   { id: 'e4', sourceParagraphIds: ['p3'], evidence: '绝死推测少女至少还有一名同伴', actor: '绝死', target: '', action: '推测可能有同伴或变形道具', result: '尚未见到同伴', uncertainties: ['同伴存在与道具能力均未证实'] },
   { id: 'e5', sourceParagraphIds: ['p4'], evidence: '绝死露出微笑，开口回答：“你是谁？”', actor: '绝死', target: '', action: '微笑后回答', result: '', uncertainties: [] },
-] };
+], sourceQuotes: [{ id: 'p4-q1', sourceParagraphId: 'p4', text: '你是谁？', sourceStart: 12, sourceEnd: 18 }] };
 const paragraphs: StoryVisualParagraph[] = [
   { id: 'v1', sourceParagraphIds: ['p1', 'p2'], eventIds: ['e1', 'e2', 'e3'], text: '绝死用尽全力将森林精灵王的尸体踢向少女。尸体沿门廊高速飞向少女所在的位置；少女轻松避开，尸体从她原来的位置飞过，继续穿过门廊撞上后方墙。撞击发出巨响，血花在墙面绽开。', stagingAdditions: [] },
   { id: 'v2', sourceParagraphIds: ['p3'], eventIds: ['e4'], text: '绝死推测少女可能另有同伴，或者持有能变形的魔法道具；这些推测尚未证实，她还没有看到少女的同伴。', stagingAdditions: [] },
@@ -39,7 +39,7 @@ try {
   assert.deepEqual(result.actionPlan, plan);
   assert.equal(result.warnings.filter((warning) => warning.kind.startsWith('dialogue-')).length, 0);
   const prompts = requests.map((request) => request.messages.map((message) => message.content).join('\n')).join('\n');
-  for (const requirement of ['踢不能改为扔', '躲过不能改为挡住', '猜测不能写成已发生', '连续交锋分别记录', 'stagingAdditions', '准备', '路径', '终态']) assert.ok(prompts.includes(requirement), requirement);
+  for (const requirement of ['踢不能改为扔', '躲过不能改为挡住', '猜测不能写成已发生', '亲属、血缘和认亲只在这一段原文的原句已经写出时', 'result 留空', '不补成开口认亲', 'stagingAdditions', '准备', '路径', '终态']) assert.ok(prompts.includes(requirement), requirement);
   assert.match(result.text, /踢向少女/u);
   assert.doesNotMatch(result.text, /同伴走出|少女受伤|扔向|翻滚/u);
   checks++;

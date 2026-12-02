@@ -322,7 +322,7 @@ export const prepareCurrentShotImageRegenerationTask = (
     continuityAssetId: frozenReferenceTask ? task.continuityAssetId : undefined,
     conversionIdentityContext: purpose === 'landscape-scene'
       ? ''
-      : buildImagePromptIdentityContext(project, [], storyboard),
+      : buildImagePromptIdentityContext(project, [], storyboard, { imageVariant: request.imageVariant }),
     referenceAssetIds: frozenReferenceTask ? cleanIdList(task.referenceAssetIds) : [...request.referenceAssetIds],
     primaryReferenceAssetIds: frozenReferenceTask ? cleanIdList(task.primaryReferenceAssetIds) : [...request.primaryReferenceAssetIds],
     referenceAssetSnapshots: snapshots,
@@ -574,7 +574,7 @@ export const resolveImageRegenerationSource = (
       const request = requests.find((item) => item.shotId === task.sourceShotId && item.purpose === purpose);
       if (request) return {
         conversionSource: request.conversionSource,
-        conversionIdentityContext: buildImagePromptIdentityContext(project, [], storyboard),
+        conversionIdentityContext: buildImagePromptIdentityContext(project, [], storyboard, { imageVariant: request.imageVariant }),
         converterSystemPrompt: '',
         referenceAssetIds: [...request.referenceAssetIds],
         primaryReferenceAssetIds: [...request.primaryReferenceAssetIds],

@@ -405,10 +405,11 @@ const roomBefore = JSON.stringify(roomBoard);
 const [roomFirst, roomLast] = buildDirectStoryboardImageBatchRequests(roomBoard, {
   mode: 'boundary-frames', referenceAssetIds: ['a'],
 }, context);
-assert.ok(roomFirst.conversionSource.includes(roomEntryText), 'the source preserves a character-to-door distance without substituting character-to-character distance');
+assert.match(roomFirst.conversionSource, /阿莲静立寝宫中央，距门槛约四米/u);
+assert.doesNotMatch(roomFirst.conversionSource, /随后后拉才揭示阿莲侧肩|阿莲之后走近守卫/u);
 assert.ok(!roomFirst.conversionSource.includes(roomExitText), 'a later shot never becomes the first-frame target');
 assert.match(roomFirst.conversionSource, /第一镜的开始边界与入口状态；首镜后续动作尚未发生/u);
-assert.match(roomFirst.conversionSource, /完整时序资料，按本张时刻取状态/u);
+assert.match(roomFirst.conversionSource, /切入画面/u);
 assert.doesNotMatch(roomFirst.conversionSource, /首帧取景|人物之间的关系|取景高于身份展示/u);
 assert.match(roomFirst.directPrompt, /首帧取景/u, 'unconverted boundary fallback retains its framing');
 assert.ok(roomLast.conversionSource.includes(roomExitText));

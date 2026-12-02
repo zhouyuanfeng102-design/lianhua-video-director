@@ -222,11 +222,11 @@ const stagedExpression = '贝里尤洛的下颌放松，视线移向亚乌拉';
 const skinContinuity = '贝里尤洛可见的耳部、脸和颈部保持原有肤色。';
 const sourceVoice = { version: 1, perceivedAge: '青年', timbre: '音色清亮' };
 const handRelease = {
-  eventId: 'release-pen', actor: '贝里尤洛', movement: '松开右手里的笔', result: '笔停在草稿纸上', speechEventId: restoredSpeech.eventId,
+  eventId: 'release-pen', actor: '贝里尤洛', movement: '松开右手里的笔', visibleResult: '笔停在草稿纸上', speechEventId: restoredSpeech.eventId,
 };
 const capTurn = {
   eventId: 'turn-cap', actor: '贝里尤洛', movement: '左手稳住瓶身，右手旋开瓶盖',
-  result: '瓶盖留在右手里', expression: stagedExpression, sound: '开盖轻响。', startSec: 8.5, endSec: 9.5, speechEventId: restoredSpeech.eventId,
+  visibleResult: '瓶盖留在右手里', expression: stagedExpression, sound: '开盖轻响。', startSec: 8.5, endSec: 9.5, speechEventId: restoredSpeech.eventId,
 };
 const keptStaging = `笔盒在桌角，贝里尤洛左手稳住可乐瓶。${skinContinuity}${attendantStaging}`;
 const fabricatedStaging = '贝里尤洛切入时已经重新执笔。';
@@ -266,8 +266,8 @@ const regenerateOldSegment = (scheduleDialogue: boolean) => generateSingleSegmen
       assert.deepEqual(frameNsfwTextRequest(frame), frame, 'dialogue scheduling receives only its own task rules');
       const data = JSON.parse(user);
       assert.equal(data.sourceStoryContent, `${silentEvidence}${speechEvidence}`);
-      assert.deepEqual(data.shots, board.shots.map(({ id, index, startSec, endSec, lighting, sound }) =>
-        ({ id, shotIndex: index, startSec, endSec, camera: `中景。${outdatedAction}`, lighting, sound,
+      assert.deepEqual(data.shots, board.shots.map(({ id, index, startSec, endSec, subject, sound }) =>
+        ({ id, shotIndex: index, startSec, endSec, subject, sound,
           sourceExcerpt: index === 1 ? silentEvidence : speechEvidence })));
       assert.equal(data.canonicalPrompt, undefined);
       return JSON.stringify(scheduleDialogue ? {
@@ -370,7 +370,8 @@ for (const [prompt, bindings] of [
   [restoredBoard.officialPromptEn, restoredBoard.h3IdentityBindingsEn],
 ] as const) {
   assert.equal(prompt?.split(restoredTag).length, 2, 'the scheduled line appears exactly once in each language draft');
-  assert.match(prompt || '', /桌沿遮住笔盒下半部。[\s\S]*右侧台灯照亮笔盒。[\s\S]*亚乌拉面对桌面/u);
+  assert.match(prompt || '', /贝里尤洛左手稳住可乐瓶。[\s\S]*桌沿遮住笔盒下半部。[\s\S]*右侧台灯照亮笔盒/u);
+  assert.doesNotMatch(prompt || '', /亚乌拉面对桌面/u, 'the delivery draft cannot replace the scheduled opening');
   assert.equal(bindings?.performance?.shots[0].events.some((event) => event.kind === 'speech'), false);
   const events = bindings?.performance?.shots[1].events.filter((event) => event.kind === 'speech');
   assert.deepEqual(events?.map(({ kind, eventId, dialogueId, speakerCharacterIds, listenerCharacterIds, channel, startSec, endSec, text, language }) =>
@@ -420,7 +421,7 @@ assert.equal(restoredFromDelivery.officialPromptEn?.split(restoredTag).length, 2
 
 const doorSource = [
   '贝里尤洛走到门前。左侧侍者双手交叠，右侧侍者略微颔首。',
-  '两名侍者分别向门两边让开。',
+  '两名侍者分别向门两边让开。他心中认定来者与旧事有关。',
 ];
 const doorCanonical = [
   '【0s-6.5s】主体：@贝里尤洛正在 [走到门前]；空间：门厅；光影：日光；镜头：中景；台词：无；音效：脚步声。',
@@ -455,14 +456,20 @@ const silentDoor = await generateSingleSegmentPrompt({
         speechByShot: [],
         sceneCast: doorCast,
         visualByShot: [
-          { shotIndex: 1, staging: '贝里尤洛走到门前。' },
-          { shotIndex: 2, staging: '两名侍者分列门侧。' },
+          { shotIndex: 1, staging: '贝里尤洛走到门前。', actions: [] },
+          { shotIndex: 2, staging: '两名侍者分列门侧。', actions: [
+            { eventId: 'attendants-step-aside', actor: '两名侍者', movement: '分别向两边让开。', sound: '衣料轻响。',
+              sourceFact: '他心中认定来者与旧事有关。', result: '他心中认定来者与旧事有关。', startSec: 7, endSec: 9 },
+          ] },
         ],
       });
     }
     if (stage === 'review') {
       const reviewData = JSON.parse(user.match(/<video_staging_review_data>\s*([\s\S]*?)\s*<\/video_staging_review_data>/u)![1]);
       assert.deepEqual(reviewData.sceneCast, doorCast);
+      assert.equal(reviewData.sourceStoryContent, undefined);
+      assert.ok(reviewData.shots.every((shot: { sourceExcerpt?: string }) => shot.sourceExcerpt === undefined));
+      assert.ok(!user.includes('他心中认定来者与旧事有关'));
       const plan: H3PerformancePlan = {
         version: 1, timeBase: 'clip', overallSoundscape: '脚步和衣料轻响。', nonDiegeticMusic: 'N/A',
         shots: [
@@ -495,9 +502,12 @@ for (const prompt of [silentDoor.officialPromptZh, silentDoor.officialPromptEn])
     assert.ok(shots[1].includes(`${name}，${positions[1].position}`));
   }
   assert.doesNotMatch(prompt || '', /<Picture |<Subject |<d>/u);
+  assert.ok(!prompt?.includes('他心中认定来者与旧事有关'));
   assert.match(prompt || '', /两名侍者分别向两边让开。\s*衣料轻响。/u);
 }
 assert.deepEqual(silentDoor.h3IdentityBindings?.characters, []);
+assert.ok(!silentDoor.finalPrompt.includes('他心中认定来者与旧事有关'));
+assert.equal(silentDoor.h3IdentityBindings?.performance?.shots[1].events[0]?.sourceFact, '他心中认定来者与旧事有关。');
 
 const doorReference = renderDeliveredH3Performance(readH3DeliveryEnvelope(JSON.stringify({
   h3Prompt: 'subject_definitions:\n<Subject 1> 是门厅，视觉参考为<Picture 1>。\n<Subject 3> 是贝里尤洛，视觉参考为<Picture 2>。\n'

@@ -1,6 +1,6 @@
 import type {
   H3IdentityBindings, H3IdentityEventBinding, H3PerformanceEvent, H3PerformancePlan,
-  H3PerformanceReaction, H3PerformanceVoiceEvent,
+  H3PerformanceReaction, H3PerformanceVoiceEvent, PromptCharacterParticipation,
 } from './types';
 import { H3_EXISTING_SOUND_SUMMARY_EN, H3_EXISTING_SOUND_SUMMARY_ZH, renderH3DeliverySections } from './h3DeliverySections';
 import { h3TraitPictureLines, renderH3SceneReferenceRetention, renderH3SceneReferenceShots, type H3PictureUse } from './h3TraitPictures';
@@ -88,6 +88,7 @@ export const h3PerformanceSpeakerTokens = (source: H3PerformancePlan): Map<strin
 export interface RenderH3PerformancePlanInput {
   plan: H3PerformancePlan;
   characters: H3IdentityBindings['characters'];
+  participation?: PromptCharacterParticipation;
   language: 'zh' | 'en';
   audioMode?: string;
   mode?: 'integrated' | 'full-reference';
@@ -121,7 +122,7 @@ export interface RenderH3PerformancePlanResult {
   events: H3IdentityEventBinding[];
 }
 
-const unique = (values: readonly string[]): string[] => [...new Set(values)];
+const unique = <T,>(values: readonly T[]): T[] => [...new Set(values)];
 const seconds = (value: number): string => value.toFixed(2);
 const cutTime = (value: number): string => {
   const milliseconds = Math.round(value * 1000);
@@ -201,6 +202,35 @@ const deduplicateIdentityAnchors = (prompt: string, anchors: readonly string[]):
   return result;
 };
 
+/** Apply the adopted shot casting to reference duties without replacing custom instructions. */
+export function scopeH3CharacterReferences(
+  source: string,
+  characters: ReadonlyArray<{ characterId: string; subjectToken?: string; name: string }>,
+  participation: PromptCharacterParticipation | undefined,
+  language: 'zh' | 'en',
+): string {
+  if (!participation) return source;
+  const lines = source ? source.split(/\r?\n/u) : [];
+  for (const { characterId, subjectToken, name } of characters) {
+    if (!subjectToken) continue;
+    const records = participation.characters.filter((person) => person.characterId === characterId);
+    if (!records.length) continue;
+    const seen = unique(records.filter((person) => person.presence === 'visible').map((person) => person.shotIndex))
+      .sort((a, b) => a - b).map((index) => `[Shot ${index}]`);
+    const scope = language === 'en'
+      ? (seen.length ? ` (appears in ${seen.join(', ')})` : ' (voice or mention only)')
+      : (seen.length ? `（出现在 ${seen.join('、')}）` : '（仅作为声源或被提及）');
+    const at = lines.findIndex((line) => line.trimStart().startsWith(subjectToken));
+    if (at < 0) lines.push(`${subjectToken}${scope}: fully_preserved - ${name}.`);
+    else {
+      const remainder = lines[at].trimStart().slice(subjectToken.length)
+        .replace(/^\s*(?:\((?:appears in|voice or mention only|defined for visual consistency)[^)]*\)|（(?:出现在|仅作为声源或被提及)[^）]*）|appears in\s+\[Shot \d+\](?:\s*(?:、|,|and)\s*\[Shot \d+\])*)/u, '');
+      lines[at] = subjectToken + scope + remainder;
+    }
+  }
+  return lines.join('\n');
+}
+
 /** Construct only adopted visual performance and authored voice events. It
  * never merges the preceding free-text H3 back into this new body. */
 export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): RenderH3PerformancePlanResult => {
@@ -220,6 +250,11 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   const speakerTokens = h3PerformanceSpeakerTokens(plan);
   const entries = new Map(input.characters.map((entry) => [entry.characterId, entry]));
   const descriptions = new Map((plan.characters || []).map((entry) => [entry.characterId, entry]));
+  const offscreenOnly = (id: string) => {
+    const recorded = input.participation?.characters.filter((person) => person.characterId === id);
+    if (recorded?.length) return recorded.every((person) => person.presence !== 'visible');
+    return descriptions.get(id)?.presence === 'offscreen';
+  };
   const subjects = new Map<string, string>();
   const usedSubjects = new Set([
     ...[...(input.subjectDefinitions || '').matchAll(/<Subject\s+(\d+)>/gu)].map((match) => Number(match[1])),
@@ -231,7 +266,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   ]);
   if (fullReference) input.characters.forEach((entry) => {
     const explicit = input.subjectTokens?.get(entry.characterId) || entry.subjectToken;
-    const offscreen = descriptions.get(entry.characterId)?.presence === 'offscreen';
+    const offscreen = offscreenOnly(entry.characterId);
     if (offscreen) {
       if (explicit) subjects.set(entry.characterId, explicit);
       return;
@@ -262,7 +297,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   };
   const renderedCharacters = input.characters.map((entry) => {
     const { speakerToken: _oldVoice, subjectToken: _oldSubject, referenceAnchor: _oldAnchor, ...identity } = entry;
-    const offscreenPresence = descriptions.get(entry.characterId)?.presence === 'offscreen';
+    const offscreenPresence = offscreenOnly(entry.characterId);
     const description = offscreenPresence ? '' : authored((descriptions.get(entry.characterId)?.visualDescription || '').replace(/\s*\(S\d+(?:\s*,\s*S\d+)*\)/gu, '').trim());
     const speakerToken = speakerTokens.get(entry.characterId);
     const pictures = input.characterPictures?.get(entry.characterId) || [];
@@ -283,17 +318,47 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   });
   const events: H3IdentityEventBinding[] = [];
 
-  const reactions = (event: H3PerformanceVoiceEvent, speaking: ReadonlySet<string>): string[] => {
+  type Shot = H3PerformancePlan['shots'][number];
+  const visibleShots = new Map<string, number[]>();
+  for (const entry of renderedCharacters) {
+    const shots = plan.shots.filter((shot) => {
+      const recorded = input.participation?.characters.filter((person) =>
+        person.characterId === entry.characterId && person.shotIndex === shot.shotIndex);
+      if (recorded?.length) return recorded.some((person) => person.presence === 'visible');
+      if (offscreenOnly(entry.characterId)) return false;
+      const voiceEvents = shot.events.filter((event) => event.kind !== 'visual');
+      if (voiceEvents.some((event) => event.channel === 'on-screen' && event.speakerCharacterIds.includes(entry.characterId)
+        || event.reactions?.some((reaction) => reaction.characterId === entry.characterId && reaction.presence === 'visible'))) return true;
+      if (voiceEvents.some((event) => event.channel === 'off-screen' && event.speakerCharacterIds.includes(entry.characterId))) return false;
+      // Older documents can only locate a visual identity from their adopted visual prose.
+      return Boolean(entry.name && (shot.visualDescription.includes(entry.name)
+        || shot.events.some((event) => event.kind === 'visual' && event.description.includes(entry.name))));
+    });
+    visibleShots.set(entry.characterId, shots.map((shot) => shot.shotIndex));
+  }
+  const visible = (shot: Shot, id: string) => visibleShots.get(id)?.includes(shot.shotIndex) === true;
+  const visibleDuring = (shot: Shot, event: Pick<H3PerformanceEvent, 'startSec' | 'endSec'>, id: string) => visible(shot, id)
+    && !shot.events.some((other) => other.kind !== 'visual' && other.channel === 'off-screen'
+      && other.speakerCharacterIds.includes(id)
+      && (other.startSec ?? shot.startSec) < (event.endSec ?? Infinity)
+      && (event.startSec ?? shot.startSec) < (other.endSec ?? Infinity));
+  const reactions = (event: H3PerformanceVoiceEvent, speaking: ReadonlySet<string>, shot: Shot): string[] => {
     const output: string[] = [];
     const listeners = unique(event.listenerCharacterIds || []).filter((id) => !speaking.has(id));
     for (const id of listeners) {
       const reaction = event.reactions?.find((item) => item.characterId === id);
-      const noLip = reaction?.presence === 'visible'
+      const inFrame = visibleDuring(shot, event, id) && reaction?.presence !== 'offscreen';
+      const noLip = inFrame && reaction?.presence === 'visible'
         ? (en ? ', with no speaking lip movement' : '，没有说话口型') : '';
-      output.push(en ? `${label(id)} listens without speaking${noLip}.` : `${label(id)}保持倾听、不发话${noLip}。`);
+      if (inFrame) output.push(en ? `${label(id)} listens without speaking${noLip}.` : `${label(id)}保持倾听、不发话${noLip}。`);
     }
     for (const reaction of event.reactions || []) {
       if (!reaction.description.trim()) continue;
+      if (reaction.presence === 'offscreen') {
+        output.push(sentence(`${en ? 'Off-screen, ' : '在画外，'}${reaction.description}`, language));
+        continue;
+      }
+      if (!visibleDuring(shot, event, reaction.characterId)) continue;
       const speaker = speaking.has(reaction.characterId);
       const state = speaker ? '' : (en ? ' remains silent' : '保持静默');
       output.push(sentence(`${label(reaction.characterId)}${state}: ${reaction.description}`, language));
@@ -334,7 +399,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
           .reduce((text, actors) => text.split(wordless(actors, declaredSilent.length)).join('').trim(), event.description)
         : event.description;
       if (description.trim()) output.push(sentence(time(event) + description, language));
-      const silentActors = declaredSilent.filter((id) => !speaking.has(id));
+      const silentActors = declaredSilent.filter((id) => visibleDuring(shot, event, id) && !speaking.has(id));
       if (silentActors.length && !/<d>/u.test(event.description)) {
         const timing = output.length ? '' : time(event);
         output.push(timing + wordless(names(silentActors), silentActors.length));
@@ -358,9 +423,11 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       const who = unique(ids).map(name).join(en ? ' and ' : '与');
       return `${who}${tokens.length ? ` (${tokens.map((token) => token.slice(1, -1)).join(',')})` : ''}`;
     };
-    const speakers = unseen ? spokenNames(event.speakerCharacterIds) : voiceLabel(event.speakerCharacterIds);
-    const verb = en ? narration ? 'says in an off-screen voiceover' : 'says'
-      : narration ? '以画外旁白说' : '说';
+    const speakers = unseen && event.channel !== 'off-screen'
+      ? spokenNames(event.speakerCharacterIds) : voiceLabel(event.speakerCharacterIds);
+    const verb = event.channel === 'off-screen' ? (en ? 'says from off-screen' : '从画外说')
+      : en ? narration ? 'says in an off-screen voiceover' : 'says'
+        : narration ? '以画外旁白说' : '说';
     if (event.kind === 'speech') {
       const dialogue = `<d>[${dialogueLanguageTag(event.language)}] ${event.continuesFromPreviousShot ? '<scenetrans>' : ''}${event.text}${event.continuesInNextShot ? '<scenetrans>' : ''}</d>`;
       const preface = voicePreface(event.speakerCharacterIds);
@@ -375,18 +442,16 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       const delivery = authored(event.delivery);
       if (delivery) output.push(sentence(delivery, language));
     }
-    if (!unseen && event.speakerAction?.trim()) {
+    if ((!unseen || event.channel === 'off-screen') && event.speakerAction?.trim()) {
       const action = authored(event.speakerAction);
-      if (action) output.push(sentence(action, language));
+      if (action) output.push(sentence(event.channel === 'off-screen'
+        ? (en ? `Outside the frame, ${action}` : `镜头外，${action}`) : action, language));
     }
     for (const id of event.speakerCharacterIds) speaking.add(id);
-    output.push(...reactions(event, speaking));
+    output.push(...reactions(event, speaking, shot));
     const speakerFaceHidden = /脸朝下|后脑朝向镜头|后脑对着镜头|back of the head/u.test(shot.visualDescription || '');
     if (event.kind === 'speech' && !unseen && !speakerFaceHidden) {
-      const roster = plan.characters?.length
-        ? plan.characters.filter((entry) => entry.presence !== 'offscreen').map((entry) => entry.characterId)
-        : input.characters.filter((entry) => descriptions.get(entry.characterId)?.presence !== 'offscreen').map((entry) => entry.characterId);
-      const others = unique(roster).filter((id) => !speaking.has(id) && (entries.has(id) || descriptions.get(id)?.name));
+      const others = [...visibleShots.keys()].filter((id) => visibleDuring(shot, event, id) && !speaking.has(id));
       if (others.length) {
         const speakerMouth = names(event.speakerCharacterIds);
         output.push(en
@@ -410,22 +475,16 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       return sentence(`${en ? 'Voice identity' : '声音身份'}: ${name(entry.characterId)}${audio.length ? `${en ? ', referenced from ' : '，声音参考为'}${audio.map((number) => `<Audio ${number}>`).join(', ')}` : ''}`, language);
     });
   const preamble = authored(plan.preamble?.trim() || '');
-  const personVisibleInShot = (shot: H3PerformancePlan['shots'][number], characterId: string, personName: string): boolean => {
-    if (descriptions.get(characterId)?.presence === 'offscreen') return false;
-    if (personName && shot.visualDescription.includes(personName)) return true;
-    return shot.events.some((event) => {
-      if (event.kind === 'visual') return (event.silentCharacterIds || []).includes(characterId)
-        || Boolean(personName && event.description.includes(personName));
-      if (event.channel === 'off-screen' || event.channel === 'voiceover' || event.channel === 'inner-voice') return false;
-      if (event.speakerCharacterIds.includes(characterId)) return true;
-      return (event.reactions || []).some((reaction) => reaction.characterId === characterId && reaction.presence !== 'offscreen');
-    });
-  };
   const identityShotIndex = new Map<string, number>();
   if (!fullReference) {
     for (const entry of renderedCharacters) {
-      const found = plan.shots.findIndex((shot) => personVisibleInShot(shot, entry.characterId, entry.name));
-      identityShotIndex.set(entry.characterId, found >= 0 ? found : 0);
+      const found = plan.shots.findIndex((shot) => visible(shot, entry.characterId));
+      if (found >= 0) identityShotIndex.set(entry.characterId, found);
+      else if (offscreenOnly(entry.characterId)) {
+        const heard = plan.shots.findIndex((shot) => shot.events.some((event) =>
+          event.kind !== 'visual' && event.speakerCharacterIds.includes(entry.characterId)));
+        if (heard >= 0) identityShotIndex.set(entry.characterId, heard);
+      }
     }
   }
   const canAdjustTiming = (event: H3PerformanceEvent) => !input.preserveSpeechTiming || event.kind !== 'speech';
@@ -505,7 +564,13 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       .filter((entry) => identityShotIndex.get(entry.characterId) === index)
       .map((entry) => entry.referenceAnchor).join('\n');
     const openingExtras = !fullReference && !index ? [...voiceOnlyDefinitions, preamble].filter(Boolean).join('\n') : '';
-    return [marker, identitiesHere, openingExtras, visual ? sentence(authored(visual), language) : '',
+    const offscreenInShot = unique((input.participation?.characters || []).filter((entry) =>
+      entry.shotIndex === shot.shotIndex && entry.presence === 'offscreen' && !visible(shot, entry.characterId))
+      .map((entry) => entry.name));
+    const offscreenPosition = offscreenInShot.length ? (en
+      ? `${offscreenInShot.join(' and ')} ${offscreenInShot.length === 1 ? 'remains' : 'remain'} outside the frame in this shot.`
+      : `${offscreenInShot.join('与')}在这一镜保持画外。`) : '';
+    return [marker, identitiesHere, openingExtras, visual ? sentence(authored(visual), language) : '', offscreenPosition,
       ...shot.events.map((event) => renderEvent(event, shot))].filter(Boolean).join('\n');
   });
   const definitions = [...renderedCharacters.map((entry) => entry.referenceAnchor), ...voiceOnlyDefinitions];
@@ -545,8 +610,10 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   const summary = (input.summary ?? plan.summary)?.trim() || (en ? 'The authored scene unfolds in the following shots.' : '按下列镜头展开已确认的场景表演。');
   const partRetention = (input.pictureUses || []).flatMap((use) => use.text && !h3TraitPictureLines(use.role, en)
     ? [`<Picture ${use.number}>: ${use.text}`] : []);
-  const retention = renderH3SceneReferenceRetention([((input.retentionAnalysis ?? plan.retentionAnalysis)?.trim() || (en
-    ? 'Keep the referenced identities and the authored scene relationships.' : '保留参考身份与已确认的场景关系。')),
+  const retainedSubjects = scopeH3CharacterReferences((input.retentionAnalysis ?? plan.retentionAnalysis)?.trim() || (en
+    ? 'Keep the referenced identities and the authored scene relationships.' : '保留参考身份与已确认的场景关系。'),
+    renderedCharacters.filter((entry) => input.characterPictures?.get(entry.characterId)?.length), input.participation, language);
+  const retention = renderH3SceneReferenceRetention([retainedSubjects,
   ...partRetention, ...traitRetention].filter(Boolean).join('\n'), definitions.join('\n'), input.pictureUses, en);
   const duration = Number.isFinite(input.durationSec) ? Math.max(0, input.durationSec || 0)
     : Math.max(0, ...plan.shots.map((shot) => shot.startSec), ...plan.shots.flatMap((shot) => shot.events.map((event) => event.endSec ?? event.startSec ?? 0)));

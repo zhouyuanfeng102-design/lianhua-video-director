@@ -1,5 +1,6 @@
 import { nestedValue } from './videoTasks';
 import { parseVideoApiResult, videoApiSubmitEndpoint } from './videoGenerationApi';
+import { isReelBoxVideoApi } from './reelBoxVideoApi';
 import type { VideoGenerationTask } from './types';
 
 export const VIDEO_EXECUTION_CONCURRENCY_MAX = 100;
@@ -98,6 +99,7 @@ export const videoTaskRemoteGenerationEnded = (task: VideoGenerationTask): boole
     const mapped = parseVideoApiResult(task.response, config);
     if (mapped.status === 'succeeded') return true;
     if (mapped.status !== 'failed') return false;
+    if (isReelBoxVideoApi(config)) return mapped.remoteTaskId === task.remoteTaskId;
     if (config.provider === 'rhtv_web') return mapped.remoteTaskId === task.remoteTaskId && (nestedValue(task.response, 'cancellation_confirmed') === true || nestedValue(task.response, 'terminal_confirmed') === true);
     // A rejected submission with no remote ID is over. For an existing remote
     // task a query-envelope/authentication error does not end that task.

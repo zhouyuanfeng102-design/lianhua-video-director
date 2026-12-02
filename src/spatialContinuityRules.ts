@@ -31,10 +31,6 @@ export const scopeBuiltinWalkingExamples = (template: string): string => templat
     'The camera moves backward in front of her at her pace. Her face stays toward the person ahead。没有前方的人时，脸留在行进方向。',
     'The camera moves backward in front of her at her pace. Her face stays toward the person ahead, and that person remains ahead of her, behind the camera。没有前方的人时，脸留在行进方向。',
   )
-  .replace(
-    '原文是固定镜头时写成 The camera holds this frame. It stays at this distance。',
-    '这一镜没有人朝另一位在场的人走、停或看时，固定镜头写成 The camera holds this frame. It stays at this distance。',
-  )
   .replace('迈出的那只脚的鞋底落到这一镜的地面上', '只有这一阶段走平地且脚入画时，迈出的那只脚的鞋底落到这一镜的地面上');
 
 export const scopeBuiltinEyelineExamples = (template: string): string => template
@@ -55,8 +51,25 @@ export const scopeBuiltinEyelineExamples = (template: string): string => templat
     '反打改变摄影机的观察侧别，不自动改变人物朝向或视线目标；按已成立关系从对话对象肩旁观察。只有原文明确直视镜头、主观视点或回看摄影机时才让人物看向镜头。英文写成 The camera holds on her from behind Tang San\'s shoulder. She keeps her eyes on Tang San。',
   );
 
-/** Positive H3 sentence for a walker who looks at a person also visible in the shot. */
-export const NAMED_APPROACH_CAMERA_RULE = '有人朝另一位在场的人走、停或看，并且这一镜要看见那个人时，摄影机在行走者侧后方，顺着他们的胸口看。那个人留在他们前方、留在画面纵深。行走者的胸口和眼睛朝向他。英文写成 The camera holds from behind and to the side of Xiao Wu, looking along the path. Tang San remains ahead of her, in the depth of the frame. Her chest and eyes stay toward Tang San。要看清脸上的反应时，摄影机在被看的人肩后，行走者留在镜头前方。英文写成 The camera holds a medium close shot from just behind Tang San\'s shoulder. Xiao Wu remains several steps ahead of the camera, her chest and eyes toward Tang San。这个肩是这一镜里这个姓名已经在的那一个身体的肩。他坐着或站着时，仍是这一个身体，摄影机留在这个肩后。英文写成 Tang San remains seated in that one place. The camera stays behind his shoulder. That shoulder remains part of the same body。同一镜里这个姓名只占这一处。肩背留在前景，再把同一个人写成坐在中景面对对方，会画成两个身体。下一镜仍是这个前后。可以推近，或换到他的肩后。切镜只换观察位置。姓名换成这一镜的人。The camera holds this frame 只用于这一镜没有这种对看。摄影机在行走者前方后退，只用于被看的人留在镜头后方、不进入画面纵深。';
+export const SHOT_BLOCKING_CAMERA_RULE = [
+  '先确定人物相对站位、原稿已有距离和两人之间的地标，再按当前注视轴选择构图。人物在原地对看、说话或叹息时，保持各自站位；双人关系是本镜重点时，取能同时交代双方位置和间隔的侧方中远景。采用已定的单人反应镜时，按原位置交代画外对象及视线方向。',
+  '人物自己看清的细节属于剧情动作。摄影只选择当前机位和距离实际可见的脸部角度、遮挡和细节。角色认出远处同伴的独特五官时，用抬眼、停顿或叹息表现发现，以同伴为具名视线目标。眼睛的个别颜色等固定特征归人物身份。只有剧情确实安排观众看清某个细节，才选择与原有站位相容的观看方式。',
+  '光影描述实际光源和照到当前可见表面的光线。成片提示词用 remain、preserving 或「仍在」「保持」表达位置、取景和视线。',
+].join('\n');
+
+/** Update first-party camera templates. A preset is migrated only when its
+ * complete, known camera block matches. */
+export const reviseBuiltinReactionCoverage = (previousRule: string): string => [
+  previousRule.replace('视线或机位要过到肩膀后面时，', '剧情写明人物转头去看自己身后的目标时，'),
+  '拍人物反应时，逐拍用姓名写明谁在看、看向谁、谁低头或回视。景别、焦点和受光面按这拍要观察的人选择。比如甲隔着长桌看乙，又低头看桌面，随后看回乙。镜头从乙肩旁拍甲，前景只露乙的肩缘，侧光落在甲的脸上。甲的三次视线变化都由甲完成。若已安排切到乙的反应或移焦展示乙手里的信，照安排拍乙或信，甲的动作仍归甲。',
+].join('\n\n');
+
+/** Camera options for actual movement toward a person in the shot. */
+export const NAMED_APPROACH_CAMERA_RULE = [
+  '本镜有人正走向另一位在场的人且两人都要入画时，可以从行走者侧后方顺着路径取景，前方的人保持在原位置。各人的胸口、面向和目光按这一步动作各自写明。镜头内距离只随剧情实际走位改变，走完后从停点及新的距离接续。',
+  '本镜已经选越肩时，让前景肩缘属于该人物在原位置上的同一身体，视线仍落在该拍的已定对象。例：The camera holds behind her shoulder. She keeps her eyes on the person by the doorway. The open floor remains between them.',
+  SHOT_BLOCKING_CAMERA_RULE,
+].join('\n');
 
 export const SCENE_STAGING_GENERATION_RULE = [
   scopeBuiltinEyelineExamples(scopeBuiltinWalkingExamples(LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0)),

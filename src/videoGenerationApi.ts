@@ -6,9 +6,13 @@ import { bindRunningHubVideoRequest } from './runningHubVideo';
 import { buildRhWebBody, RHWEB_ORIGIN } from './runningHubWeb';
 import { videoReferenceUsage } from './videoReferenceUsage';
 import { assertVideoReferenceSlots, videoReferenceSlotIndex, videoReferenceSlotSpan } from './videoReferenceSlots';
-import { buildLaoliVideoApiBody, genericVideoSubmitEndpoint, isLaoliVideoBuiltinProtocol, parseGenericVideoApiResult } from './genericVideoApi';
+import { buildLaoliVideoApiBody, buildStandardVideoApiBody, genericVideoSubmitEndpoint, isLaoliVideoBuiltinProtocol, isStandardVideoApi, parseGenericVideoApiResult } from './genericVideoApi';
 import { getVideoApiImageCapacity } from './videoImageCapacity';
 import { buildV6kVideoApiBody, isV6kVideoBuiltinProtocol } from './v6kVideoApi';
+import { buildReelBoxVideoApiBody, isReelBoxVideoApi, parseReelBoxVideoResult } from './reelBoxVideoApi';
+
+export const usesStandardVideoApi = (config: Omit<VideoTaskApiConfig, 'apiKey'>): boolean =>
+  isStandardVideoApi(config) && !isV6kVideoBuiltinProtocol(config) && !isLaoliVideoBuiltinProtocol(config);
 
 export const defaultMiniMaxVideoApi: VideoTaskApiConfig = {
   enabled: true, provider: 'minimax', model: 'MiniMax-Hailuo-2.3',
@@ -122,8 +126,9 @@ const clearUnusedRunningHubTemplateImages = (value: unknown, occupiedSlots: Read
 export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, draft: VideoGenerationDraft, images: string[], audios: string[] = [], videos: string[] = []): Record<string, unknown> => {
   if (config.provider === 'rh_web') return buildRhWebBody(config, draft, images, audios);
   const imageCapacity = getVideoApiImageCapacity(config);
-  if (imageCapacity && images.length > imageCapacity.maxCount) throw new Error(`当前接口返回的模型图片容量为 ${imageCapacity.maxCount} 张，本次选了 ${images.length} 张；不会丢弃图片，尚未提交视频。`);
-  if ((draft.audioReferences?.length || audios.length) && config.provider !== 'runninghub' && config.provider !== 'minimax_h3') {
+  if (imageCapacity && imageCapacity.source !== 'presets' && images.length > imageCapacity.maxCount) throw new Error(`当前接口返回的模型图片容量为 ${imageCapacity.maxCount} 张，本次选了 ${images.length} 张；不会丢弃图片，尚未提交视频。`);
+  const reelBox = isReelBoxVideoApi(config);
+  if ((draft.audioReferences?.length || audios.length) && config.provider !== 'runninghub' && config.provider !== 'minimax_h3' && !reelBox) {
     throw new Error('当前连接不支持参考音频，请选择 RunningHub 音频工作流。');
   }
   assertVideoReferenceSlots(draft.references);
@@ -131,6 +136,7 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
   // Resolve the per-submission boundary usage before building either named
   // first/last fields or ordered references. Never mutate a saved task draft.
   draft = { ...draft, references: videoReferenceUsage(draft.references, { backend: 'api', api: config, slotRoles: draft.referenceSlotRoles }) };
+  if (reelBox) return buildReelBoxVideoApiBody(config, draft, images, audios, videos);
   const firstIndex = draft.references.findIndex((image) => image.role === 'first-frame');
   const lastIndex = draft.references.findIndex((image) => image.role === 'last-frame');
   const slots = draft.references.map(videoReferenceSlotIndex);
@@ -261,6 +267,7 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
   }
   if (isV6kVideoBuiltinProtocol(config)) return buildV6kVideoApiBody(config, draft, images);
   if (isLaoliVideoBuiltinProtocol(config)) return buildLaoliVideoApiBody(config, draft, images);
+  if (usesStandardVideoApi(config)) return buildStandardVideoApiBody(config, draft, images);
   const customRaw = draft.origin === 'custom' && draft.promptMode === 'raw';
   const parameters = { ...draft.parameters };
   if (customRaw) {
@@ -329,6 +336,7 @@ export const runningHubVideoResult = (body: unknown, outputNodeIds: readonly str
 export const parseVideoApiResult = (body: unknown, config: Omit<VideoTaskApiConfig, 'apiKey'>): {
   remoteTaskId: string; stage: VideoGenerationStage; status: 'submitted' | 'running' | 'succeeded' | 'failed' | 'unknown'; resultUrl?: string; archiveHint?: boolean; downloadError?: string; fileId?: string; progress?: number; message?: string;
 } => {
+  if (isReelBoxVideoApi(config)) return parseReelBoxVideoResult(body);
   if (config.provider === 'minimax_h3') {
     const task = nestedValue(body, 'task');
     const remoteTaskId = String(nestedValue(task, 'id') || nestedValue(body, config.taskIdPath || 'task_id') || '');
@@ -412,7 +420,7 @@ export const parseVideoApiResult = (body: unknown, config: Omit<VideoTaskApiConf
     return { remoteTaskId: mapped.remoteTaskId, stage: status === 'running' ? 'running' : 'queued', status,
       message: rawStatus ? `RunningHub 状态：${rawStatus}` : '等待 RunningHub 返回任务状态' };
   }
-  if ((config.provider === 'generic' || !config.provider) && (config.baseUrl?.trim() || isLaoliVideoBuiltinProtocol(config))) {
+  if ((config.provider === 'generic' || !config.provider) && (config.baseUrl?.trim() || isLaoliVideoBuiltinProtocol(config) || usesStandardVideoApi(config))) {
     const generic = parseGenericVideoApiResult(body, config);
     return { ...generic, stage: generic.status === 'succeeded' ? 'downloading' : generic.status === 'failed' ? 'failed' : generic.status === 'running' ? 'running' : 'queued' };
   }

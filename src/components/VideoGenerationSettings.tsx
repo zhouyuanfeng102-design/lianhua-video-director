@@ -174,6 +174,22 @@ export function VideoGenerationSettings({ settings, onChange, getCurrentSettings
     });
     setProfileName('rhTV H3 网页'); setMessage('已新增 rhTV 专用连接，原连接保留。'); setError('');
   };
+  const changeApiProtocol = (provider: VideoTaskApiConfig['provider']) => {
+    if (provider === 'runninghub') applyRunningHubPreset();
+    else if (provider === 'rhtv_web') addRhTvProfile();
+    else if (provider === 'minimax_h3') patchApi({ ...defaultMiniMaxH3VideoApi, apiKey: api.apiKey });
+    else if (provider === 'minimax') patchApi({ ...defaultMiniMaxVideoApi, apiKey: api.apiKey });
+    else if (api.provider === 'minimax_h3') patchApi({ provider, baseUrl: '', endpoint: '', statusEndpointTemplate: '', imageUploadEndpoint: '', videoUploadEndpoint: '', requestTemplate: '', fileEndpointTemplate: '', cancelEndpointTemplate: '', model: '' });
+    else patchApi(api.provider === 'rhtv_web' ? { provider, baseUrl: '', endpoint: '', statusEndpointTemplate: '', imageUploadEndpoint: '', cancelEndpointTemplate: '' } : { provider });
+  };
+  const changeApiAddress = (baseUrl: string) => {
+    const config = currentSettings().videoTaskApi;
+    const automatic = genericVideoApiEndpoints({ ...config, baseUrl: genericVideoApiBaseUrl(config), endpoint: '', statusEndpointTemplate: '' });
+    patchApi({ baseUrl,
+      ...(config.endpoint && config.endpoint === automatic.submit ? { endpoint: '' } : {}),
+      ...(config.statusEndpointTemplate && config.statusEndpointTemplate === automatic.status ? { statusEndpointTemplate: '' } : {}),
+    });
+  };
   const importWorkflow = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file || importing) return;
@@ -239,8 +255,11 @@ export function VideoGenerationSettings({ settings, onChange, getCurrentSettings
         <div className="vgs-actions"><button type="button" className="btn small" onClick={() => saveProfile(false)}><Save size={13} />保存连接</button><button type="button" className="btn small" onClick={() => saveProfile(true)}><Copy size={13} />另存为新接口</button><button type="button" className="btn small ghost" disabled={!selectedProfile} onClick={deleteProfile}><Trash2 size={13} />删除</button></div>
       </div></section>
       <section className="vgs-card"><div className="vgs-card-title"><h3>接口连接</h3><label className="check-row video-settings-enable-row"><input type="checkbox" checked={api.enabled} onChange={(event) => patchApi({ enabled: event.target.checked })} />启用视频 API</label></div>
-        <div className="vgs-fields vgs-fields-three"><label className="field"><span>接口协议</span><select aria-label="视频接口协议" value={api.provider || 'generic'} onChange={(event) => { const provider = event.target.value as VideoTaskApiConfig['provider']; if (provider === 'runninghub') applyRunningHubPreset(); else if (provider === 'rhtv_web') addRhTvProfile(); else if (provider === 'minimax_h3') patchApi({ ...defaultMiniMaxH3VideoApi, apiKey: api.apiKey }); else if (provider === 'minimax') patchApi({ ...defaultMiniMaxVideoApi, apiKey: api.apiKey }); else if (api.provider === 'minimax_h3') patchApi({ provider, baseUrl: '', endpoint: '', statusEndpointTemplate: '', imageUploadEndpoint: '', videoUploadEndpoint: '', requestTemplate: '', fileEndpointTemplate: '', cancelEndpointTemplate: '', model: '' }); else patchApi(api.provider === 'rhtv_web' ? { provider, baseUrl: '', endpoint: '', statusEndpointTemplate: '', imageUploadEndpoint: '', cancelEndpointTemplate: '' } : { provider }); }}><option value="generic">通用视频 API</option><option value="minimax">MiniMax 官方视频 API（Hailuo v1）</option><option value="minimax_h3">MiniMax 官方视频 API（H3 v2）</option><option value="runninghub">RunningHub AI 应用</option><option value="rhtv_web">rhTV 网页桥接（本机）</option></select></label>
-        {generic ? <><label className="field"><span>API 地址</span><input aria-label="视频 API 地址" value={apiAddress} placeholder="例如 https://api.example.com" onChange={(event) => patchApi({ baseUrl: event.target.value })} /></label>{apiField('apiKey', 'API 密钥', '密钥仅保存在连接中', true)}</>
+        <div className="vgs-fields vgs-fields-three"><label className="field"><span>接口协议</span><select aria-label="视频接口协议" value={api.provider || 'generic'} onChange={(event) => changeApiProtocol(event.target.value as VideoTaskApiConfig['provider'])}>
+          <option value="generic">通用视频 API</option>
+          <option value="minimax">MiniMax 官方视频 API（Hailuo v1）</option><option value="minimax_h3">MiniMax 官方视频 API（H3 v2）</option>
+          <option value="runninghub">RunningHub AI 应用</option><option value="rhtv_web">rhTV 网页桥接（本机）</option></select></label>
+        {generic ? <><label className="field"><span>API 地址</span><input aria-label="视频 API 地址" value={apiAddress} placeholder="例如 https://api.example.com" onChange={(event) => changeApiAddress(event.target.value)} /></label>{apiField('apiKey', 'API 密钥', '密钥仅保存在连接中', true)}</>
           : api.provider !== 'rhtv_web' && <>{apiField('model', api.provider === 'runninghub' ? '显示名称（可选）' : '视频模型 ID', '填写接口支持的模型 ID')}{apiField('apiKey', 'API 密钥', '密钥仅保存在连接中', true)}
             {api.provider === 'runninghub' ? <>{apiField('runningHubAppId', 'RunningHub AI 应用 ID', '复制应用 API 示例中的应用 ID')}<label className="field"><span>实际提交端点</span><input aria-label="实际提交端点" readOnly value={videoApiSubmitEndpoint(api) || '请先填写应用 ID'} /></label></> : apiField('endpoint', '提交端点', 'https://…/videos')}{apiField('statusEndpointTemplate', '任务查询端点', 'https://…/videos/{id}')}</>}</div>
         {generic && <div className="vgs-provider-note"><span>{api.endpoint.trim() || api.statusEndpointTemplate.trim() ? '已保留自定义任务端点。' : '填写 API 地址可自动生成标准任务端点。'} 自动补齐会获取模型，并按接口说明更新端点、认证与结果映射等高级配置。</span><button type="button" className="btn small ghost" disabled={loadingModels || !apiAddress.trim()} onClick={() => { void fetchModels(true); }}><RefreshCw size={13} />{autoFilling ? '正在补齐…' : '自动获取并补齐'}</button></div>}

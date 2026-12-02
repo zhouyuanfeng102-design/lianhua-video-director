@@ -1,4 +1,4 @@
-import type { H3IdentityBindings, H3IdentityEventBinding, H3PerformancePlan, SemanticSegmentSource } from './types';
+import type { H3IdentityBindings, H3IdentityEventBinding, H3PerformancePlan, PromptCharacterParticipation, SemanticSegmentSource } from './types';
 import { getPromptVisibleTextSpans } from './promptDialogueLanguage';
 import { h3KeepsScore, h3PerformanceSpeakerTokens, normalizeH3DialogueLanguageTags, renderH3PerformancePlan } from './h3PerformancePlan';
 
@@ -543,7 +543,7 @@ const translationValues = (response: unknown): Map<string, string> => {
 
 /** Assemble complete units or render an owned plan; no prose is translated in gaps between facts. */
 export const renderPromptTranslationDocument = (
-  document: PromptTranslationDocument, translations: unknown,
+  document: PromptTranslationDocument, translations: unknown, participation?: PromptCharacterParticipation,
 ): RenderPromptTranslationDocumentResult => {
   const values = translationValues(translations);
   const missing: string[] = [];
@@ -568,7 +568,7 @@ export const renderPromptTranslationDocument = (
     }
     const extraDefinitions = (document.performanceDefinitionAtoms || []).map(renderAtom).join('').trim();
     const fullReference = /^subject_definitions:/mu.test(document.sourcePrompt);
-    const result = renderH3PerformancePlan({ plan, language: 'en', characters: document.identityBindings.characters,
+    const result = renderH3PerformancePlan({ plan, language: 'en', characters: document.identityBindings.characters, participation,
       keepScore: h3KeepsScore(document.performancePlan.nonDiegeticMusic),
       mode: fullReference ? 'full-reference' : 'integrated',
       subjectTokens: new Map(document.characters.filter((entry) => entry.subjectToken).map((entry) => [entry.characterId, entry.subjectToken!])),

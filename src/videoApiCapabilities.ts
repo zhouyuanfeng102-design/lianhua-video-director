@@ -41,9 +41,9 @@ const normalizeModelCapabilities = (source: unknown): VideoApiModelParameterCapa
     if (record(source.defaults) && scalar(source.defaults[parameter])) defaults[parameter] = source.defaults[parameter];
   }
   const rawImages = source.imageReferences;
-  const imageReferences = record(rawImages) && imageCount(rawImages.maxCount) && ['openapi', 'models'].includes(String(rawImages.source))
+  const imageReferences: VideoApiModelParameterCapabilities['imageReferences'] = record(rawImages) && imageCount(rawImages.maxCount) && (rawImages.source === 'openapi' || rawImages.source === 'models' || rawImages.source === 'presets')
     && (rawImages.field === undefined || typeof rawImages.field === 'string' && rawImages.field.length <= 200)
-    ? { maxCount: rawImages.maxCount, source: rawImages.source as 'openapi' | 'models', ...(typeof rawImages.field === 'string' ? { field: rawImages.field } : {}) } : undefined;
+    ? { maxCount: rawImages.maxCount, source: rawImages.source, ...(typeof rawImages.field === 'string' ? { field: rawImages.field } : {}) } : undefined;
   if (!Object.keys(controls).length && !imageReferences) return undefined;
   return { controls, defaults, ...(imageReferences ? { imageReferences } : {}), ...(Array.isArray(source.aliases) ? { aliases: source.aliases.filter((value): value is string => typeof value === 'string' && value.length <= 200).slice(0, 64) } : {}) };
 };

@@ -46,11 +46,13 @@ const createProxyTunnelAgent = (target, { proxyUrl, signal, connectTimeoutMs = M
   if (signal?.aborted) { reject(abortError()); return; }
   const origin = new URL(target.url);
   const proxy = new URL(proxyUrl);
-  if (!['http:', 'https:'].includes(origin.protocol) || !['http:', 'https:'].includes(proxy.protocol) || !isIP(target.address)) {
+  const address = target.proxyAddress ?? target.address;
+  const family = isIP(address);
+  if (!['http:', 'https:'].includes(origin.protocol) || !['http:', 'https:'].includes(proxy.protocol) || !family) {
     reject(new Error('代理请求必须使用已校验的 HTTP(S) 目标地址'));
     return;
   }
-  const authority = `${isIP(target.address) === 6 ? `[${target.address}]` : target.address}:${origin.port || (origin.protocol === 'https:' ? '443' : '80')}`;
+  const authority = `${family === 6 ? `[${address}]` : address}:${origin.port || (origin.protocol === 'https:' ? '443' : '80')}`;
   const transport = proxy.protocol === 'https:' ? https : http;
   let request;
   let completed = false;

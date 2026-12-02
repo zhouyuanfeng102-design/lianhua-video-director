@@ -140,7 +140,7 @@ test('切换model/site只读取匹配的上游限制，unknown继续可手填且
     parameterText: '{"duration":12,"aspect_ratio":"custom-ratio"}', ...output.videoOutputParameterPresentation(selected), onChange: () => assert.fail('render cannot write') });
   assert.equal(input(render(), '本次视频时长（秒）').props.max, 30);
   const enumTree = render({ ...api, model: 'enum-model' });
-  assert.equal(nodesOf(enumTree).some((node) => node.type === 'input' && node.props['aria-label'] === '本次视频时长（秒）'), false);
+  assert.equal(input(enumTree, '本次视频时长（秒）').props.value, '12');
   assert.equal(input(enumTree, '本次视频画面比例').props.value, 'custom-ratio'); assert.match(textOf(enumTree), /上游推荐选项；也可自定义/u);
   for (const unknown of [{ ...api, model: 'unknown-model' }, { ...api, baseUrl: 'https://another.example.test' }]) {
     const tree = render(unknown); assert.equal(input(tree, '本次视频时长（秒）').props.value, '12');
@@ -152,6 +152,24 @@ test('切换model/site只读取匹配的上游限制，unknown继续可手填且
   assert.equal(JSON.stringify(api), original);
   assert.deepEqual(output.availableVideoParameterKeys('api', { provider: 'minimax' }), ['duration', 'resolution', 'seed']);
   assert.deepEqual(output.availableVideoParameterKeys('api', { provider: 'rhtv_web' }), ['duration', 'resolution']);
+});
+
+test('通用视频 API 的档位保留常用秒数并提交手填值', () => {
+  const api = { ...createInitialState().settings.videoTaskApi, provider: 'generic' as const, baseUrl: 'https://h3.coolhs.com/v1', model: 'reference' };
+  for (const scope of ['single', 'batch'] as const) {
+    let parameterText = '{}';
+    const prefix = scope === 'batch' ? '批量' : '本次';
+    const tree = Output({ scope, source: 'api', parameterText, availableKeys: output.availableVideoParameterKeys('api', api),
+      ...output.videoOutputParameterPresentation(api), onChange: (key, value) => { parameterText = output.changeVideoParameterText(parameterText, key, value).text; } });
+    assert.match(textOf(tree), /软件默认 8 秒/u);
+    assert.equal(input(tree, `${prefix}视频时长（秒）`).props.disabled, false);
+    input(tree, `${prefix}视频时长（秒）`).props.onChange({ target: { value: '7' } });
+    const parameters = output.readVideoParameterText(parameterText).value;
+    const draft: VideoGenerationDraft = { backend: 'api', name: '测试', prompt: '场景', references: [], parameters };
+    assert.equal(buildVideoApiBody(api, draft, []).seconds, '7');
+    assert.equal(buildVideoApiBody({ ...api, baseUrl: 'https://gateway.example.test/api/v1' }, draft, []).seconds, '7');
+    assert.equal(buildVideoApiBody({ ...api, model: 'dmad_30' }, draft, []).seconds, undefined);
+  }
 });
 
 test('旧RunningHub自由比例和MP单位不继承通用模型白名单或数值输入转换', () => {

@@ -702,6 +702,7 @@ for (const { purpose, formatRepair } of [
       }
       assert.match(system, /同一次发话/u);
       assert.ok(system.includes('STORY_UNDERSTANDING_CONTEXT_V1'));
+      assert.match(system, /小说叙述句用来理解，不抄进镜头正文/u);
       assert.match(system, /contentOverridden=true.*用户当前编辑正文优先/u);
       assert.doesNotMatch(system, /也不提供全片原文/u);
       assert.match(system, /没有对应历史逐字证据就省略坐标并标记sourceLocationStatus=unlocated/u);

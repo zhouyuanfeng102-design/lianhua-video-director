@@ -1,12 +1,13 @@
 import { applyOwnedProjectUpdate } from './appEffects';
 import { bindComfyVideoWorkflow, comfyVideoExecutionStartedAt, freezeComfyVideoWorkflow, mapComfyVideoProgress, parseComfyVideoWorkflow, resolveComfyVideoOutputs } from './comfyuiVideo';
 import { ComfyMissingTaskTracker, ComfyQueuePresenceCache } from './comfyPolling';
-import { assertNoEmbeddedVideoCredentials, buildVideoApiBody, defaultMiniMaxH3VideoApi, defaultMiniMaxVideoApi, defaultRunningHubVideoApi, isRunningHubUploadedFile, parseVideoApiResult, redactVideoSecrets, runningHubVideoResults, videoApiSubmitEndpoint } from './videoGenerationApi';
+import { assertNoEmbeddedVideoCredentials, buildVideoApiBody, defaultMiniMaxH3VideoApi, defaultMiniMaxVideoApi, defaultRunningHubVideoApi, isRunningHubUploadedFile, parseVideoApiResult, redactVideoSecrets, runningHubVideoResults, usesStandardVideoApi, videoApiSubmitEndpoint } from './videoGenerationApi';
 import { compileRunningHubVideoApi, resolveConfiguredVideoApi } from './runningHubVideo';
 import { migrateRunningHubVideoApiImageProtocol, resolveRunningHubVideoImageProtocol } from './runningHubImageProtocol';
 import { nestedValue } from './videoTasks';
-import { decodeVideoBinaryBody, genericVideoStatusEndpoint, isLaoliVideoApi, isLaoliVideoBuiltinProtocol, laoliVideoUsesInlineImages, uploadLaoliVideoImage } from './genericVideoApi';
+import { buildStandardVideoMultipart, decodeVideoBinaryBody, genericVideoStatusEndpoint, isLaoliVideoApi, isLaoliVideoBuiltinProtocol, laoliVideoUsesInlineImages, uploadLaoliVideoImage, type buildStandardVideoApiBody } from './genericVideoApi';
 import { buildV6kVideoApiRequest, isV6kVideoBuiltinProtocol } from './v6kVideoApi';
+import { buildReelBoxVideoApiBody, buildReelBoxVideoApiRequest, isReelBoxVideoApi, reelBoxVideoStatusUrl } from './reelBoxVideoApi';
 import { formatVideoHttpError } from './videoHttpError';
 import { formatVideoImageSize, videoImageDataSize } from './videoReferenceCompression';
 import { hasObsoleteVideoFileMapping, videoApiFileQueryEndpoint } from './videoApiLegacyConfig';
@@ -1111,7 +1112,8 @@ export class VideoGenerationEngine {
       }
     }
     this.ensureActive(task);
-    this.patch(task, checkpoint);
+    const message = checkpoint.videoJob?.message;
+    this.patch(task, checkpoint, message ? { message } : undefined);
     if (!this.options.desktop?.saveVideoTaskCheckpoint) await this.options.persistState?.();
     return checkpoint;
   }
@@ -1244,6 +1246,7 @@ export class VideoGenerationEngine {
     const key = await this.key(task);
     const config = task.videoJob!.snapshot.connection;
     this.requireRunningHubCredential(config.api, key);
+    if (key && config.backend === 'api' && isReelBoxVideoApi(config.api)) return { Authorization: `Bearer ${key}` };
     const header = config.backend === 'api' ? config.api?.authHeader || 'Authorization' : 'Authorization';
     const scheme = config.backend === 'api' ? config.api?.authScheme ?? 'Bearer' : 'Bearer';
     return key ? { [header]: `${scheme ? `${scheme} ` : ''}${key}` } : {};
@@ -1400,7 +1403,7 @@ export class VideoGenerationEngine {
   }
 
   private assertAudioConnection(draft: VideoGenerationDraft, config?: Omit<VideoTaskApiConfig, 'apiKey'>): void {
-    if (draft.audioReferences?.length && (draft.backend !== 'api' || (config?.provider !== 'runninghub' && config?.provider !== 'rh_web' && config?.provider !== 'minimax_h3'))) {
+    if (draft.audioReferences?.length && (draft.backend !== 'api' || (config?.provider !== 'runninghub' && config?.provider !== 'rh_web' && config?.provider !== 'minimax_h3' && !isReelBoxVideoApi(config)))) {
       throw new Error('当前连接不支持参考音频，请选择支持音频输入的 H3 API、RunningHub 工作流或 RH 网页应用。');
     }
   }
@@ -2261,6 +2264,8 @@ export class VideoGenerationEngine {
       // fix. Migrate only this local submission copy; the immutable historical
       // snapshot remains available for audit and credential identity.
       const config = savedConfig ? migrateRunningHubVideoApiImageProtocol(savedConfig) : savedConfig;
+      const reelBox = isReelBoxVideoApi(config);
+      const standardVideo = Boolean(config && usesStandardVideoApi(config));
       this.assertAudioConnection(draft, config);
       const snapshotAudios = task.videoJob!.snapshot.audios || [];
       if (canonicalText(snapshotAudios.map(({ bindingId, assetId, slotIndex, target, retainMode, notes }) => ({ bindingId, assetId, slotIndex, target, retainMode, notes })))
@@ -2279,7 +2284,9 @@ export class VideoGenerationEngine {
         this.ensureActive(task);
         let image = task.videoJob!.snapshot.images[index];
         const uploaded = task.videoJob!.preparation!.uploadedImages[index];
-        if (image.freezeState === 'frozen' && uploaded && !(config && laoliVideoUsesInlineImages(config))) { imageValues.push(uploaded); continue; }
+        if (image.freezeState === 'frozen' && uploaded && !reelBox && !(config && laoliVideoUsesInlineImages(config))) { imageValues.push(uploaded); continue; }
+        const imageCount = task.videoJob!.snapshot.images.length;
+        task = await this.checkpoint({ ...task, videoJob: { ...task.videoJob!, stage: 'preparing', message: `正在读取参考图 ${index + 1}/${imageCount}` } });
         const frozen = await this.freezeImage(task, image);
         image = frozen.image;
         const images = [...task.videoJob!.snapshot.images]; images[index] = image;
@@ -2303,7 +2310,7 @@ export class VideoGenerationEngine {
           uploadedValue = remote;
         } else if (isLaoliVideoBuiltinProtocol(config!) && !laoliVideoUsesInlineImages(config!)) {
           uploadedValue = await uploadLaoliVideoImage(config!, dataUrl, headers, (payload) => this.request(task, payload));
-        } else if (config!.imageUploadEndpoint && !laoliVideoUsesInlineImages(config!)) {
+        } else if (!reelBox && config!.imageUploadEndpoint && !laoliVideoUsesInlineImages(config!)) {
           const result = await this.request(task, { url: config!.imageUploadEndpoint, method: 'POST', headers, multipart: {
             files: [{ fieldName: config!.imageUploadField || 'file', fileName: image.fileName || 'reference.png', dataUrl }],
           } });
@@ -2332,14 +2339,14 @@ export class VideoGenerationEngine {
         const frozen = await this.freezeAudio(taskId, originalAudio);
         this.ensureActive(task);
         const receipt = task.videoJob!.preparation!.uploadedAudios?.[index];
-        if (receipt) {
+        if (receipt && !reelBox) {
           if (!runningHubAudioFileName(receipt)) throw new Error('参考音频上传回执无效，已停止提交。');
           audioValues.push(receipt); continue;
         }
         const audios = [...task.videoJob!.snapshot.audios!]; audios[index] = frozen.audio;
         task = await this.checkpoint({ ...task, videoJob: { ...task.videoJob!, snapshot: { ...task.videoJob!.snapshot, audios },
           message: `已保存音频快照，正在传入音频 ${index + 1}/${audios.length}` } });
-        if (config?.provider === 'minimax_h3') {
+        if (config?.provider === 'minimax_h3' || reelBox) {
           audioValues.push(frozen.dataUrl);
           continue;
         }
@@ -2372,7 +2379,7 @@ export class VideoGenerationEngine {
       for (const [index, originalVideo] of (task.videoJob!.snapshot.videos || []).entries()) {
         this.ensureActive(task);
         const receipt = task.videoJob!.preparation!.uploadedVideos?.[index];
-        if (receipt) { videoValues.push(receipt); continue; }
+        if (receipt && !reelBox) { videoValues.push(receipt); continue; }
         const frozen = await this.freezeMotion(taskId, originalVideo);
         this.ensureActive(task);
         let uploadedValue = frozen.dataUrl;
@@ -2382,7 +2389,7 @@ export class VideoGenerationEngine {
             multipart: { fields: { overwrite: 'false', type: 'input' }, files: [{ fieldName: 'image', fileName: `${taskId}_video_${index}_${fileName}`, dataUrl: frozen.dataUrl }] } });
           if (!record(result) || typeof result.name !== 'string') throw new Error('ComfyUI 视频上传未返回文件名。');
           uploadedValue = `${result.subfolder ? `${result.subfolder}/` : ''}${result.name}`;
-        } else if (config?.provider === 'runninghub' || config?.videoUploadEndpoint) {
+        } else if (!reelBox && (config?.provider === 'runninghub' || config?.videoUploadEndpoint)) {
           const runningHub = config.provider === 'runninghub';
           const url = runningHub ? new URL('/openapi/v2/media/upload/binary', videoApiSubmitEndpoint(config)).toString() : config.videoUploadEndpoint!;
           const result = await this.request(task, { url, method: 'POST', headers, multipart: { files: [{ fieldName: runningHub ? 'file' : config.videoUploadField || 'file', fileName, dataUrl: frozen.dataUrl }] } });
@@ -2406,18 +2413,20 @@ export class VideoGenerationEngine {
         // raw tasks remain independent of storyboard deliveries at this boundary.
         assertOfficialH3Submission(body, draft, ownerProject);
       }
-      // Build and validate the actual transport before persisting the paid
-      // submission boundary. v6k receives every selected image exactly once,
-      // as binary files rather than Base64 duplicated in frame fields.
+      // Build the transport before persisting the paid submission boundary.
       const submitHeaders = { ...headers, 'Content-Type': 'application/json',
         ...(draft.backend === 'api' && isLaoliVideoApi(config!) ? { 'Idempotency-Key': task.id } : {}),
       };
-      const submitRequest: Omit<RequestInput, 'requestId'> = config && isV6kVideoBuiltinProtocol(config)
+      const submitRequest: Omit<RequestInput, 'requestId'> = reelBox
+        ? buildReelBoxVideoApiRequest(config!, body as ReturnType<typeof buildReelBoxVideoApiBody>, submitHeaders)
+        : standardVideo ? buildStandardVideoMultipart(videoApiSubmitEndpoint(config!), body as ReturnType<typeof buildStandardVideoApiBody>, submitHeaders)
+        : config && isV6kVideoBuiltinProtocol(config)
         ? buildV6kVideoApiRequest(config, draft, imageValues, submitHeaders)
         : { url: draft.backend === 'api' ? videoApiSubmitEndpoint(config!) : join(comfy!.baseUrl, comfy!.promptPath || '/prompt'),
           method: 'POST', headers: submitHeaders, body: JSON.stringify(body) };
       const sizeHint = submitRequest.multipart
-        ? ` · 图片文件 ${formatVideoImageSize(submitRequest.multipart.files.reduce((sum, image) => sum + (videoImageDataSize(image.dataUrl) || 0), 0))}`
+        ? reelBox || standardVideo ? ` · 参考素材 ${submitRequest.multipart.files.length} 份`
+          : ` · 图片文件 ${formatVideoImageSize(submitRequest.multipart.files.reduce((sum, file) => sum + (videoImageDataSize(file.dataUrl) || 0), 0))}`
         : ` · 请求 ${formatVideoImageSize(new TextEncoder().encode(submitRequest.body || '').byteLength)}`;
       const gated = this.liveTask(taskId);
       if (!gated || !this.tailReady(gated) || !this.chainDependencyReady(gated)) {
@@ -2456,7 +2465,7 @@ export class VideoGenerationEngine {
           if (task.batchId) void this.download(next);
           else await this.download(next);
         }
-        else if (mapped.status !== 'failed' && !mapped.downloadError) { await this.watch(next); this.schedule(taskId, 0); }
+        else if (mapped.status !== 'failed' && !mapped.downloadError) { await this.watch(next); this.schedule(taskId, reelBox ? undefined : 0); }
       }
       return taskId;
     } catch (error) {
@@ -3466,7 +3475,8 @@ export class VideoGenerationEngine {
             generatedAt: task.videoJob!.generatedAt || Date.now(),
           }); return;
         }
-        const statusEndpoint = config.provider === 'rhtv_web' ? defaultRhTvApi.statusEndpointTemplate : config.provider === 'rh_web' ? `${RHWEB_ORIGIN}/v1/videos/{id}` : config.statusEndpointTemplate || (config.provider === 'minimax_h3'
+        const reelBox = isReelBoxVideoApi(config);
+        const statusEndpoint = reelBox ? reelBoxVideoStatusUrl(task.remoteTaskId!) : config.provider === 'rhtv_web' ? defaultRhTvApi.statusEndpointTemplate : config.provider === 'rh_web' ? `${RHWEB_ORIGIN}/v1/videos/{id}` : config.statusEndpointTemplate || (config.provider === 'minimax_h3'
           ? defaultMiniMaxH3VideoApi.statusEndpointTemplate : config.provider === 'minimax'
           ? defaultMiniMaxVideoApi.statusEndpointTemplate
           : config.provider === 'runninghub' ? defaultRunningHubVideoApi.statusEndpointTemplate : genericVideoStatusEndpoint(config));
@@ -3478,7 +3488,7 @@ export class VideoGenerationEngine {
         if (!currentPoll()) return;
         const mapped = parseVideoApiResult(response, config);
         if ((config.provider === 'rhtv_web' || config.provider === 'rh_web') && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('网页任务编号和原任务不一致，未接收其他结果');
-        if ((config.baseUrl?.trim() || isLaoliVideoApi(config)) && mapped.remoteTaskId && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('视频接口返回的任务编号与原任务不一致，未接收其他任务结果。');
+        if ((reelBox || config.baseUrl?.trim() || isLaoliVideoApi(config) || usesStandardVideoApi(config)) && mapped.remoteTaskId && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('视频接口返回的任务编号与原任务不一致，未接收其他任务结果。');
         if (mapped.status === 'failed') {
           const remoteGenerationEnded = videoTaskRemoteGenerationEnded({ ...task, response });
           if (!remoteGenerationEnded) {
@@ -4006,6 +4016,24 @@ export class VideoGenerationEngine {
     if (!task?.videoJob) throw new Error('任务已移除，不能恢复。');
     if (task.videoJob.batchQueueState === 'cancelled' || task.videoJob.tailPreparation?.phase === 'cancelled') {
       throw new Error('此任务已在恢复期间取消，未继续提交。');
+    }
+    const api = task.videoJob.snapshot.connection.api;
+    const preparation = task.videoJob.preparation;
+    if (!task.remoteTaskId && preparation?.phase === 'post-started' && api && isReelBoxVideoApi(api)) {
+      // Older versions retained the original reply even when its ID was not recognized.
+      const { remoteTaskId } = parseVideoApiResult(task.response, api);
+      if (remoteTaskId) {
+        this.stopping.delete(taskId);
+        if (task.videoJob.trackingStopped) this.patch(task, {}, { trackingStopped: false });
+        task = await this.checkpoint({
+          ...task, remoteTaskId, status: 'submitted', error: undefined,
+          videoJob: { ...task.videoJob, preparation: { ...preparation, phase: 'acknowledged' },
+            stage: 'reconnecting', trackingStopped: false, message: '已从提交响应找回任务编号，继续查询原任务',
+            submittedAt: task.videoJob.submittedAt || task.createdAt,
+            ...(task.batchId ? { batchQueueState: 'done' as const } : {}) },
+        });
+        if (!this.controlIsCurrent(task, epoch)) return;
+      }
     }
     if (task.videoJob!.preparation?.phase === 'preparing' && !task.remoteTaskId) {
       this.stopping.delete(taskId);

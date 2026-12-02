@@ -18,7 +18,7 @@ import { enqueueImageTask } from './imageTaskQueue';
 import { isGenerationTaskCancelledError } from './generationTaskCancellation';
 import { assertValidFinalImagePrompt } from './imagePromptRules';
 import type { ImagePromptFormat } from './imagePromptRules';
-import { buildLandscapeImageSource } from './imageLocationScope';
+import { buildLandscapeImageSource, landscapePropStates } from './imageLocationScope';
 import {
   appendLegacyMorphologyDescription,
   getImageMorphologyNegativePrompt,
@@ -395,15 +395,46 @@ const imageSafeGlobalLock = (storyboard: Storyboard): string => {
     .trim();
 };
 
-const firstFrameActionCue = (shot: VideoShot): string => {
-  const action = cleanText(shot.action);
-  if (!action) return '保持动作真正发生前的入镜准备姿态';
-  const transitionIndex = action.search(/(?:脱下|脱掉|脱去|褪下|解下|扯下|剥下|穿上|穿回|套上|披上|全裸|赤裸|一丝不挂|插入|进入(?:阴道|后穴|身体)|抽插|抽送|射精|高潮|抽离|退出(?:阴道|后穴|身体))/u);
-  if (transitionIndex < 0) return action;
-  const preparation = action.slice(0, transitionIndex).replace(/[，,；;\s]+$/gu, '').trim();
-  return preparation
-    ? `${preparation}，动作停在状态改变前的准备瞬间`
-    : '保持动作真正发生前的入镜准备姿态，尚未改变衣物、裸露、接触或残留状态';
+// The legacy camera field can describe both the initial view and its later
+// travel. Keep the authored initial framing up to the first change of moment.
+const beforeFrameChange = (value?: string): string => (value || '')
+  .split(/随后|紧?接着|然后|(?:最终|最后)(?=落在|停在|移至|拉至|切至)|(?:至)?本段\s*\d+(?:\.\d+)?\s*(?:秒|[–—~-])|\b(?:then|afterwards|finally|from \d+(?:\.\d+)? to \d+(?:\.\d+)? seconds)\b|<d>|<sound>/iu)[0]
+  .replace(/[\s，,；;]+$/u, '').trim();
+
+const openingClause = (value: string): string => beforeFrameChange(value)
+  .split(/(?:[。！？；;\n]|[.!?](?=\s|$))/u)[0].trim();
+
+/** New H3 deliveries store the exact still. Older deliveries stored the
+ * subject's opening pose separately from the source shot's camera and cast. */
+export const storyboardOpeningFrameSource = (storyboard: Storyboard, shot: VideoShot): string => {
+  const offset = storyboard.shots.findIndex((entry) => entry.id === shot.id);
+  const official = readStoryboardImageH3Source(storyboard)?.shots[offset];
+  if (official) {
+    const performance = storyboard.h3IdentityBindings?.performance?.shots.find((entry) => entry.shotIndex === shot.index);
+    if (performance?.openingFrame?.trim()) return performance.openingFrame.trim();
+    const description = performance?.visualDescription?.trim();
+    const pairedDescription = description && official.includes(description) ? description : '';
+    const body = (pairedDescription || official
+      .replace(/^\[Shot\s*\d+\]\s*(?:At \d{2}:\d{2}\.\d{3}[,，\s]*)?/u, '')
+      .replace(/^(?:人物身份|声音身份|Character identity|Voice identity)\s*[：:].*$/gimu, ''))
+      .trim().replace(/^(?:画面风格\s*[：:][^。\n]*。|Picture style\s*:[^\n]*?\.)(?:\s*)/iu, '');
+    const opening = openingClause(body);
+    const proseCamera = beforeFrameChange(body).match(/(?:^|[。！？；;\n]|[.!?]\s+)\s*((?:起始机位|镜头|摄影机|机位|(?:the )?camera\b)[^。！？；;\n]*)/iu)?.[1];
+    const camera = openingClause((pairedDescription ? shot.camera : '') || proseCamera || shot.camera);
+    const cast = (storyboard.h3CharacterParticipation?.characters || [])
+      .filter((entry) => entry.shotIndex === shot.index && entry.evidence && official.includes(entry.evidence));
+    // Being visible later in the shot says nothing about the cut-in. Only an
+    // exclusively offscreen participant supplies a whole-shot visibility fact.
+    const offscreen = cast.filter((entry) => entry.presence === 'offscreen'
+      && !cast.some((other) => other.characterId === entry.characterId && other.presence === 'visible'));
+    return [opening, line('切入机位与可见范围', camera !== opening ? camera : ''),
+      line('本镜画外人物', [...new Set(offscreen.map((entry) => entry.name))].join('、'))]
+      .filter(Boolean).join('\n');
+  }
+  const space = structuredVisibleSpace(storyboard, shot) || shot.space;
+  const camera = authoritativeShotDescription(storyboard, shot).match(/(?:^|[；;\n])\s*镜头\s*[：:]\s*([^；;\n]*)/u)?.[1];
+  return [line('切入空间', beforeFrameChange(space || shot.subject)), line('切入机位与可见范围', openingClause(camera || shot.camera)),
+    line('起始光线', shot.lighting)].filter(Boolean).join('\n');
 };
 
 const sharedPromptLines = (
@@ -416,8 +447,8 @@ const sharedPromptLines = (
   line('剧情原文', purpose === 'first-frame'
     ? ''
     : clippedStory(storyboard.sourceStoryContent || storyboard.sourceSceneSnapshots?.map((scene) => scene.content).join('\n'))),
-  line('全局人物、场景与道具连续性锁', imageSafeGlobalLock(storyboard)),
-  line('承接上一段的可见状态', storyboard.continuityIn),
+  line('全局人物、场景与道具连续性锁', purpose === 'first-frame' ? '' : imageSafeGlobalLock(storyboard)),
+  line('承接上一段的可见状态', purpose === 'first-frame' ? '' : storyboard.continuityIn),
   line('交给下一段的可见状态', purpose === 'first-frame' ? '' : storyboard.continuityOut),
   line('视觉风格', storyboard.visualStyle),
   `画面规格：${cleanText(storyboard.aspectRatio) || '16:9'}，${cleanText(storyboard.resolution) || '高清'}，单幅画面。`,
@@ -1199,6 +1230,9 @@ const storyboardLandscapeEnvironment = (
   const locationDescriptions = locations
     .map((location) => line(location.name, location.description))
     .filter(Boolean);
+  // A legacy sequence shot can have a synthetic scene ID and no linked prop IDs.
+  // Use its adopted action to locate recorded prop states, without adding that action to the empty image.
+  const propSource = [shot.subject, shot.action, shot.result, shot.space].filter(Boolean).join('\n');
   const staticView = [
     line('本镜空间结构与环境地标', shot.space),
     line('摄影机静态视点（仅保留位置、方向、角度和景别，不执行运镜）', shot.camera),
@@ -1215,6 +1249,7 @@ const storyboardLandscapeEnvironment = (
     ].filter(Boolean).join('\n'),
     palette: locations.map((location) => line(location.name, location.palette)).filter(Boolean).join('\n'),
     fixedProps: locations.map((location) => line(location.name, location.fixedProps)).filter(Boolean).join('\n'),
+    scenePropStates: landscapePropStates(scenes, context?.props || [], (prop) => entityNameAppears(prop.name, propSource)),
     anchor: locations.map((location) => line(location.name, location.anchor)).filter(Boolean).join('\n'),
     style: locations.map((location) => location.visualStyle || '').filter(Boolean).join('\n')
       || storyboard.visualStyle || '',
@@ -1500,7 +1535,7 @@ const storyboardImageContinuityContext = (
   return {
     lines: [
       ...(characterLines.length
-        ? [customFrame?.imageFrameIndex
+        ? [customFrame?.imageFrameIndex || purpose === 'first-frame'
             ? '来源视频镜头人物身份资料：以下资料仅供 AI 已选定静帧中的实际可见人物保持身份；未在本张静帧中出现的人物不必入画，不得为了列全身份资料而添加人物。可见人物的姓名或称谓不能替代其可见外貌。'
             : '本镜实际出镜人物身份锁：按本镜可见范围保留对应人物必要身份与外貌，姓名或称谓不能替代外貌；资料本身不代表本镜动作或衣着变化。']
         : []),
@@ -1622,21 +1657,23 @@ export const buildStoryboardImageAssetVisualAnchor = (
     })
     .filter(Boolean);
   return [
-    ...(officialShot ? [
+    ...(officialShot && purpose !== 'first-frame' ? [
       '本图生成依据是以下最终 H3 镜头文字，不是对已生成像素的重新观测；旧结构化资料与参考图构图不能反向覆盖其中的空间事实。',
       'H3 主体定义供标签与姓名对应，下面本次提供的人物固定身份与外貌是当前项目资料；后续编辑过的外貌以当前资料为准，不按旧 H3 外貌回滚，也不因此更换本镜空间站位。',
-      line(purpose === 'first-frame' ? '最终 H3 首镜原文（仅入口状态用于首帧，后续动作尚未发生）' : '最终 H3 对应镜头原文（按本张选定时刻取景）', officialShot),
+      line('最终 H3 对应镜头原文（按本张选定时刻取景）', officialShot),
       line('最终 H3 主体标签对应', officialSource?.subjectDefinitions),
     ] : []),
     line('AI 选定的本张静帧', request.imageFrameDescription),
+    ...(purpose === 'first-frame' ? [line('切入画面', storyboardOpeningFrameSource(storyboard, shot)),
+      '下列身份资料仅供切入画面中已可见的人物使用。'] : []),
     ...characterLines,
-    ...(purpose === 'last-frame' && officialShot ? [] : [
+    ...(purpose === 'first-frame' || (purpose === 'last-frame' && officialShot) ? [] : [
       line('本镜画面主体与站位', shot.subject),
       line('结构化镜头空间关系（H3未明确处的补充依据）', shot.space),
       line('结构化镜头人物朝向与运动方向（H3未明确处的补充依据）', shot.direction),
       line('结构化镜头机位（H3未明确处的补充依据）', shot.camera),
-      line('本镜可见动作', request.imageFrameIndex ? '' : purpose === 'first-frame' ? firstFrameActionCue(shot) : shot.action),
-      line('本镜可见结果', request.imageFrameIndex || purpose === 'first-frame' ? '' : shot.result),
+      line('本镜可见动作', request.imageFrameIndex ? '' : shot.action),
+      line('本镜可见结果', request.imageFrameIndex ? '' : shot.result),
     ]),
     line(purpose === 'first-frame' ? '首帧入镜裸露状态' : '目标画面裸露状态', currentNsfwState?.nudity),
     line(purpose === 'first-frame' ? '首帧入镜衣物状态' : '目标画面衣物状态', currentNsfwState?.clothingState),
@@ -1664,18 +1701,12 @@ const buildRequest = (
   const authoritativeDescription = authoritativeShotDescription(storyboard, shot);
   const continuityContext = storyboardImageContinuityContext(storyboard, shot, purpose, context, customFrame);
   const imageVariant = imageVariantForStoryboardPurpose(purpose);
+  const openingFrame = purpose === 'first-frame' ? storyboardOpeningFrameSource(storyboard, shot) : '';
   const purposeLines = purpose === 'first-frame'
     ? [
         '帧位要求：这是视频首帧，定格在第一镜开始边界的入口状态；首镜后续动作尚未发生。',
         `镜头位置：第 ${shot.index} 镜，共 ${total} 镜。`,
-        line(officialShot ? '最终 H3 首镜原文（仅入口状态用于当前首帧）' : '首镜权威画面原文（仅入口状态用于当前首帧）', authoritativeDescription),
-        line('本镜剧情目的', shot.purpose),
-        line('画面主体与站位', shot.subject),
-        line('结构化镜头空间关系（H3未明确处的补充依据）', shot.space),
-        line('结构化镜头人物朝向与运动方向（H3未明确处的补充依据）', shot.direction),
-        line('结构化动作依据（只取首帧入口，后续过程尚未发生）', firstFrameActionCue(shot)),
-        line('镜头景别、机位与运动', shot.camera),
-        line('光线与环境气氛', shot.lighting),
+        line('切入画面', openingFrame),
       ]
     : purpose === 'last-frame'
       ? [
@@ -1719,7 +1750,7 @@ const buildRequest = (
     imageVariant,
     // A complete timed shot is not a still-frame spatial instruction. When
     // planning supplied an explicit still, that exact authored text is safe.
-    currentFrameSpatialSource: customFrame?.imageFrameDescription || '',
+    currentFrameSpatialSource: openingFrame || customFrame?.imageFrameDescription || '',
     ...(customFrame?.imageFrameBatchId ? { imageFrameBatchId: customFrame.imageFrameBatchId } : {}),
     ...(customFrame?.imageFrameIndex ? {
       imageFrameIndex: customFrame.imageFrameIndex,
@@ -1733,7 +1764,7 @@ const buildRequest = (
       // The converter's shared rules interpret these facts. Do not copy its
       // spatial/pose contracts into every selected frame's source payload.
       ...purposeLines,
-      ...(officialShot ? [
+      ...(officialShot && purpose !== 'first-frame' ? [
         line('最终 H3 主体标签对应', officialSource?.subjectDefinitions),
         line('最终 H3 整体视觉前言', officialSource?.visualPreamble),
       ] : []),

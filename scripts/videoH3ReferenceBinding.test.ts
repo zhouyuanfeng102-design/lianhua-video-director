@@ -74,7 +74,7 @@ const assertExecutionSource = (actual: string, source: string, _anchors: readonl
   const normalize = (value: string): string => {
     let body = actionBody(value);
     return body.replace(/ Visual identity reference for [^\r\n]*?: <Picture \d+>(?:, <Picture \d+>)*\./gu, '')
-      .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|本镜每个已写姓名的人只有一个身体|Each named person in this shot has one body)[^\r\n]*/gu, '')
+      .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*/gu, '')
       .replace(/<Subject\s+\d+>[ \t]*/gu, '').replace(/[SＳ][0-9０-９]+/gu, 'Sx').replace(/\s+/gu, ' ').trim();
   };
   assert.deepEqual(readH3PromptProtocol(actual)?.shots, readH3PromptProtocol(source)?.shots);
@@ -134,7 +134,7 @@ await test('重复身份句不再覆盖可信人物ID与本次明确选图的关
   assert.equal(result.warnings.some((warning) => warning.includes('本次未绑定该人物图片')), false);
   assert.equal(result.draft.prompt.includes(duplicated), false, 'request-local picture labels and the one-body note are the only prompt edits');
   assert.equal(result.draft.prompt.replace(/ Visual identity reference for [^\r\n]*?: <Picture \d+>(?:, <Picture \d+>)*\./gu, '')
-    .replace(/(?:本镜每个已写姓名的人只有一个身体|Each named person in this shot has one body)[^\r\n]*\r?\n/gu, ''), duplicated);
+    .replace(/(?:人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, ''), duplicated);
 });
 
 await test('选图确定性编译六字段主体，镜数切点对白动作声音保留且可逆幂等', () => {
@@ -251,10 +251,9 @@ await test('多人合照与同一人物多图都按明确资产归属，不构�
   paired.references = [{ assetId: 'a-image', role: 'character' }, { assetId: 'a-second', role: 'character' }];
   const angles = prepareVideoH3ReferenceDraft(project, paired, { backend: 'api', api });
   assert.match(angles.draft.prompt, /多视图身份参考：<Picture 1>、<Picture 2>/u);
-  assert.match(angles.draft.prompt, /每个已写姓名的人只有一个身体/u);
-  assert.match(angles.draft.prompt, /未分开标注的设定图/u);
-  assert.match(angles.draft.prompt, /尾巴、兽耳、翅膀、角、爪只留在已绑定的那一个姓名身上/u);
-  assert.match(angles.draft.prompt, /生殖器资料图只提供已绑定那个人自己的器官形状/u);
+  assert.match(angles.draft.prompt, /人物站位、头身朝向/u);
+  assert.match(angles.draft.prompt, /展示各自已关联人物的不同角度/u);
+  assert.doesNotMatch(angles.draft.prompt, /卡通标志|尾巴、兽耳|生殖器资料图/u);
 });
 
 await test('姓名和形态不猜测，显式sourceEntity证据优先并排除跨类型碰撞', () => {
@@ -634,7 +633,7 @@ await test('旧稿漏人物表项，出镜别名与选图身份唯一时仅本�
   const before = structuredClone({ project, draft });
   const result = prepareVideoH3ReferenceDraft(project, draft, { backend: 'api', api: cloud() });
   const association = ' Visual identity reference for 夏提雅-女武神形态 (known as 夏提雅): <Picture 1>.';
-  assert.equal(result.draft.prompt.replace(association, '').replace(/(?:本镜每个已写姓名的人只有一个身体|Each named person in this shot has one body)[^\r\n]*\r?\n/gu, ''), prompt);
+  assert.equal(result.draft.prompt.replace(association, '').replace(/(?:人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, ''), prompt);
   assert.ok(result.draft.prompt.indexOf(association) > result.draft.prompt.indexOf('[Shot 2]'), 'never move a later appearance to Shot 1');
   assert.equal(getH3PromptProtocolIssue(prompt), undefined, 'the authored fixture has valid shot cuts');
   assert.equal(getH3PromptProtocolIssue(result.draft.prompt, prompt, ['<Picture 1>']), undefined, 'only the explicitly selected picture extends the protocol');
@@ -667,7 +666,7 @@ await test('紧凑镜号与带制表符镜号也把后镜人物参考图关联�
     const association = ' Visual identity reference for 夏提雅-女武神形态 (known as 夏提雅): <Picture 1>.';
     assert.equal(result.characterStates.find((entry) => entry.characterId === 'hero')?.status, 'bound');
     assert.deepEqual(result.characterStates.find((entry) => entry.characterId === 'hero')?.slots, [1]);
-    assert.equal(result.draft.prompt.replace(association, '').replace(/(?:本镜每个已写姓名的人只有一个身体|Each named person in this shot has one body)[^\r\n]*\r?\n/gu, ''), source);
+    assert.equal(result.draft.prompt.replace(association, '').replace(/(?:人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, ''), source);
     assert.ok(result.draft.prompt.indexOf(association) > result.draft.prompt.indexOf(`[Shot${separator}2] At 00:07.500`));
     assert.ok(result.draft.prompt.indexOf(association) < result.draft.prompt.indexOf('overall_soundscape:'));
     const body = buildVideoApiBody(cloud(), result.draft, ['hero-upload.png']);
@@ -799,7 +798,7 @@ const headerlessH3Fixture = (language: 'zh' | 'en') => {
 };
 const withoutHeaderlessPictureBindings = (prompt: string): string => prompt
   .replace(/ Visual identity reference for [甲乙丙丁]: <Picture \d+>(?:, <Picture \d+>)*\./gu, '')
-  .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|本镜每个已写姓名的人只有一个身体|Each named person in this shot has one body)[^\r\n]*\r?\n/gu, '');
+  .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, '');
 const multiViewPictureNumbers = (prompt: string): number[] => {
   const line = prompt.match(/(?:多视图身份参考：|Multi-view identity references:)[^\r\n]*/u)?.[0] || '';
   return [...line.matchAll(/<Picture (\d+)>/gu)].map((match) => Number(match[1]));
@@ -948,8 +947,8 @@ await test('可信中英文无字段标题H3原稿按锚点关联首尾加四人
     assert.match(result.draft.prompt, language === 'zh' ? /<Picture 1> 开场构图参考；<Picture 2> 结束构图参考/u
       : /<Picture 1> opening composition reference; <Picture 2> ending composition reference/u);
     assert.deepEqual(multiViewPictureNumbers(result.draft.prompt), [3, 4, 5], 'only explicitly marked multi-view character pictures get single-character semantics');
-    assert.match(result.draft.prompt, language === 'zh' ? /不同视角不是同时入画的多个人/u : /views are not multiple people entering the frame/u);
-    assert.match(result.draft.prompt, language === 'zh' ? /每个已写姓名的人只有一个身体/u : /Each named person in this shot has one body/u);
+    assert.match(result.draft.prompt, language === 'zh' ? /已关联人物的不同角度/u : /additional views of the respective bound characters/u);
+    assert.match(result.draft.prompt, language === 'zh' ? /人物站位、头身朝向/u : /Placement, body and head orientation/u);
     assert.match(result.draft.prompt, /“\[Shot 1\] At 99:99\.999 <Picture 99>”/u, 'quoted shot and picture tokens remain literal');
     if (language === 'en') assert.match(result.draft.prompt, /\[Shot 1\] At 00:00\.000 Identity:/u, 'the first-shot time prefix is not split by a reference note');
     assert.match(result.draft.prompt, /\[Shot 2\] At 00:07\.500/u);
@@ -1024,14 +1023,15 @@ await test('无标题稿仅信任真实来源与准确锚点，普通稿无来�
       }
       const before = structuredClone({ project: current.project, draft: current.draft });
       const result = prepareVideoH3ReferenceDraft(current.project, current.draft, context);
-      const expectedStatus = failure === 'duplicate' ? 'bound' : 'pending';
-      assert.equal(result.characterStates.find((entry) => entry.characterId === 'a')?.status, expectedStatus);
-      if (failure === 'duplicate') assert.match(result.draft.prompt, /Visual identity reference for 甲:/u);
+      // The linked English draft also has a valid identity in the unchanged Chinese source.
+      const recovered = failure === 'duplicate' || language === 'en';
+      assert.equal(result.characterStates.find((entry) => entry.characterId === 'a')?.status, recovered ? 'bound' : 'pending');
+      if (recovered) assert.match(result.draft.prompt, /Visual identity reference for 甲:/u);
       else assert.doesNotMatch(result.draft.prompt, /Visual identity reference for 甲:/u);
       for (const id of ['b', 'c', 'd']) assert.equal(result.characterStates.find((entry) => entry.characterId === id)?.status, 'bound');
-      if (failure === 'missing') assert.ok(result.warnings.some((warning) => warning.includes('锚点已失效')));
-      else assert.ok(result.warnings.some((warning) => warning.includes('身份句重复')));
-      assert.deepEqual(multiViewPictureNumbers(result.draft.prompt), failure === 'duplicate' ? [3, 4, 5] : [4, 5], 'identity binding keeps multi-view instructions');
+      if (failure === 'duplicate') assert.ok(result.warnings.some((warning) => warning.includes('身份句重复')));
+      if (!recovered) assert.ok(result.warnings.some((warning) => warning.includes('锚点已失效')));
+      assert.deepEqual(multiViewPictureNumbers(result.draft.prompt), recovered ? [3, 4, 5] : [4, 5], 'identity binding keeps multi-view instructions');
       assert.equal(withoutHeaderlessPictureBindings(result.draft.prompt), current.draft.prompt);
       assert.deepEqual({ project: current.project, draft: current.draft }, before);
     }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { getVideoApiModelParameterCapabilities, parseVideoApiModelMetadata, parseVideoApiOpenApiCapabilities, parseVideoApiRequestSchemaCapabilities, videoApiCapabilityScope } from '../src/videoApiCapabilities';
 import { discoverGenericVideoApi, refreshGenericVideoParameterCapabilities } from '../src/videoApiDiscovery';
+import { getVideoApiImageCapacity } from '../src/videoImageCapacity';
 import type { VideoTaskApiConfig } from '../src/types';
 
 const makeSchema = (model: unknown, duration: unknown, resolution: unknown) => ({ type: 'object', required: ['model', 'duration'], properties: { model, duration, resolution, ratio: { type: 'string', minLength: 1, description: '按原值提交，不限定枚举。' } } });
@@ -88,6 +89,10 @@ const requests: Array<{ url: string; method: string; headers: Record<string, str
 let modelsFail = false;
 Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: { lianhuaDesktop: { request: async (payload: { url: string; method: string; headers: Record<string, string>; redirect?: string }) => {
   requests.push(payload);
+  if (payload.url === 'https://h3.coolhs.com/api/v1/presets') return { status: 200, body: JSON.stringify({ presets: [
+    { name: 'reference', max_images: 6, durations: [2, 3, 4, 5, 6, 7, 8] }, { name: 'dmad_30', max_images: 9 },
+    { name: 'seedvr2_upscale', max_images: 0 }, { name: 'bad', max_images: '9' },
+  ] }) };
   if (payload.url.endsWith('/models')) return { status: modelsFail ? 503 : 200, body: JSON.stringify(modelsFail ? { error: { message: 'offline' } } : { data: [{ id: 'metadata', capabilities: { supported_resolutions: ['480p'] } }, { id: '图片模型' }, { id: 'H3-KS' }] }) };
   return { status: payload.url.endsWith('/docs/video-api/openapi.json') ? 200 : 404, body: JSON.stringify(payload.url.endsWith('/docs/video-api/openapi.json') ? embedded : {}) };
 } } } });
@@ -105,6 +110,20 @@ try {
   assert.equal(refreshed.models['H3-KS'].controls.duration?.min, 5, 'OpenAPI works even when model listing is temporarily offline');
   assert.equal(refreshed.scope, videoApiCapabilityScope(config));
   assert.ok(requests.every((request) => request.method === 'GET' && new URL(request.url).origin === 'https://first.invalid' && request.redirect === 'error'));
+  requests.length = 0;
+  const reelBox = { ...config, baseUrl: 'https://h3.coolhs.com/v1', endpoint: '', statusEndpointTemplate: '', model: 'sora-2-pro' };
+  const catalog = await refreshGenericVideoParameterCapabilities(reelBox);
+  const configured = { ...reelBox, parameterCapabilities: catalog };
+  assert.deepEqual(requests, [{
+    requestId: requests[0]?.requestId, url: 'https://h3.coolhs.com/api/v1/presets', method: 'GET',
+    headers: { Accept: 'application/json', Authorization: `Bearer ${config.apiKey}` }, responseType: 'text', redirect: 'error',
+  }]);
+  assert.equal(getVideoApiImageCapacity(configured)?.sourceUrl, 'https://h3.coolhs.com/api/v1/presets');
+  assert.equal(getVideoApiImageCapacity(configured)?.maxCount, 6);
+  assert.equal(getVideoApiImageCapacity({ ...configured, model: 'dmad_30' })?.maxCount, 9);
+  assert.equal(getVideoApiImageCapacity({ ...configured, model: 'seedvr2_upscale' })?.maxCount, 0);
+  assert.equal(getVideoApiImageCapacity({ ...configured, model: 'bad' }), undefined);
+  assert.deepEqual(getVideoApiModelParameterCapabilities(configured)?.controls, {});
   const aborted = new AbortController(); aborted.abort();
   await assert.rejects(refreshGenericVideoParameterCapabilities(config, { signal: aborted.signal }), { name: 'AbortError' });
 } finally { Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: originalWindow }); }

@@ -132,10 +132,7 @@ await testAsync('邀请注册保留指定邀请码，桌面浏览器正确打开
     assert.equal(link.props.rel, 'noopener noreferrer');
     assert.equal(textOf(link), '邀请注册');
     assert.equal(link.props.title, expected);
-    const offer = h.required('a', '用邀请链接注册，领取 1000 RH币');
-    assert.equal(offer.props.href, expected);
-    assert.match(textOf(offer), /1000 RH币/);
-    assert.doesNotMatch(`${h.text()} ${link.props.title}`, /现金奖励|推广者|返现/u);
+    assert.doesNotMatch(`${h.text()} ${link.props.title}`, /1000\s*RH币|现金奖励|推广者|返现/u);
     let prevented = false;
     await link.props.onClick({ preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true);

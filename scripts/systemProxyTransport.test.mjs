@@ -43,7 +43,7 @@ const makeProxy = async (t, handler) => {
   return `http://127.0.0.1:${server.address().port}/`;
 };
 
-test('a real CONNECT tunnel forwards one POST to the pinned IP while keeping origin Host/auth inside it', async (t) => {
+test('a real CONNECT tunnel uses the resolved IPv4 alternative and forwards a single request with origin Host/auth', async (t) => {
   const connect = helper('createProxyTunnelAgent');
   const seen = [];
   let originRequest;
@@ -58,7 +58,12 @@ test('a real CONNECT tunnel forwards one POST to the pinned IP while keeping ori
       socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK');
     });
   });
-  const agent = await connect({ url: 'http://api.example.test/v1/images/generations', address: '93.184.216.34', family: 4 }, { proxyUrl, connectTimeoutMs: 500 });
+  const agent = await connect({
+    url: 'http://api.example.test/v1/images/generations',
+    address: '2001:db8::1',
+    family: 6,
+    proxyAddress: '93.184.216.34',
+  }, { proxyUrl, connectTimeoutMs: 500 });
   t.after(() => agent.destroy());
   const result = await new Promise((resolve, reject) => {
     const request = http.request('http://api.example.test/v1/images/generations', { method: 'POST', agent, headers: { Authorization: 'Bearer qa-only', 'Content-Type': 'application/json' } }, async (response) => {
@@ -79,10 +84,10 @@ test('a real CONNECT tunnel forwards one POST to the pinned IP while keeping ori
 
 test('proxy refusal is actionable and never opens an origin request', async (t) => {
   const connect = helper('createProxyTunnelAgent');
-  let attempts = 0;
-  const proxyUrl = await makeProxy(t, (_request, socket) => { attempts += 1; socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n'); });
-  await assert.rejects(connect({ url: 'https://api.example.test', address: '93.184.216.34', family: 4 }, { proxyUrl, connectTimeoutMs: 500 }), /代理.*407/u);
-  assert.equal(attempts, 1);
+  const attempts = [];
+  const proxyUrl = await makeProxy(t, (request, socket) => { attempts.push(request.url); socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n'); });
+  await assert.rejects(connect({ url: 'https://api.example.test', address: '2001:db8::1', family: 6 }, { proxyUrl, connectTimeoutMs: 500 }), /代理.*407/u);
+  assert.deepEqual(attempts, ['[2001:db8::1]:443']);
 });
 
 test('stalled CONNECT is bounded and cancellation closes the pending socket', async (t) => {

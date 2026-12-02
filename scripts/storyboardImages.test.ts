@@ -2322,7 +2322,8 @@ assert.match(spatialRequests[1].conversionSource, /上一镜结构化空间.*旧
 assert.match(spatialRequests[1].conversionSource, /上一镜结构化朝向.*旧朝向/u);
 assert.match(spatialRequests[1].conversionSource, /上一镜结构化机位.*旧机位/u);
 const [spatialFirst, spatialLast] = buildStoryboardImageRequests(spatialBoardWithReferences, 'boundary-frames', spatialContext);
-assert.ok(spatialFirst.conversionSource.includes(h3SpatialTexts[0]));
+assert.match(spatialFirst.conversionSource, /阿莲在观众画面左侧，守卫在画面右侧/u);
+assert.doesNotMatch(spatialFirst.conversionSource, /随后阿莲把铜铃交给守卫|<d>/u);
 assert.ok(!spatialFirst.conversionSource.includes(h3SpatialTexts[1]), 'the first frame must not see a later shot as its frame target');
 assert.doesNotMatch(spatialFirst.conversionSource, /旧镜尾结果/u);
 assert.match(spatialFirst.conversionSource, /第一镜开始边界的入口状态；首镜后续动作尚未发生/u);
@@ -2377,10 +2378,10 @@ const canonicalRoomBoard = {
 };
 const canonicalRoomBefore = JSON.stringify(canonicalRoomBoard);
 const [canonicalRoomFirst] = buildStoryboardImageRequests(canonicalRoomBoard, 'boundary-frames');
-assert.ok(canonicalRoomFirst.conversionSource.includes(canonicalRoomEntry),
-  'a first frame without usable H3 still receives final canonical distance and initial camera evidence');
+assert.match(canonicalRoomFirst.conversionSource, /阿莲在寝宫中央，距门槛约四米，守卫在门外，之间保留连续空地/u);
+assert.doesNotMatch(canonicalRoomFirst.conversionSource, /随后后拉才揭示阿莲侧肩/u);
 assert.ok(!canonicalRoomFirst.conversionSource.includes(canonicalRoomExit), 'later canonical shots are not first-frame targets');
-assert.match(canonicalRoomFirst.conversionSource, /首镜权威画面原文（仅入口状态用于当前首帧）/u);
+assert.match(canonicalRoomFirst.conversionSource, /切入画面/u);
 assert.match(canonicalRoomFirst.conversionSource, /首镜后续动作尚未发生/u);
 assert.ok(!canonicalRoomFirst.conversionSource.includes(STORYBOARD_SPATIAL_FRAME_RULE));
 assert.equal(JSON.stringify(canonicalRoomBoard), canonicalRoomBefore);
@@ -2400,7 +2401,22 @@ for (const request of [
 ]) {
   const originalShot = structuredSpatialBoard.shots.find((shot) => shot.id === request.shotId)!;
   assert.ok(request.conversionSource.includes(originalShot.space!));
-  assert.ok(request.conversionSource.includes(originalShot.direction!));
+  if (request.purpose !== 'first-frame') assert.ok(request.conversionSource.includes(originalShot.direction!));
+}
+const cutIn = '门口空着。观察者站在门内，视线落在空门槛上。镜头在人物侧面。';
+const entering = '后来少女跨入室内并站定。';
+const cutInBoard = {
+  ...spatialBoard, h3IdentityBindings: { version: 1 as const, characters: [], performance: {
+    version: 1 as const, timeBase: 'clip' as const, overallSoundscape: '', nonDiegeticMusic: '',
+    shots: [{ shotIndex: 1, startSec: 0, visualDescription: entering, openingFrame: cutIn, events: [] }],
+  } }, sourceStoryContent: entering,
+  shots: [{ ...spatialBoard.shots[0], action: entering, purpose: entering, space: entering }, spatialBoard.shots[1]],
+};
+const [cutInRequest] = buildStoryboardImageRequests(cutInBoard, 'boundary-frames');
+const cutInAnchor = buildStoryboardImageAssetVisualAnchor(cutInBoard, cutInRequest, spatialContext);
+for (const text of [cutInRequest.conversionSource, cutInRequest.currentFrameSpatialSource, cutInAnchor]) {
+  assert.ok(text?.includes(cutIn));
+  assert.ok(!text.includes(entering));
 }
 const spatialAnchor = buildStoryboardImageAssetVisualAnchor(spatialBoard, spatialCustomRequests[0], spatialContext);
 assert.ok(spatialAnchor.includes(h3SpatialTexts[0]));

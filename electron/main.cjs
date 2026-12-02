@@ -876,7 +876,12 @@ const assertRemoteResolution = async (rawUrl) => {
     throw new Error('域名解析到本机或局域网地址，已阻止请求');
   }
   const selected = addresses[0];
-  return { url, address: selected.address, family: Number(selected.family) || nodeNet.isIP(selected.address) };
+  const family = Number(selected.family) || nodeNet.isIP(selected.address);
+  // Some system proxies accept an IPv6 CONNECT but cannot forward the tunnel.
+  const proxyAddress = family === 6 && !isPrivateIpAddress(selected.address)
+    ? addresses.find((entry) => Number(entry.family) === 4 && !isPrivateIpAddress(entry.address))?.address
+    : undefined;
+  return { url, address: selected.address, family, proxyAddress };
 };
 
 const headersObject = (headers) => headers && typeof headers.entries === 'function'

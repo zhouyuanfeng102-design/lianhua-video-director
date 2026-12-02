@@ -60,6 +60,26 @@ const jsonBlock = (text: string, tag: string): Record<string, any> => {
   assert.equal(JSON.stringify(draft), before);
 }
 
+// A new camera choice gets the user's requested treatment and the actor's
+// evidence, without the previous draft's competing composition or fill light.
+{
+  const draft = makeDraft();
+  draft.shots[0].camera = '推近观察者，同时远处人物的双眼清晰可辨';
+  draft.shots[0].lighting = '正面补光分别照亮远处两只眼睛';
+  draft.shots[1].locked = true;
+  draft.extraRequirement = '镜头从同伴肩后看西娅';
+  const result = await convertStoryboardDraftToFinal({ draft, converter, clean, purpose: 'segment-regenerate', request: async (_system, user) => {
+    const data = jsonBlock(user, 'video_conversion_data');
+    assert.equal(data.planningCreativeDirection.extraRequirement, draft.extraRequirement);
+    assert.equal(data.shotEvidence[0].plannedSubject, '西娅');
+    assert.deepEqual(data.shotEvidence[1].lockedPresentation, { camera: draft.shots[1].camera, lighting: draft.shots[1].lighting });
+    assert.ok(!user.includes(draft.shots[0].camera) && !user.includes(draft.shots[0].lighting));
+    return complete;
+  } });
+  assert.equal(result.shots[0].camera, '稳定中景');
+  assert.equal(result.shots[0].lighting, '自然冷光');
+}
+
 // With no raw source, use the canonical speech reader for confirmed bare lines.
 {
   const bare = canonical([`第1s @西娅：${help}`, `第1s @母巢：${reply}`]);

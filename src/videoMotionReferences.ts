@@ -2,6 +2,7 @@ import type { Project, ReferenceAsset, VideoTaskApiConfig } from './types';
 import type { ComfyVideoWorkflowPreset, VideoGenerationDraft } from './videoGenerationTypes';
 import type { VideoMotionReference } from './videoMotionTypes';
 import { sourceContentHash } from './sourceContentHash';
+import { isReelBoxVideoApi, reelBoxReferenceMediaCapacity } from './reelBoxVideoApi';
 
 export interface VideoMotionContext {
   backend: 'api' | 'comfyui';
@@ -12,7 +13,7 @@ export interface VideoMotionCapability {
   supported: boolean;
   slotCount: number;
   slots: Array<{ slotIndex: number; bindingId: string; label: string }>;
-  source: 'minimax-h3' | 'runninghub-mapping' | 'request-template' | 'comfyui-mapping' | 'unsupported';
+  source: 'minimax-h3' | 'reelbox' | 'runninghub-mapping' | 'request-template' | 'comfyui-mapping' | 'unsupported';
 }
 export const isVideoDirectorMotionVideo = (asset: ReferenceAsset): boolean =>
   asset.mediaType === 'video' || asset.type === 'video' || Boolean(asset.mimeType?.startsWith('video/'));
@@ -29,6 +30,10 @@ export const videoMotionCapability = (context: VideoMotionContext): VideoMotionC
     slots = Array.from({ length: 3 }, (_, slotIndex) => ({ slotIndex,
       bindingId: `minimax-h3-video-${slotIndex + 1}`, label: `参考视频 ${slotIndex + 1}` }));
     source = 'minimax-h3';
+  } else if (context.api && isReelBoxVideoApi(context.api)) {
+    slots = Array.from({ length: reelBoxReferenceMediaCapacity(context.api.model).video }, (_, slotIndex) => ({ slotIndex,
+      bindingId: `reelbox-video-${slotIndex + 1}`, label: `参考视频 ${slotIndex + 1}` }));
+    if (slots.length) source = 'reelbox';
   } else if (context.api?.provider === 'runninghub' && context.api.runningHubMappedFields) {
     slots = context.api.runningHubMappedFields.filter((field) => field.kind === 'video' && Number.isSafeInteger(field.videoIndex) && field.videoIndex! >= 0)
       .map((field) => ({ slotIndex: field.videoIndex!, bindingId: JSON.stringify([field.nodeId, field.fieldName]), label: `视频槽 ${field.videoIndex! + 1}` }));

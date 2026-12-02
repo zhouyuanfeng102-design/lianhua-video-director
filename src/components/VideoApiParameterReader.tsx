@@ -46,7 +46,9 @@ export function VideoApiParameterReader(props: VideoApiParameterReaderProps) {
       const selected = getVideoApiModelParameterCapabilities({ ...expected, parameterCapabilities: capabilities });
       const count = Object.keys(selected?.controls || {}).length;
       const capacity = getVideoApiImageCapacity({ ...expected, parameterCapabilities: capabilities });
-      setMessage(`${capacity ? `已读取图片容量：${capacity.maxCount} 槽。` : '未读取到此模型的图片容量。'}${count ? '已读取上游模型参数；未提供限制的项可选常用值或自定义。' : '上游未提供其它参数限制，可选常用值或自定义。'}`);
+      const imageMessage = capacity ? `已读取图片容量：${capacity.maxCount} 槽。` : '未读取到此模型的图片容量。';
+      setMessage(capabilities.source === 'presets' ? imageMessage
+        : `${imageMessage}${count ? '已读取上游模型参数；未提供限制的项可选常用值或自定义。' : '上游未提供其它参数限制，可选常用值或自定义。'}`);
     } catch (cause) { if (isCurrent()) { setError(true); setMessage(formatUserFacingError(cause)); } }
     finally { if (pending.current === controller) { pending.current = null; if (mounted.current) setLoading(false); } }
   };

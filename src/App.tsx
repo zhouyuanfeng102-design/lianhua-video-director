@@ -271,6 +271,7 @@ import {
   type ImagePromptRuleSet,
 } from "./imagePromptRules";
 import { buildImagePromptIdentityContext } from "./imagePromptIdentityContext";
+import { landscapePropStates } from "./imageLocationScope";
 import { checkNovelAIReferenceImagePreflight } from "./novelai";
 import { checkStoryboardContinuity } from "./continuity";
 import {
@@ -15026,7 +15027,7 @@ function DirectorView(ctx: AppContext) {
       sourceFingerprint: storyboardImageSourceFingerprint(imagePlanningStoryboard, request, projectContext),
       conversionSource: request.conversionSource,
       conversionIdentityContext: buildImagePromptIdentityContext(imagePreparationProject(getCurrentState(), requestedProjectId)!,
-        projectContext.visibleCharacterNamesByShotId?.[request.shotId] || [], sourceBoard),
+        projectContext.visibleCharacterNamesByShotId?.[request.shotId] || [], sourceBoard, { imageVariant: request.imageVariant }),
       converterSystemPrompt: imagePromptConverterRules,
       referenceAssetIds: [...request.referenceAssetIds],
       primaryReferenceAssetIds: [...request.primaryReferenceAssetIds],
@@ -20256,9 +20257,15 @@ function ImageWorkbenchView(ctx: AppContext) {
       aspectRatio: requestedOutputSize.resolutionPlan?.logicalAspectRatio,
       resolution: requestedOutputSize.resolutionPlan?.tier,
     };
+    const landscapeFields = requestedAssetKind === "location" && requestedImageVariant === "landscape" && requestedEntityId
+      ? { ...requestedAssetForm, scenePropStates: landscapePropStates(
+        state.project.scenes.filter((scene) => scene.locationId === requestedEntityId || scene.locationIds?.includes(requestedEntityId)),
+        state.project.props,
+      ) }
+      : requestedAssetForm;
     const baseConversionSource = buildImagePrompt(
       requestedAssetKind,
-      requestedAssetForm,
+      landscapeFields,
       requestedImageVariant,
       requestedNsfwPrivatePart,
       requestedOutputSpecification,
@@ -20895,6 +20902,7 @@ function ImageWorkbenchView(ctx: AppContext) {
           imagePreparationProject(getCurrentState(), requestedProjectId)!,
           projectContext.visibleCharacterNamesByShotId?.[request.shotId] || [],
           sourceBoard,
+          { imageVariant: request.imageVariant },
         ),
         converterSystemPrompt: imagePromptConverterRules,
         referenceAssetIds: [...request.referenceAssetIds],

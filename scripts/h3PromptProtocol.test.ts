@@ -40,7 +40,8 @@ assert.match(H3_DIALOGUE_FORMAT_RULE, /voiceDescription只写.*稳定声音身�
 assert.match(H3_DIALOGUE_FORMAT_RULE, /同一声音特征不在voiceDescription、delivery、speakerAction和overall_soundscape重复/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /原剧情明确的笑、哭、咳嗽或喘息只保留在对应事件及其时间内/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /听者不代说、不做说话口型.*表情和动作/u);
-assert.match(H3_DIALOGUE_FORMAT_RULE, /画外声、旁白和内心声保持原有类别/u);
+assert.match(H3_DIALOGUE_FORMAT_RULE, /没有说出口的小说叙述和内心不写入镜头正文/u);
+assert.match(H3_FINAL_BODY_FORMAT_RULE, /小说原句不留在这段叙述里/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /跨越已确认切镜.*<scenetrans>.*同一声源ID.*不重复.*不漏字.*不新增切点/u);
 assert.equal(omitCopiedEnglishExamples(H3_DIALOGUE_FORMAT_RULE), H3_DIALOGUE_FORMAT_RULE,
   'the concise contract contains no copyable English example paragraphs');

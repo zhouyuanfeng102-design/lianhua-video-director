@@ -1334,9 +1334,12 @@ function renderMinimaxH3FullReference(
   );
   const retention = [
     ...mappedSubjects.map((subject) => {
-      const appearances = detailedShots
-        .filter((shot) => shot.body.includes(subject.label))
-        .map((shot) => shot.index);
+      // These legacy canonical paragraphs also mention voices, listeners and off-screen targets.
+      // Scope people from authored shot participation at delivery, never from a token mention.
+      const appearanceFromProse = !['character', 'subject'].includes(subject.kind);
+      const appearances = appearanceFromProse
+        ? detailedShots.filter((shot) => shot.body.includes(subject.label)).map((shot) => shot.index)
+        : [];
       const appearance = appearances.length
         ? `appears in ${appearances.map((index) => `[Shot ${index}]`).join('、')}`
         : 'defined for visual consistency';

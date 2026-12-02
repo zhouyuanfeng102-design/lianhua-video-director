@@ -15,14 +15,14 @@ export interface VideoApiModelParameterCapabilities {
   /** Display-only service defaults; no implicit request overrides. */
   defaults: Partial<Record<VideoApiParameterKey, string | number>>;
   /** Explicit upstream image capacity; missing means unknown, including cached legacy metadata. */
-  imageReferences?: { maxCount: number; source: 'openapi' | 'models'; field?: string };
+  imageReferences?: { maxCount: number; source: 'openapi' | 'models' | 'presets'; field?: string };
   aliases?: string[];
 }
 
 export interface VideoApiParameterCapabilities {
   /** Non-secret effective service scope; stale cross-service data is ignored. */
   scope: string;
-  source: 'openapi' | 'models' | 'mixed';
+  source: 'openapi' | 'models' | 'mixed' | 'presets';
   sourceUrl?: string;
   fetchedAt: number;
   models: Record<string, VideoApiModelParameterCapabilities>;

@@ -1,4 +1,5 @@
 import type { Project, ReferenceAsset, VideoTaskApiConfig } from './types';
+import { isReelBoxVideoApi } from './reelBoxVideoApi';
 import type { VideoGenerationDraft } from './videoGenerationTypes';
 import type { AudioRetainMode, FrozenVideoAudioReference, ProjectVoicePresets, VideoAudioReference, VideoAudioTarget, VideoVoicePreset } from './videoAudioTypes';
 import { sourceContentHash } from './sourceIntegrity';
@@ -20,10 +21,9 @@ export const videoAudioMappedFields = (api: AudioApi) => api?.provider === 'runn
   ? (Array.isArray(api.runningHubMappedFields) ? api.runningHubMappedFields : []).filter((field) => field?.kind === 'audio'
     && typeof field.nodeId === 'string' && field.nodeId.trim() && typeof field.fieldName === 'string' && field.fieldName.trim()
     && Number.isSafeInteger(field.audioIndex) && field.audioIndex! >= 0).sort((a, b) => a.audioIndex! - b.audioIndex!) : [];
-export const videoAudioSlotCount = (api: AudioApi): number => api?.provider === 'minimax_h3' ? 3
-  : api?.provider === 'rh_web' ? (api.rhWebFields || []).filter((field) => field.bind === 'audio').length
-    : videoAudioMappedFields(api).reduce((count, field) => Math.max(count, (field.audioIndex || 0) + 1), 0);
+export const videoAudioSlotCount = (api: AudioApi): number => videoAudioCapability(api).capacity;
 export const videoAudioBindingId = (api: AudioApi, slotIndex: number): string => {
+  if (isReelBoxVideoApi(api)) return `reelbox-audio-${slotIndex + 1}`;
   if (api?.provider === 'minimax_h3') return `minimax-h3-audio-${slotIndex + 1}`;
   if (api?.provider === 'rh_web') return `rh-web-audio-${slotIndex + 1}`;
   const field = videoAudioMappedFields(api).find((entry) => entry.audioIndex === slotIndex);
