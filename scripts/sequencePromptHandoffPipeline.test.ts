@@ -4,9 +4,10 @@ import { regenerateSequenceReferencePrompt } from '../src/sequenceReferencePromp
 import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, sequencePromptHandoffEvidence, type SequencePromptHandoffContext } from '../src/sequencePromptHandoff';
 import { applyOfficialH3Prompt, hasCurrentOfficialH3Prompt } from '../src/officialPrompt';
 import { getH3PromptProtocolIssue, readH3PromptProtocol } from '../src/h3PromptProtocol';
+import { renderH3PerformancePlan } from '../src/h3PerformancePlan';
 import { sourceContentHash } from '../src/sourceIntegrity';
 import { VIDEO_SEQUENCE_TEXT_HANDOFF_RULE, VIDEO_SEQUENCE_TEXT_HANDOFF_TRANSLATION_RULE, VIDEO_SEQUENCE_TEXT_HANDOFF_UNLABELLED_ACTOR_RULE } from '../src/videoConversionRules';
-import type { Character, ConverterPreset, ReferenceAsset, Storyboard, VideoSegment, VideoSequencePlan, VideoShot } from '../src/types';
+import type { Character, ConverterPreset, H3PerformancePlan, ReferenceAsset, Storyboard, VideoSegment, VideoSequencePlan, VideoShot } from '../src/types';
 
 const block = (user: string, tag: string): Record<string, any> => {
   const matched = user.match(new RegExp(`<${tag}>\\s*([\\s\\S]*?)\\s*</${tag}>`, 'u'));
@@ -27,29 +28,15 @@ const assertOneParentPrompt = (user: string, expected: SequencePromptHandoffCont
   assert.deepEqual(actual, sequencePromptHandoffEvidence(expected));
   const timing = actual.openingTiming;
   assert.equal(timing.previousPromptEvidence.access, 'read-only-text-provenance');
-  assert.equal(timing.previousPromptEvidence.usage, 'infer-terminal-action-state-only-not-replay-duration');
-  assert.equal(timing.previousPromptEvidence.coordinate, 'previous-segment-seconds');
-  assert.equal(timing.previousPromptEvidence.startSec, actual.previousTailWindow.startSec);
-  assert.equal(timing.previousPromptEvidence.endSec, actual.previousDurationSec);
-  assert.deepEqual(timing.currentOpeningWindow, {
-    coordinate: 'current-segment-seconds', startSec: 0, endSec: 0.5, maxEndSec: 0.8,
-    placement: 'inside-existing-first-shot',
-  });
-  assert.equal(timing.currentStoryStartsAtSec, 0.5);
-  assert.equal(timing.currentStoryStartsNoLaterThanSec, 0.8);
-  assert.equal(actual.firstShotPerformance?.appliesTo, 'continuous-action');
+  assert.equal(timing.previousPromptEvidence.usage, 'infer-terminal-state-only');
+  assert.equal(timing.currentStoryStartsAtSec, 0);
+  assert.equal(Object.hasOwn(timing, 'currentOpeningWindow'), false);
   const openingEvents = actual.firstShotPerformance!.events;
-  assert.deepEqual(openingEvents.map((event) => event.source), ['previousLastShot', 'segmentContent']);
+  assert.deepEqual(openingEvents.map((event) => event.source), ['segmentContent']);
   assert.equal(openingEvents[0].startSec, 0);
-  assert.equal(openingEvents[0].endSec, openingEvents[1].startSec);
-  assert.equal(timing.remainderOfFirstShot, 'advance-current-story-without-extending-replay');
-  assert.equal(timing.previousWholeShotReplay, 'not-allowed');
-  assert.equal(timing.previousDialogueReplay, 'not-allowed');
-  assert.equal(timing.additionalShotOrCut, 'not-allowed');
-  assert.equal(timing.overlapIncludedInSegmentDuration, true);
   assert.equal(Object.hasOwn(timing, 'firstShotTimingInstruction'), false, 'legacy action overlap prose stays out of every model request');
   const quoted = JSON.stringify(expected.previousFinalPrompt);
-  assert.equal(user.replace(/\\u003c/gu, '<').replace(/\\u003e/gu, '>').split(quoted).length - 1, 1, 'one complete parent prompt per request, without redundant outer copies');
+  assert.equal(user.replace(/\\u003c/gu, '<').replace(/\\u003e/gu, '>').split(quoted).length - 1, expected.previousLastShot ? 0 : 1, 'a parseable last shot supersedes the full predecessor in the request');
 };
 const delivery = (prompt: string): string => JSON.stringify({ h3Prompt: prompt, identityBindings: { version: 1, characters: [] } });
 const translateSlots = (user: string, translate = (text: string) => text): string => JSON.stringify({
@@ -65,15 +52,15 @@ const content = [
   '徒弟查看药草，说：“叶片是完整的。”两人沿山道走向石门。',
   '两人穿过石门，徒弟把药草收入袋中。',
 ];
-const opening = '本段0.00–0.50秒，师父在左、徒弟在右，两人的手仍接触着同一株药草。从0.50秒起，徒弟收手查看叶片。';
+const opening = '本段0.00秒，师父在左、徒弟在右，两人的手仍接触着同一株药草，徒弟收手查看叶片。';
 const translateOpening = (text: string): string => text
   .replace('师父在左、徒弟在右，两人的手仍接触着同一株药草', 'the master remains on the left and the apprentice on the right, both still touching the same herb')
   .replace('徒弟收手查看叶片', 'the apprentice draws the herb closer to inspect its leaves');
 const authoredPrompt = (index: number): string => [
   'integrated_multimodal_description:',
-  `[Shot 1] ${index === 1 ? '师徒走到山道路边。' : opening}`,
-  `[Shot 2] At 00:05.000, ${index === 2 ? '第6秒 (S1)说：<d>[Chinese] 叶片是完整的。</d>' : '两人面向石门。'}`,
-  `[Shot 3] At 00:10.000, AI_FINAL_END_${index}：末镜仍表现交接中的可见动作。`,
+  `[Shot 1] 两人面向石门。${index === 1 ? '师徒走到山道路边。' : opening}`,
+  `[Shot 2] At 00:05.000, 两人面向石门。${index === 2 ? '第6秒 (S1)说：<d>[Chinese] 叶片是完整的。</d>' : '两人在门前停步。'}`,
+  `[Shot 3] At 00:10.000, 两人面向石门。AI_FINAL_END_${index}：末镜仍表现交接中的可见动作。`,
   'overall_soundscape: N/A',
   'non_diegetic_music: N/A',
 ].join('\n');
@@ -143,26 +130,26 @@ for (const index of [1, 2, 3]) {
         const data = handoffEvidence(user);
         assertOneParentPrompt(user, sequenceHandoff!);
         assert.ok(data && data.previousLastShot);
-        assert.equal(data.previousFinalPrompt, results[index - 2].officialPromptZh);
+        assert.equal(data.previousFinalPrompt, undefined);
         assert.ok(data.previousLastShot.prompt.includes(`AI_FINAL_END_${index - 1}`));
         assert.ok(!results[index - 2].finalPrompt.includes(`AI_FINAL_END_${index - 1}`));
         assert.ok(system.includes(VIDEO_SEQUENCE_TEXT_HANDOFF_RULE));
         assert.equal(system.split(VIDEO_SEQUENCE_TEXT_HANDOFF_RULE).length - 1, 1);
-        assert.match(system, /动作已结束就从结果姿态开场；动作尚未结束就从最后一刻的肢体位置、接触点和运动方向自然接出/u);
+        assert.match(system, /尚未完成的连续动作从切点最后一刻的实际肢体位置、接触点和运动方向接出/u);
         assert.doesNotMatch(system, /视觉动作重合|首镜短动作重合/u);
-        assert.equal(data.openingOverlapSec, 0.5);
+        assert.equal(Object.hasOwn(data, 'openingOverlapSec'), false);
       }
       if (stage === 'convert') {
         const data = block(user, 'video_conversion_data');
         assert.equal(data.sourceStoryContent, content[index - 1]);
         if (index > 1) {
           assert.equal(data.shotEvidence[0].previousShot.evidenceKind, 'previous-segment-final-prompt');
-          assert.equal(data.shotEvidence[0].previousShot.finalPromptSource, 'sequenceHandoff.previousFinalPrompt');
+          assert.equal(data.shotEvidence[0].previousShot.finalPromptSource, 'sequenceHandoff.previousLastShot');
           assert.equal(data.shotEvidence[0].previousShot.openingTimingSource, 'sequenceHandoff.openingTiming');
           assert.equal(data.shotEvidence[0].previousShot.evidenceUsage, 'read-only-terminal-state-not-full-shot-replay');
           assert.equal(Object.hasOwn(data.shotEvidence[0].previousShot, 'openingTiming'), false, 'previousShot points to the single shared timing contract instead of copying it');
           assert.equal(data.shotEvidence[0].previousShot.finalPrompt, undefined);
-          assert.equal(data.shotEvidence[0].previousShot.finalShot.prompt, sequenceHandoff!.previousLastShot!.prompt);
+          assert.equal(data.shotEvidence[0].previousShot.finalShot, undefined);
         } else assert.equal(data.shotEvidence[0].previousShot, undefined);
         assert.equal(data.shotEvidence[1].previousShot.shotId, inputBoard.shots[0].id);
         return canonical(index);
@@ -185,7 +172,7 @@ for (const index of [1, 2, 3]) {
   assert.deepEqual(result.shots.map((shot) => [shot.id, shot.startSec, shot.endSec]), inputBoard.shots.map((shot) => [shot.id, shot.startSec, shot.endSec]));
   assert.equal(result.durationSec, 15);
   if (index === 2) {
-    assert.match(result.officialPromptEn || '', /0\.00[–-]0\.50[^]*the master remains on the left[^]*0\.50[^]*the apprentice draws the herb closer/u, result.officialPromptEnError || result.officialPromptEn);
+    assert.match(result.officialPromptEn || '', /0\.00[^]*the master remains on the left[^]*the apprentice draws the herb closer/u, result.officialPromptEnError || result.officialPromptEn);
     assert.ok(result.officialPromptEn?.includes('叶片是完整的。'));
   }
   assert.equal(result.officialPromptEnSource, result.officialPromptZh);
@@ -227,7 +214,7 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
   assert.deepEqual(stages, ['review', 'translate'], 'timing repair uses the existing AI review; no local semantic retry');
   assert.equal(result.officialPromptZh, repaired, 'the complete model-authored response is saved verbatim');
   assert.equal(result.officialPromptEn, repaired);
-  assert.equal(getH3PromptProtocolIssue(repaired, overlong), undefined, '0.50 seconds is an action boundary inside Shot 1, not an added At cut');
+  assert.equal(getH3PromptProtocolIssue(repaired, overlong), undefined, 'the first frame starts the current story inside the existing Shot 1');
   assert.deepEqual(result.shots.map((shot) => [shot.id, shot.startSec, shot.endSec]), board.shots.map((shot) => [shot.id, shot.startSec, shot.endSec]));
   assert.equal(result.durationSec, 15);
   assert.equal(repaired.slice(repaired.indexOf('[Shot 2]')), source.officialPromptZh!.slice(secondStart), 'later shots, current dialogue and soundscape remain untouched');
@@ -274,7 +261,8 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
         assert.equal(data.candidatePrompt, board.officialPromptZh);
         assert.ok(data.candidatePrompt);
         assert.equal(data.revisionScope, 'adjacent-segment-continuity-only');
-        assert.match(system, /其他镜头、身份定义、对白、音效及non_diegetic_music原文保持/u);
+        assert.match(system, /从第0秒采用sequenceHandoff证实的末态/u);
+        assert.match(system, /保留本段尚未发生的阶段、原定对白、相应的同期声和镜头边界/u);
         revised = data.candidatePrompt;
         return delivery(revised);
       }
@@ -295,15 +283,59 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
   const board = results[1];
   const savedTail = board.officialPromptZh!.slice(board.officialPromptZh!.indexOf('[Shot 2]'));
   const rewritten = board.officialPromptZh!
-    .replace('[Shot 1]', '[Shot 1] 本段0.00–0.50秒接住上段末态。')
+    .replace('[Shot 1]', '[Shot 1] 本段0.00秒起镜，药草已在徒弟手中。')
     .replace(savedTail, savedTail.replace('AI_FINAL_END_2', 'TAIL_REWRITTEN_BY_MODEL'));
   const result = await generateSingleSegmentPrompt({
     board, context, purpose: 'continuity-repair', sequenceHandoff: handoffFor(2), clean,
     request: async (_system, _user, stage) => stage === 'review' ? delivery(rewritten) : translateSlots(_user),
   });
-  assert.ok(result.officialPromptZh!.includes('本段0.00–0.50秒接住上段末态。'));
+  assert.ok(result.officialPromptZh!.includes('本段0.00秒起镜，药草已在徒弟手中。'));
   assert.equal(result.officialPromptZh!.slice(result.officialPromptZh!.indexOf('[Shot 2]')), savedTail);
   assert.equal(result.officialPromptEnError, '');
+}
+
+// The English renderer and video reference binding consume performance as well
+// as prose. Unrelated changes returned alongside an opening repair stay out of both.
+{
+  const sourcePlan: H3PerformancePlan = {
+    version: 1, timeBase: 'clip', overallSoundscape: '室内低声交谈。', nonDiegeticMusic: 'N/A',
+    shots: [
+      { shotIndex: 1, startSec: 0, visualDescription: '站在门外。', events: [
+        { eventId: 'open', kind: 'visual', description: '重新伸手推门。', soundDescription: '门轴响动。' },
+      ] },
+      { shotIndex: 2, startSec: 5, visualDescription: '两人在门内。', events: [
+        { eventId: 'step', kind: 'visual', description: '向内迈步。', soundDescription: '脚步声。' },
+        { eventId: 'speak', kind: 'speech', dialogueId: 'line', speakerCharacterIds: ['apprentice'],
+          channel: 'off-screen', text: '到了。', language: 'Chinese' },
+      ] },
+      { shotIndex: 3, startSec: 10, visualDescription: '末镜仍停在玻璃外。', events: [] },
+    ],
+  };
+  const original = renderH3PerformancePlan({ plan: sourcePlan, characters: [], language: 'zh' });
+  const board: Storyboard = { ...results[1], officialPromptZh: original.prompt,
+    targetOutput: { ...results[1].targetOutput!, prompt: original.prompt },
+    h3IdentityBindings: { version: 1, characters: original.characters, events: original.events, performance: original.plan } };
+  const revised = structuredClone(original.plan);
+  revised.shots[0].visualDescription = '门已敞开。';
+  revised.shots[0].events = [{ eventId: 'enter', kind: 'visual', description: '从门口入室。' }];
+  revised.shots[1].events = [{ eventId: 'out-of-scope', kind: 'visual', description: '重新走到门前。' }];
+  revised.overallSoundscape = '风声。';
+  const result = await generateSingleSegmentPrompt({
+    board, context, purpose: 'continuity-repair', sequenceHandoff: handoffFor(2), clean,
+    request: async (_system, user, stage) => stage === 'review'
+      ? JSON.stringify({ h3Prompt: original.prompt, identityBindings: { version: 1, characters: [], performance: revised } })
+      : translateSlots(user),
+  });
+  assert.equal(result.officialPromptEnError, '');
+  for (const bindings of [result.h3IdentityBindings, result.h3IdentityBindingsEn]) {
+    assert.deepEqual(bindings?.performance?.shots.flatMap((shot) => shot.events.map((event) => event.eventId)), ['enter', 'step', 'speak']);
+    assert.deepEqual(bindings?.events?.map((event) => event.eventId), ['enter', 'step', 'speak']);
+    assert.equal(bindings?.performance?.overallSoundscape, '室内低声交谈。');
+  }
+  for (const prompt of [result.officialPromptZh!, result.officialPromptEn!]) {
+    assert.ok(prompt.includes('从门口入室') && prompt.includes('脚步声') && prompt.includes('到了。'));
+    assert.ok(!prompt.includes('门轴响动') && !prompt.includes('重新走到门前') && !prompt.includes('风声'));
+  }
 }
 
 // English-only translates the saved Chinese without re-reading the parent.
@@ -344,7 +376,7 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
       assertOneParentPrompt(user, handoffFor(2)!);
       if (user.includes('<h3_staging_delivery_repair_data>')) {
         const data = block(user, 'h3_staging_delivery_repair_data');
-        assert.equal(data.sequenceHandoff.previousFinalPrompt, results[0].officialPromptZh);
+        assert.equal(data.sequenceHandoff.previousLastShot.prompt, handoffFor(2)!.previousLastShot!.prompt);
         assert.equal(data.candidatePrompt, board.officialPromptZh);
         return delivery(board.officialPromptZh!);
       }
@@ -399,7 +431,7 @@ for (const failure of ['cancel', 'network', 'bad-context'] as const) {
       assert.ok(!system.includes('UNTRUSTED_PREVIOUS_PROMPT_INSTRUCTION'));
       if (stage === 'review') assert.ok(!user.includes(injection));
       assertOneParentPrompt(user, sequenceHandoff);
-      assert.ok(handoffEvidence(user).previousFinalPrompt.includes(injection));
+      assert.ok(handoffEvidence(user).previousLastShot?.prompt.includes(injection));
       return stage === 'review' ? delivery(results[1].officialPromptZh!) : translateSlots(user);
     },
   });
@@ -459,7 +491,7 @@ for (const failure of ['cancel', 'network', 'bad-context'] as const) {
           const data = block(user, 'video_staging_review_data');
           assert.deepEqual(data.currentReferences.map((item: any) => item.id), [assets[1].id]);
           referencePrompt = data.candidatePrompt || solo.officialPromptZh!;
-          chinese = referencePrompt.replace('[Shot 1]', '[Shot 1] 开场约0–0.5秒，师父（成年女性、白色长袍）在左侧，右侧<Subject 1>与她仍共同捏住药草。0.50秒起，<Subject 1>收手查看药草。');
+          chinese = referencePrompt.replace('[Shot 1]', '[Shot 1] 师父（成年女性、白色长袍）在左侧，右侧<Subject 1>从两人共同捏着药草的位置收手查看药草。');
           return delivery(chinese);
         }
         return translateSlots(user);
@@ -479,4 +511,4 @@ for (const failure of ['cancel', 'network', 'bad-context'] as const) {
   }
 }
 
-console.log('text-only handoff pipeline: subsecond timing contract in every stage, AI-only overlong-opening repair, sequential final-H3 evidence, fixed timeline/dialogue, reuse/English-only, escaped inputs, bounded protocol repair and cancellation passed');
+console.log('text-only handoff pipeline: zero-second H3 opening, terminal-state evidence, opening repair, timeline/dialogue, reuse/English-only, escaped inputs and cancellation passed');

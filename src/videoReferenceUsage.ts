@@ -9,7 +9,7 @@ export interface VideoReferenceUsageContext {
   // Accept readonly role tuples from saved/configured connections as well as
   // mutable arrays from legacy settings.  Usage resolution never mutates the
   // provider mapping.
-  api?: Pick<VideoTaskApiConfig, 'provider'> & Partial<Pick<VideoTaskApiConfig, 'baseUrl' | 'endpoint' | 'statusEndpointTemplate' | 'model' | 'requestTemplate' | 'parameterCapabilities'>> & { runningHubImageRoles?: readonly ReferenceRole[] };
+  api?: Pick<VideoTaskApiConfig, 'provider'> & Partial<Pick<VideoTaskApiConfig, 'baseUrl' | 'endpoint' | 'statusEndpointTemplate' | 'model' | 'requestTemplate' | 'parameterCapabilities' | 'rhtvMode' | 'rhWebFields'>> & { runningHubImageRoles?: readonly ReferenceRole[] };
   /**
    * The roles chosen for this particular segment.  This is deliberately
    * separate from the workflow/API mapping: a physical image input can have
@@ -19,7 +19,7 @@ export interface VideoReferenceUsageContext {
   slotRoles?: readonly (ReferenceRole | undefined)[];
 }
 
-const mappedImageRoles = (context: VideoReferenceUsageContext): readonly (ReferenceRole | undefined)[] | undefined => (
+export const mappedVideoImageRoles = (context: VideoReferenceUsageContext): readonly (ReferenceRole | undefined)[] | undefined => (
   context.backend === 'comfyui'
     ? context.workflow?.mapping.images.map((slot) => slot.role)
     : context.api?.provider === 'runninghub' ? context.api.runningHubImageRoles : undefined
@@ -28,7 +28,7 @@ const mappedImageRoles = (context: VideoReferenceUsageContext): readonly (Refere
 /** Use the active backend's declared physical slots; old per-segment purpose
  * memory never expands the current connection's capacity. */
 export const videoReferenceSlotCapacity = (context: VideoReferenceUsageContext): number | undefined => (
-  mappedImageRoles(context)?.length
+  mappedVideoImageRoles(context)?.length
     ?? (context.backend === 'api' ? getVideoApiImageCapacity(context.api)?.maxCount : undefined)
 );
 
@@ -49,7 +49,7 @@ export const videoReferenceUsage = (
   context: VideoReferenceUsageContext,
   offset = 0,
 ): VideoImageReference[] => {
-  const mappedRoles = mappedImageRoles(context);
+  const mappedRoles = mappedVideoImageRoles(context);
   const segmentRoles = context.slotRoles;
   return references.map((reference, index) => {
     const slot = videoReferenceSlotIndex(reference, index) + offset;
@@ -89,7 +89,7 @@ export const videoReferenceSlotLabels = (
   rememberedRoles: readonly ReferenceRole[] = [],
 ): string[] => {
   if (!Number.isSafeInteger(offset) || offset < 0) return references.map(() => '未分配（槽位无效）');
-  const mappedRoles = mappedImageRoles(context);
+  const mappedRoles = mappedVideoImageRoles(context);
   const effective = videoReferenceUsage(references, context, offset);
   const counts = new Map<ReferenceRole, number>();
   const countRole = (role: ReferenceRole): number => {

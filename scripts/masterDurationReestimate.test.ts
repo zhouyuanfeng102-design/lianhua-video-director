@@ -326,8 +326,8 @@ try {
       assert.equal(protocol.shots.length, segmentShots.length);
       assert.equal(protocol.shots[0].cut, null);
       assert.match(output, /0\.00–0\.50秒/u);
-      assert.match(VIDEO_SEQUENCE_TEXT_HANDOFF_PLANNING_RULE, /0\.50秒起推进本段新内容/u);
-      assert.match(VIDEO_SEQUENCE_TEXT_HANDOFF_PLANNING_RULE, /最多不能超过0\.80秒/u);
+      assert.match(VIDEO_SEQUENCE_TEXT_HANDOFF_PLANNING_RULE, /本段时间0\.00秒从上段末态起步/u);
+      assert.doesNotMatch(VIDEO_SEQUENCE_TEXT_HANDOFF_PLANNING_RULE, /0\.50秒|0\.80秒/u);
     }
   });
 

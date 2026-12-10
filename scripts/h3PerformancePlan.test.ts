@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { h3PerformanceSpeakerTokens, normalizeH3DialogueLanguageTags, normalizeH3PerformancePlan, parseH3PerformancePlan, renderH3PerformancePlan } from '../src/h3PerformancePlan';
+import { h3PerformanceSpeakerTokens, normalizeH3DialogueLanguageTags, normalizeH3PerformancePlan, omitIdentityAlreadyWritten, parseH3PerformancePlan, renderH3PerformancePlan } from '../src/h3PerformancePlan';
 import { H3_EXISTING_SOUND_SUMMARY_ZH } from '../src/h3DeliverySections';
 import { H3_IDENTITY_BINDINGS_RULE, H3_PERFORMANCE_DELIVERY_RULE } from '../src/h3IdentityBindings';
 import { DIALOGUE_PERFORMANCE_TIMING_RULE } from '../src/audioPromptPolicy';
@@ -53,7 +53,7 @@ assert.match(H3_PERFORMANCE_DELIVERY_RULE, /后出现于本段的事件继续写
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /最后一镜在本段已确认的事件窗口内写出最后一个已分配事件的当前结果/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /人已经靠着家具时，第一句用身体写出接触高度：后腰抵着的边留在腰的高度/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /手里的衣领是这一套的衣领/u);
-assert.match(H3_IDENTITY_BINDINGS_RULE, /写上的是已经穿在身上的那一套/u);
+assert.match(H3_IDENTITY_BINDINGS_RULE, /写上的是这一镜开场时还在身上的那一套/u);
 
 test('a model written line is kept and not followed by a wordless stamp', () => {
   const line = '这道第三题，先看这一步。';
@@ -670,6 +670,28 @@ test('identity stays on the shot where the person is visible, and a location pla
   assert.match(referenced.prompt, /<Subject \d+> is the prop, referenced from <Picture 3>/u);
   assert.match(referenced.prompt, /A mark that fills its reference picture remains only the drawing of that mark/u);
   assert.doesNotMatch(referenced.prompt, /environment layout and lighting reference/u);
+});
+
+test('a second appearance copy is left out when 人物身份 already has it', () => {
+  const mubai = '约二十岁青年男性，身高约178厘米，身形清瘦挺拔，仰躺在床褥上，胸口朝上';
+  const master = '女性，外观25岁，身高178cm，身姿高挑修长，跨坐在沐白髋两侧，脸朝下';
+  const shot = [
+    '画面风格：真人写实电影质感，通透明亮的自然主光。',
+    `沐白，${mubai}，冷艳师傅跨坐其髋两侧。`,
+    `冷艳师傅，${master}。`,
+    '床褥上，沐白仰躺在床尾一侧。两人相接处被冷艳师傅的髋部遮住。沐白腹股沟糊满白色精液。',
+    '床侧偏冷艳师傅正面方向。中景。固定。',
+  ].join('');
+  const kept = omitIdentityAlreadyWritten(shot, [
+    { name: '沐白', visualDescription: mubai },
+    { name: '冷艳师傅', visualDescription: master },
+  ]);
+  assert.match(kept, /画面风格：真人写实电影质感/u);
+  assert.match(kept, /糊满白色精液/u);
+  assert.match(kept, /中景。固定/u);
+  assert.doesNotMatch(kept, /身高约178厘米|身高178cm/u);
+  const onlyInShot = omitIdentityAlreadyWritten(`冷艳师傅，${master}。床褥上，两人相接。`, []);
+  assert.match(onlyInShot, /身高178cm/u, 'without a printed identity the appearance sentence stays');
 });
 
 console.log(`h3PerformancePlan: ${groups} groups passed`);

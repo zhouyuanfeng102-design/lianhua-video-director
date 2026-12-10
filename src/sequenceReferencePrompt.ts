@@ -15,6 +15,8 @@ export interface RegenerateSequenceReferencePromptInput {
   segment: VideoSegment;
   masterSource?: ConfirmedMasterSliceSourceContext;
   sequenceHandoff?: SequencePromptHandoffContext;
+  /** Story text from earlier segments only. Forwarded to the shared prompt writer. */
+  priorStoryContent?: string;
   sequenceSegmentContext?: SemanticSegmentSourceContext;
   sceneContext?: VideoSceneContext;
   context: OfficialH3ProjectContext;

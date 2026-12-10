@@ -4,6 +4,14 @@ import { DIALOGUE_VOICE_IDENTITY_RULE, NO_DIALOGUE_PERFORMANCE_RULE, VISUAL_IDEN
 import { SPOKEN_CUE_CONTENT_RULE } from '../src/videoInteractionRules';
 import { VIDEO_WARDROBE_SCOPE_RULE } from '../src/videoConversionRules';
 import {
+  MALE_LEAD_POV_GENERATION_RULE,
+  MALE_LEAD_POV_PROSE_RULE,
+  MOSE_JIANGHU_NSFW_VIDEO_ACTION_PRESERVATION_RULE,
+  MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE,
+  MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE,
+  NSFW_PROSE_JOINED_MOTION_RULE,
+} from '../src/nsfwPromptRules';
+import {
   H3_DIALOGUE_FORMAT_RULE,
   H3_FINAL_BODY_FORMAT_RULE,
   h3DescriptionLanguageRule,
@@ -36,9 +44,9 @@ assert.match(H3_DIALOGUE_FORMAT_RULE, /清楚、自然、可辨识的普通话/u
 assert.match(H3_DIALOGUE_FORMAT_RULE, /已确认时间窗.*自然语速逐字说完/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /不得用喘息、呻吟、临时音节或含混发声代替台词/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /只有原剧情或用户明确要求耳语、哭腔或喘息时才保留/u);
-assert.match(H3_DIALOGUE_FORMAT_RULE, /voiceDescription只写.*稳定声音身份.*delivery只写本句情绪/u);
+assert.match(H3_DIALOGUE_FORMAT_RULE, /voiceDescription写这一镜的声线，同一句里同时包含这一拍剧情已经写出的发声方式、外观声龄和已知性别/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /同一声音特征不在voiceDescription、delivery、speakerAction和overall_soundscape重复/u);
-assert.match(H3_DIALOGUE_FORMAT_RULE, /原剧情明确的笑、哭、咳嗽或喘息只保留在对应事件及其时间内/u);
+assert.match(H3_DIALOGUE_FORMAT_RULE, /原剧情明确的笑、哭、咳嗽或喘息写在这一拍的声线上，只保留在对应事件及其时间内/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /听者不代说、不做说话口型.*表情和动作/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /没有说出口的小说叙述和内心不写入镜头正文/u);
 assert.match(H3_FINAL_BODY_FORMAT_RULE, /小说原句不留在这段叙述里/u);
@@ -469,10 +477,11 @@ for (const required of [
   '尾巴、兽耳、翅膀、角、爪只写在拥有它们的那个姓名的同一句里',
   '上一镜已经在这一处空间里、这一段没有写离开的人，仍用各自的姓名留在原来的那一处',
   '走来、下楼、进门、见面或把东西交到对方面前已经在前面的镜头发生过',
-  '脚下、目光和注意力只写在做这个动作的人身上',
+  '转头、移开目光和低头看脚下只写在做这个动作的人身上',
   '眼睛、手掌、胸口、指向或递出有剧情对象时',
   '手里的衣领是这一套的衣领',
-  '腰头敞开，这件布褪到该部位下面',
+  '这件布移到该部位下面',
+  '衣服名称写在解开后面',
   'The collar in his hand remains the collar of the garment already on her',
 ]) {
   assert.equal(H3_FINAL_BODY_FORMAT_RULE.includes(required), true,
@@ -484,6 +493,19 @@ assert.match(chineseBodyRule, /场景、服装、道具和风格图写进对应 
 assert.match(chineseBodyRule, /后腰抵着的边留在腰的高度/u);
 assert.doesNotMatch(chineseBodyRule, /The collar in his hand/u);
 assert.doesNotMatch(chineseBodyRule, /waist high/u);
+assert.match(H3_FINAL_BODY_FORMAT_RULE, /正文已经把这一拍写成他的主观镜头时/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /侧入、她在他身上/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /他留在她身后时，这一拍从他的眼睛看见她的背/u);
+assert.match(MALE_LEAD_POV_GENERATION_RULE, /The camera holds a POV from his eyes with small amplitude at slow speed/u);
+assert.equal(omitCopiedEnglishExamples(MALE_LEAD_POV_GENERATION_RULE).includes('The camera holds'), false);
+assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /他亲眼看见/u);
+assert.match(MALE_LEAD_POV_PROSE_RULE, /正面、后入、侧入、她在他身上/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_PRESERVATION_RULE, /原稿没有这一拍时保持原机位/u);
+assert.equal(
+  MOSE_JIANGHU_NSFW_VIDEO_ACTION_PRESERVATION_RULE.includes('每个这样的动作写一次。自动镜数时这一拍单独成一镜'),
+  false,
+);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The camera holds a POV from his eyes/u);
 assert.match(VIDEO_WARDROBE_SCOPE_RULE, /脱、扯、解、滑落作用在这个人此刻已经穿着的那一件上/u);
 assert.match(VIDEO_WARDROBE_SCOPE_RULE, /原文明确先穿上、披上某件资料里没有的衣服时，那件从穿上的动作出现，之后才能被脱掉/u);
 

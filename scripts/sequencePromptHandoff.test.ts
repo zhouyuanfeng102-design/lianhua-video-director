@@ -329,12 +329,23 @@ const savedTailPrompt = [
   'non_diegetic_music: N/A',
 ].join('\n');
 const rewrittenTailPrompt = savedTailPrompt
-  .replace('[Shot 1] 开场旧动作。', '[Shot 1] 本段0.00–0.50秒接上段。从0.50秒起推进。')
+  .replace('[Shot 1] 开场旧动作。', '[Shot 1] 从已敞开的门口迈入室内。')
   .replace('[Shot 2] At 00:10.000, 末镜仍停在玻璃外。', '[Shot 2] At 00:10.000, 末镜被改写成另一动作。');
-assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, rewrittenTailPrompt), savedTailPrompt
-  .replace('[Shot 1] 开场旧动作。', '[Shot 1] 本段0.00–0.50秒接上段。从0.50秒起推进。'));
-const differentShotCount = `${rewrittenTailPrompt}\n[Shot 3] At 00:12.000, 新增镜头。`;
-assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, differentShotCount), differentShotCount);
+const repairedOpening = savedTailPrompt.replace('开场旧动作。', '从已敞开的门口迈入室内。');
+assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, rewrittenTailPrompt), repairedOpening);
+const differentShotCount = rewrittenTailPrompt.replace('overall_soundscape:', '[Shot 3] At 00:12.000, 新增镜头。\noverall_soundscape:');
+assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, differentShotCount), repairedOpening);
+const shotReference = 'subject_definitions:\n<Subject 1> appears in [Shot 2].\nsummary:\n入室。\nretention_analysis:\n场景方位。\ndetailed_description:';
+const fullReference = savedTailPrompt.replace('integrated_multimodal_description:', shotReference);
+assert.equal(retainSavedH3ContinuityTail(fullReference, fullReference.replace('开场旧动作。', '跨过门槛。')
+  .replace('末镜仍停在玻璃外。', '另一个场面。')), fullReference.replace('开场旧动作。', '跨过门槛。'));
+const singleShot = savedTailPrompt.replace(/\[Shot 2\].*\n/u, '').replace('overall_soundscape: N/A', 'overall_soundscape: 室内低声交谈。');
+assert.equal(retainSavedH3ContinuityTail(singleShot, singleShot.replace('开场旧动作。', '跨过门槛，脚步落下。')
+  .replace('室内低声交谈。', '响起音乐。').replace('non_diegetic_music: N/A', 'non_diegetic_music: 管弦乐')),
+  singleShot.replace('开场旧动作。', '跨过门槛，脚步落下。'));
+const unnumberedShot = singleShot.replace('[Shot 1] ', '');
+assert.equal(retainSavedH3ContinuityTail(unnumberedShot, unnumberedShot.replace('开场旧动作。', '跨过门槛。')
+  .replace('室内低声交谈。', '响起音乐。')), unnumberedShot.replace('开场旧动作。', '跨过门槛。'));
 
 const parentPrompt = alignedProject.storyboards[0].officialPromptZh!;
 const shot2At = parentPrompt.indexOf('[Shot 2]');

@@ -290,6 +290,14 @@ export interface RunningHubVideoResultCandidate {
 /** A workflow may return test/reference ZIPs before its actual video ZIP.
  * Enumerate every allowed candidate; only the media receiver can determine
  * which archive contains a real video. Names are never used to guess a node. */
+/** Query responses may wrap the task under data while an outer status stays stale. */
+const runningHubQueryPayload = (body: unknown): unknown => {
+  if (!record(body) || !record(body.data)) return body;
+  const data = body.data;
+  if (!('status' in data) && !('results' in data) && !('taskId' in data)) return body;
+  return data;
+};
+
 export const runningHubVideoResults = (body: unknown, outputNodeIds: readonly string[] = []): RunningHubVideoResultCandidate[] => {
   const results = nestedValue(body, 'results');
   if (!Array.isArray(results)) return [];
@@ -395,14 +403,16 @@ export const parseVideoApiResult = (body: unknown, config: Omit<VideoTaskApiConf
   const mapped = mapVideoTaskResponse(body, settings);
   const rawStatus = String(nestedValue(body, settings.statusPath) || '').toLowerCase();
   if (config.provider === 'runninghub') {
-    const output = runningHubVideoResult(body, config.runningHubOutputNodeIds);
+    const payload = runningHubQueryPayload(body);
+    const output = runningHubVideoResult(payload, config.runningHubOutputNodeIds);
     const resultUrl = output?.resultUrl;
-    const code = nestedValue(body, 'errorCode');
+    const payloadStatus = String(nestedValue(payload, settings.statusPath) || '').toLowerCase();
+    const code = nestedValue(payload, 'errorCode');
     const envelopeCode = nestedValue(body, 'code');
     const hasError = code != null && code !== '' && String(code) !== '0'
       || envelopeCode != null && envelopeCode !== '' && String(envelopeCode) !== '0';
-    const failed = /^(?:failed|fail|error|cancelled|canceled)$/u.test(rawStatus) || hasError;
-    const succeeded = /^(?:success|succeeded|completed|done)$/u.test(rawStatus);
+    const failed = /^(?:failed|fail|error|cancelled|canceled)$/u.test(payloadStatus) || hasError;
+    const succeeded = /^(?:success|succeeded|completed|done)$/u.test(payloadStatus);
     const error = nestedValue(body, settings.errorPath || 'errorMessage') || nestedValue(body, 'message') || nestedValue(body, 'msg');
     if (failed) return { remoteTaskId: mapped.remoteTaskId, stage: 'failed', status: 'failed', message: String(error || `RunningHub 任务失败${code ? `（${String(code)}）` : ''}`) };
     if (succeeded && !resultUrl) {
@@ -415,10 +425,10 @@ export const parseVideoApiResult = (body: unknown, config: Omit<VideoTaskApiConf
       message: output?.archiveHint ? 'RunningHub 已生成 ZIP，正在下载并提取视频' : 'RunningHub 视频已生成，正在下载保存' };
     // Preview images and partial outputs may be present while still running.
     // Only the provider's terminal success authorizes result download.
-    const status = /^(?:running|processing|generating|in_progress)$/u.test(rawStatus) ? 'running'
-      : /^(?:preparing|queueing|queued|pending|submitted|created)$/u.test(rawStatus) ? 'submitted' : 'unknown';
+    const status = /^(?:running|processing|generating|in_progress)$/u.test(payloadStatus) ? 'running'
+      : /^(?:preparing|queueing|queued|pending|submitted|created)$/u.test(payloadStatus) ? 'submitted' : 'unknown';
     return { remoteTaskId: mapped.remoteTaskId, stage: status === 'running' ? 'running' : 'queued', status,
-      message: rawStatus ? `RunningHub 状态：${rawStatus}` : '等待 RunningHub 返回任务状态' };
+      message: payloadStatus ? `RunningHub 状态：${payloadStatus}` : '等待 RunningHub 返回任务状态' };
   }
   if ((config.provider === 'generic' || !config.provider) && (config.baseUrl?.trim() || isLaoliVideoBuiltinProtocol(config) || usesStandardVideoApi(config))) {
     const generic = parseGenericVideoApiResult(body, config);

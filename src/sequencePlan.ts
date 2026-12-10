@@ -2001,12 +2001,6 @@ export const replaceSemanticSegmentSpan = (
     status: 'planned',
   }));
   plan.segments.splice(startIndex, removeCount, ...created);
-  const following = plan.segments[startIndex + created.length];
-  if (following) {
-    following.status = 'stale';
-    delete following.storyboardId;
-    delete following.failureReason;
-  }
   const totalDurationSec = roundSeconds(plan.segments.length * plan.segmentDurationSec);
   plan.totalDurationSec = totalDurationSec;
   if (plan.durationMode === 'fixed') {

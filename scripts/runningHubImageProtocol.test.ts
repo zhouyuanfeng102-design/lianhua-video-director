@@ -81,7 +81,7 @@ check('explicit count in other apps keeps non-contiguous slot identity and order
   const workflow = fixture(); workflow.remoteId = '123456'; workflow.mapping.imageCount = { nodeId: '827', inputName: 'value' };
   workflow.nodeCatalog = slotIds.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: 'None', control: { kind: 'select', options: ['example.png', 'None'] } }));
   const body = buildVideoApiBody(compile(workflow), selection, uploaded(slots));
-  assert.deepEqual(slotIds.map((nodeId) => value(body, nodeId)), ['openapi/upload-0.png', 'None', 'openapi/upload-2.png', 'None', 'openapi/upload-4.png', 'None']);
+  assert.deepEqual(slotIds.map((nodeId) => value(body, nodeId)), ['openapi/upload-0.png', 'example.png', 'openapi/upload-2.png', 'example.png', 'openapi/upload-4.png', 'example.png']);
   assert.equal(value(body, '827'), '3'); assert.deepEqual(selection, before);
 });
 
@@ -145,14 +145,16 @@ check('explicitly disabled adaptation and manual count mappings survive normaliz
   }
 });
 
-check('per-field published None option is honored outside the verified app without affecting other fields', () => {
+check('published example.png placeholder wins over a None option; None remains when it is the only empty choice', () => {
   const workflow = fixture(); workflow.remoteId = '123456';
   workflow.nodeCatalog = [{ nodeId: '429', fieldName: 'image', fieldValue: 'example.png', control: { kind: 'select', options: ['example.png', 'None'] } }];
   const body = buildVideoApiBody(compile(workflow), draft([0]), uploaded([0]));
-  assert.equal(value(body, '429'), 'None'); assert.equal(value(body, '431'), ''); assert.equal(value(body, '827'), '1');
+  assert.equal(value(body, '429'), 'example.png'); assert.equal(value(body, '431'), ''); assert.equal(value(body, '827'), '1');
+  workflow.nodeCatalog = [{ nodeId: '429', fieldName: 'image', fieldValue: 'None', control: { kind: 'select', options: ['None'] } }];
+  assert.equal(value(buildVideoApiBody(compile(workflow), draft([0]), uploaded([0])), '429'), 'None');
   delete workflow.nodeCatalog;
   mutateNodes(workflow, (nodes) => Object.assign(nodes.find((node) => node.nodeId === '429')!, { fieldData: '[["example.png", "None"], {"image_upload": true}]' }));
-  assert.equal(value(buildVideoApiBody(compile(workflow), draft([0]), uploaded([0])), '429'), 'None');
+  assert.equal(value(buildVideoApiBody(compile(workflow), draft([0]), uploaded([0])), '429'), 'example.png');
 });
 
 check('frozen new metadata survives persistence, while old snapshots never guess new mappings at bind time', () => {
@@ -269,6 +271,42 @@ check('old ImageBatchMulti snapshots migrate documented slots on a copy and pres
   const wrongApp = { ...old, runningHubAppId: '2103012816681041920' };
   const wrongEndpoint = { ...old, endpoint: 'https://runninghub.example.test/openapi/v2/run/workflow/2103012816681041921' };
   const fewer = structuredClone(old); fewer.runningHubMappedFields = fewer.runningHubMappedFields!.filter((field) => field.nodeId !== '463');
+  for (const untouched of [wrongApp, wrongEndpoint, fewer]) assert.equal(migrateRunningHubVideoApiImageProtocol(untouched), untouched);
+});
+
+const placeholderSlotIds = ['51', '49', '50', '43', '19', '23', '199', '200', '201'];
+const placeholderFixture = (): RunningHubVideoWorkflow => ({
+  ...createRunningHubVideoWorkflow('隔离九图空槽测试'), remoteId: '2128792802933874689',
+  requestTemplate: JSON.stringify({ nodeInfoList: [
+    { nodeId: '619', fieldName: 'value', fieldValue: 'original prompt' },
+    ...placeholderSlotIds.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: `${nodeId}.png`, description: null })),
+    { nodeId: '856', fieldName: 'value', fieldValue: 'false' },
+  ], instanceType: 'default', usePersonalQueue: false }),
+  mapping: { prompt: [{ nodeId: '619', inputName: 'value' }], images: placeholderSlotIds.map((nodeId) => ({ nodeId, inputName: 'image' })) },
+  nodeCatalog: placeholderSlotIds.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: `${nodeId}.png`, control: { kind: 'select' as const, options: ['example.png', 'None'] } })),
+});
+
+check('nine-image GetImageSize app keeps example.png on unused slots and migrates a frozen None snapshot', () => {
+  const bare = placeholderFixture(); delete bare.nodeCatalog;
+  assert.deepEqual(resolveRunningHubVideoImageProtocol(bare).emptyImageValues, Array(9).fill('example.png'));
+  const workflow = placeholderFixture(); const before = structuredClone(workflow); const api = compile(workflow);
+  const protocol = resolveRunningHubVideoImageProtocol(workflow);
+  assert.deepEqual(protocol.emptyImageValues, Array(9).fill('example.png'));
+  const selection = draft([0, 1, 2]); const selectedBefore = structuredClone(selection);
+  const body = buildVideoApiBody(api, selection, uploaded([0, 1, 2]));
+  assert.deepEqual(placeholderSlotIds.map((nodeId, index) => value(body, nodeId)), placeholderSlotIds.map((nodeId, index) => index < 3 ? `openapi/upload-${index}.png` : 'example.png'));
+  assert.equal(value(body, '619'), selection.prompt); assert.equal(value(body, '856'), 'false');
+  assert.deepEqual(workflow, before); assert.deepEqual(selection, selectedBefore);
+  const old = structuredClone(api);
+  old.runningHubMappedFields!.forEach((field) => { if (field.kind === 'image') field.emptyValue = 'None'; });
+  const historical = structuredClone(old); const migrated = migrateRunningHubVideoApiImageProtocol(old);
+  assert.notEqual(migrated, old); assert.deepEqual(old, historical);
+  assert.deepEqual(migrated.runningHubMappedFields!.filter((field) => field.kind === 'image').map((field) => field.emptyValue), Array(9).fill('example.png'));
+  assert.equal(migrateRunningHubVideoApiImageProtocol(migrated), migrated);
+  assert.deepEqual(placeholderSlotIds.map((nodeId) => value(buildVideoApiBody(migrated, selection, uploaded([0, 1, 2])), nodeId)), ['openapi/upload-0.png', 'openapi/upload-1.png', 'openapi/upload-2.png', ...Array(6).fill('example.png')]);
+  const wrongApp = { ...old, runningHubAppId: '2128792802933874688' };
+  const wrongEndpoint = { ...old, endpoint: 'https://runninghub.example.test/openapi/v2/run/workflow/2128792802933874689' };
+  const fewer = structuredClone(old); fewer.runningHubMappedFields = fewer.runningHubMappedFields!.filter((field) => field.nodeId !== '201');
   for (const untouched of [wrongApp, wrongEndpoint, fewer]) assert.equal(migrateRunningHubVideoApiImageProtocol(untouched), untouched);
 });
 

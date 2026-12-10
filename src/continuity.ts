@@ -1023,6 +1023,93 @@ export const hasExplicitClothingStateChange = (value: string): boolean => Boolea
   || nudityStateFromText(value),
 );
 
+const OPENING_NUDE_SIGNAL = /全身赤裸|赤裸全身|赤身裸体|一丝不挂|全裸|彻底赤裸|脱了个精光|脱得精光|脱个精光|脱光|赤裸的身体|赤裸着|赤裸地|赤裸立|赤裸站|赤裸跪|赤裸仰|赤裸躺|赤裸挂|赤裸坐/u;
+const OPENING_REDRESS_SIGNAL = /穿上|穿回|穿好|重新穿|套上衣服|披上衣服/u;
+const WORN_ANCHOR_CLAUSE = /(?:身着|穿着|仍穿|穿戴|(?<![衣])着)[^，,；;。\n]{0,80}/u;
+
+export interface OpeningClothing {
+  name: string;
+  opening: '全身赤裸';
+}
+
+/** Clothing already settled before this segment. Later sentences in the same
+ * prior text can put clothes back on. An absent result leaves the dossier. */
+export const openingClothingFromPriorStory = (
+  priorStory: string,
+  names: readonly string[],
+): OpeningClothing[] => {
+  const unique = [...new Set(names.map((name) => name.trim()).filter(Boolean))]
+    .sort((left, right) => right.length - left.length);
+  if (!priorStory.trim() || !unique.length) return [];
+  const state = new Map<string, '全身赤裸'>();
+  let carry = '';
+  for (const sentence of priorStory.split(/[。！？!?；;\n]+/u)) {
+    for (const clause of sentence.split(/[，,]/u)) {
+      const part = clause.trim();
+      if (!part) continue;
+      const named = unique.filter((name) => part.includes(name));
+      const subject = named.length === 1 ? named[0] : named.length === 0 ? carry : '';
+      if (named.length === 1) carry = named[0];
+      if (!subject) continue;
+      if (OPENING_NUDE_SIGNAL.test(part)) state.set(subject, '全身赤裸');
+      else if (OPENING_REDRESS_SIGNAL.test(part)) state.delete(subject);
+    }
+  }
+  return unique
+    .filter((name) => state.get(name) === '全身赤裸')
+    .map((name) => ({ name, opening: '全身赤裸' as const }));
+};
+
+export const priorSegmentStoryText = (
+  segments: readonly { index: number; content?: string; entryState?: string }[],
+  segmentIndex: number,
+): string => segments
+  .filter((item) => item.index < segmentIndex)
+  .flatMap((item) => [item.entryState, item.content])
+  .map((item) => (item || '').trim())
+  .filter(Boolean)
+  .join('\n');
+
+export const anchorWithoutWornClothes = (anchor: string): string => anchor
+  .split(/[，,]/u)
+  .map((part) => part.trim())
+  .filter((part) => part && !WORN_ANCHOR_CLAUSE.test(part))
+  .join('，');
+
+/** The saved lock can still name the dossier outfit. Once the story has
+ * already removed it, that phrase is not this shot's clothing. */
+export const continuityLockForOpeningClothing = (
+  lock: string,
+  openings: readonly OpeningClothing[],
+  characters: readonly { name: string; outfit?: string; anchor?: string; negativeContinuity?: string }[],
+): string => {
+  if (!openings.length) return lock;
+  const nude = new Set(openings.map((item) => item.name));
+  let text = lock;
+  for (const character of characters) {
+    if (!nude.has(character.name)) continue;
+    const negative = (character.negativeContinuity || '').trim();
+    if (negative && /服|衣|裙|裤|袍/u.test(negative)) text = text.split(negative).join('');
+  }
+  text = text.replace(new RegExp(WORN_ANCHOR_CLAUSE.source, 'gu'), '');
+  text = text.replace(/不得无故改变[^，,；;。\n]{0,24}服[^，,；;。\n]{0,12}/gu, '');
+  for (const character of characters) {
+    if (!nude.has(character.name) || !character.outfit) continue;
+    text = text.split(character.outfit).join('');
+  }
+  text = text
+    .split('同一镜头组中的人物身份、默认衣橱/身份服装基底、长期装备/辨识物、空间轴线和主光源保持连续')
+    .join('同一镜头组中的人物身份、稳定身体特征、长期装备/辨识物、空间轴线和主光源保持连续；当前衣着按前面剧情已经成立的结果，这一镜没有穿上就不写回资料服装')
+    .split('默认衣橱/身份服装基底').join('衣橱基底（不是这一镜的衣着）')
+    .replace(/衣橱基底（不是这一镜的衣着）：\s*(?=[，,；;。]|$)/gu, '');
+  const line = `这一镜开场衣着：${openings.map((item) => `${item.name}${item.opening}`).join('。')}。人物身份的衣着只写这个。`;
+  return `${line}\n${text}`
+    .replace(/[，,]{2,}/gu, '，')
+    .replace(/[；;]{2,}/gu, '；')
+    .replace(/[，,]\s*[；;]/gu, '；')
+    .trim();
+};
+
 const isNudeState = (value: string): boolean => /(?:全裸|裸露|半裸|赤裸|nude|naked|topless|bottomless)/iu.test(value);
 const isDressedState = (value: string): boolean => /(?:完整着装|衣着完整|穿戴整齐|穿在身上|fully\s+dressed)/iu.test(value);
 const isNoContactState = (value: string): boolean => /(?:无接触|没有.*接触|no\s+contact)/iu.test(value);

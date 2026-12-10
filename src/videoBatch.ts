@@ -79,6 +79,8 @@ export interface VideoBatchBuildOptions {
   /** Segment-specific format selection, independent of language/connection. */
   promptFormats?: Readonly<Record<string, VideoPromptFormat>>;
   includeStoryboardReferences?: boolean;
+  /** Existing continuity selections were confirmed against the original reference order. */
+  skipSceneDefaults?: Readonly<Record<string, unknown>>;
   backend?: VideoGenerationDraft['backend'];
   apiProfileId?: string;
   runningHubWorkflowId?: string;
@@ -729,19 +731,18 @@ const buildChoiceCandidate = (
   associateTasks = true,
   assetIndex?: VideoBatchAssetIndex,
 ): VideoBatchChoiceCandidate => {
+  const override = options.referenceOverrides?.[videoPromptChoiceKey(choice.storyboardId, choice.language, choice.promptFormat)];
   let draft = applyVideoPromptChoice(
     isolatedDraft(settings, options),
     choice,
     project,
     options.includeStoryboardReferences !== false,
+    override || options.skipSceneDefaults?.[segment.id] ? undefined : settings,
   );
   draft = {
     ...draft,
     name: `${draft.name || choice.label} · ${choice.language === 'zh' ? '中文' : 'English'}`,
   };
-  const override = options.referenceOverrides?.[
-    videoPromptChoiceKey(choice.storyboardId, choice.language, choice.promptFormat)
-  ];
   if (override) {
     const seen = new Set<string>();
     draft = {
@@ -869,7 +870,7 @@ export const buildVideoBatchRows = (
         en: en ? buildChoiceCandidate(source, plan, segment, en, settings, options, !cache, cache?.assetIndex) : undefined,
       });
       const row = cache ? rememberVideoRow(cache.rows, segment.id, [source, plan, segment, settings, zh, en, options.backend, options.workflowId,
-        options.apiProfileId, options.runningHubWorkflowId, options.runningHubWebAppId, options.parameters, options.includeStoryboardReferences,
+        options.apiProfileId, options.runningHubWorkflowId, options.runningHubWebAppId, options.parameters, options.includeStoryboardReferences, options.skipSceneDefaults?.[segment.id],
         zh && options.referenceOverrides?.[zh.id as VideoPromptChoiceKey], en && options.referenceOverrides?.[en.id as VideoPromptChoiceKey]], build) : build();
       const associatedZh = associate(row.zh), associatedEn = associate(row.en);
       if (associatedZh === row.zh && associatedEn === row.en) return row;

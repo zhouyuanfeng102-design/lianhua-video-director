@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { regenerateSequenceReferencePrompt } from '../src/sequenceReferencePrompt';
 import type { ConverterPreset, Storyboard, VideoSegment, VideoSequencePlan, VideoShot } from '../src/types';
 
-const currentStory = '陈舟在老槐树下等候。许宁走在林月前面，两人沿碎石路向他走去。许宁先看见他，在数步外停下并笑开。';
-const nextStory = '许宁叫住陈舟。陈舟闻声转身，唤两人过来。';
+const currentStory = '玉小刚在老槐树下等候。小舞走在宁荣荣前面，两人沿碎石路向他走去。小舞先看见他，在数步外停下并笑开。';
+const nextStory = '小舞叫住玉小刚。玉小刚闻声转身，唤两人过来。';
 const shotPrompt = (index: number, camera: string, action: string, space: string, direction: string) => [
-  `【${[0, 5, 11][index]}s-${[5, 11, 15][index]}s】 主体：@许宁、@林月、@陈舟（安静）正在 [${action}]（建立相遇关系）`,
+  `【${[0, 5, 11][index]}s-${[5, 11, 15][index]}s】 主体：@小舞、@宁荣荣、@玉小刚（安静）正在 [${action}]（建立相遇关系）`,
   `空间：${space}`,
   '光影：薄雾晨光',
   `镜头：${camera}`,
@@ -14,46 +14,46 @@ const shotPrompt = (index: number, camera: string, action: string, space: string
   `方向：${direction}`,
 ].join('；');
 const oldCameras = [
-  '固定中景，机位在行进方向侧前方，人物面向镜头，陈舟在画面深处',
-  '固定中景，机位在行进方向侧前方，人物面向镜头，陈舟在画面深处',
-  '固定近中景，机位在两人侧前方，看见许宁的脸，陈舟在画面深处槐树下',
+  '固定中景，机位在行进方向侧前方，人物面向镜头，玉小刚在画面深处',
+  '固定中景，机位在行进方向侧前方，人物面向镜头，玉小刚在画面深处',
+  '固定近中景，机位在两人侧前方，看见小舞的脸，玉小刚在画面深处槐树下',
 ];
 const oldActions = [
-  '陈舟在槐树下等候',
-  '许宁和林月沿碎石路走向陈舟',
-  '许宁停下并笑开',
+  '玉小刚在槐树下等候',
+  '小舞和宁荣荣沿碎石路走向玉小刚',
+  '小舞停下并笑开',
 ];
 const oldSpaces = [
-  '槐树在路边，陈舟在树下',
-  '许宁领先，林月在她侧后半步，两人沿路走向槐树',
-  '两人停在离陈舟数步的路上，槐树与陈舟在前方',
+  '槐树在路边，玉小刚在树下',
+  '小舞领先，宁荣荣在她侧后半步，两人沿路走向槐树',
+  '两人停在离玉小刚数步的路上，槐树与玉小刚在前方',
 ];
 const oldDirections = [
-  '陈舟面向宿舍方向，目光看向来路',
-  '许宁与林月朝槐树方向行走',
-  '许宁面朝陈舟，目光落在他身上；林月随许宁停下',
+  '玉小刚面向宿舍方向，目光看向来路',
+  '小舞与宁荣荣朝槐树方向行走',
+  '小舞面朝玉小刚，目光落在他身上；宁荣荣随小舞停下',
 ];
 const canonical = (cameras: string[]) => [0, 1, 2].map((index) => shotPrompt(
   index, cameras[index], oldActions[index], oldSpaces[index], oldDirections[index],
 )).join('\n');
 const fixedCamera = [
-  '固定中景，从小路侧面看陈舟在槐树下等候',
-  '固定中景，从路侧观察两人沿路走近，陈舟仍在树下前方',
-  '固定近中景，从陈舟肩旁稍偏侧拍，许宁停在数步外看向他的脸，陈舟肩缘留在画面左侧',
+  '固定中景，从小路侧面看玉小刚在槐树下等候',
+  '固定中景，从路侧观察两人沿路走近，玉小刚仍在树下前方',
+  '固定近中景，从玉小刚肩旁稍偏侧拍，小舞停在数步外看向他的脸，玉小刚肩缘留在画面左侧',
 ];
 const fixedCanonical = canonical(fixedCamera)
-  .replace('许宁停下并笑开', '许宁认出陈舟后停下并笑开')
-  .replace('两人停在离陈舟数步的路上，槐树与陈舟在前方', '许宁停在陈舟数步外，林月仍在她侧后半步')
-  .replace('许宁面朝陈舟，目光落在他身上；林月随许宁停下',
-    '许宁面朝陈舟，目光落在他身上；林月在许宁侧后半步停下');
-const shotThreeStaging = '许宁停在数步外，目光落在陈舟脸上。林月在许宁侧后半步停下，视线留在许宁身上。';
+  .replace('小舞停下并笑开', '小舞认出玉小刚后停下并笑开')
+  .replace('两人停在离玉小刚数步的路上，槐树与玉小刚在前方', '小舞停在玉小刚数步外，宁荣荣仍在她侧后半步')
+  .replace('小舞面朝玉小刚，目光落在他身上；宁荣荣随小舞停下',
+    '小舞面朝玉小刚，目光落在他身上；宁荣荣在小舞侧后半步停下');
+const shotThreeStaging = '小舞停在数步外，目光落在玉小刚脸上。宁荣荣在小舞侧后半步停下，视线留在小舞身上。';
 
 const shots: VideoShot[] = oldCameras.map((camera, index) => ({
   id: `meeting-shot-${index + 1}`,
   index: index + 1,
   startSec: [0, 5, 11][index],
   endSec: [5, 11, 15][index],
-  subject: '许宁、林月、陈舟',
+  subject: '小舞、宁荣荣、玉小刚',
   action: oldActions[index],
   purpose: '推进本段相遇',
   camera,
@@ -102,13 +102,13 @@ const currentSegment: VideoSegment = {
   globalEndSec: 15,
   durationSec: 15,
   content: currentStory,
-  summary: '许宁先认出等候的陈舟并停步。',
+  summary: '小舞先认出等候的玉小刚并停步。',
   sourceSceneIds: ['locust-tree'],
   sourceBeatIds: [],
   narrativePurpose: '建立三人会面关系',
-  entryState: '陈舟在槐树下等候',
-  exitState: '许宁在数步外停下并笑开',
-  transitionHint: '从许宁笑开、将要开口处接续',
+  entryState: '玉小刚在槐树下等候',
+  exitState: '小舞在数步外停下并笑开',
+  transitionHint: '从小舞笑开、将要开口处接续',
   status: 'ready',
 };
 const nextSegment: VideoSegment = {
@@ -119,12 +119,12 @@ const nextSegment: VideoSegment = {
   globalEndSec: 30,
   durationSec: 15,
   content: nextStory,
-  summary: '许宁叫住陈舟，陈舟转身并唤两人过来。',
+  summary: '小舞叫住玉小刚，玉小刚转身并唤两人过来。',
   sourceSceneIds: ['locust-tree'],
   sourceBeatIds: [],
   narrativePurpose: '开启交谈',
-  entryState: '许宁刚停步笑开',
-  exitState: '陈舟唤两人靠近',
+  entryState: '小舞刚停步笑开',
+  exitState: '玉小刚唤两人靠近',
   transitionHint: '沿上一段停步状态开始',
   status: 'ready',
 };
@@ -200,7 +200,7 @@ const result = await regenerateSequenceReferencePrompt({
       const data = JSON.parse(user.match(/<video_staging_review_data>\s*([\s\S]*?)\s*<\/video_staging_review_data>/u)![1]);
       assert.equal(data.sourceStoryContent, currentStory);
       assert.equal(data.shots.length, 3);
-      assert.match(data.shots[1].space, /许宁领先，林月在她侧后半步/u);
+      assert.match(data.shots[1].space, /小舞领先，宁荣荣在她侧后半步/u);
       assert.equal(data.shots[2].camera, oldCameras[2]);
       assert.equal(data.shots[2].staging, shotThreeStaging);
       assert.deepEqual(data.scheduledDialogueByShot.map(({ speech }: { speech: unknown[] }) => speech), [[], [], []]);
@@ -210,9 +210,9 @@ const result = await regenerateSequenceReferencePrompt({
         canonicalPrompt: fixedCanonical,
         h3Prompt: [
           'integrated_multimodal_description:',
-          '[Shot 1] 陈舟在槐树下等候。',
-          '[Shot 2] At 00:05.000，许宁走在前面，林月在她侧后半步，两人沿路走向陈舟。',
-          '[Shot 3] At 00:11.000\n从陈舟肩旁稍偏侧拍。两人停下。',
+          '[Shot 1] 玉小刚在槐树下等候。',
+          '[Shot 2] At 00:05.000，小舞走在前面，宁荣荣在她侧后半步，两人沿路走向玉小刚。',
+          '[Shot 3] At 00:11.000\n从玉小刚肩旁稍偏侧拍。两人停下。',
           'overall_soundscape: 清晨轻风与碎石脚步声。',
           'non_diegetic_music: N/A',
         ].join('\n'),
@@ -225,9 +225,9 @@ const result = await regenerateSequenceReferencePrompt({
     assert.ok(translation.slots.some(({ sourceText }) => sourceText.includes('视线留在')));
     return JSON.stringify({
       slots: translation.slots.map((slot) => ({ id: slot.id, text: slot.sourceText
-        .replace('从陈舟肩旁稍偏侧拍', 'filmed slightly to the side from over Chen Zhou’s shoulder')
-        .replace('许宁停在数步外，目光落在陈舟脸上', 'Xu Ning stops several steps away, looking at Chen Zhou’s face')
-        .replace('林月在许宁侧后半步停下，视线留在许宁身上', 'Lin Yue stops half a step behind Xu Ning and keeps her eyes on Xu Ning')
+        .replace('从玉小刚肩旁稍偏侧拍', 'filmed slightly to the side from over Yu Xiaogang’s shoulder')
+        .replace('小舞停在数步外，目光落在玉小刚脸上', 'Xiao Wu stops several steps away, looking at Yu Xiaogang’s face')
+        .replace('宁荣荣在小舞侧后半步停下，视线留在小舞身上', 'Ning Rongrong stops half a step behind Xiao Wu and keeps her eyes on Xiao Wu')
         .replace('视线留在', 'keeps her eyes on ') })),
     });
   },
@@ -238,14 +238,14 @@ assert.deepEqual(result.shots.map(({ id, startSec, endSec }) => ({ id, startSec,
   shots.map(({ id, startSec, endSec }) => ({ id, startSec, endSec })));
 assert.deepEqual(result.shots.map(({ dialogue }) => dialogue), ['无', '无', '无']);
 assert.equal(result.shots[2].camera, fixedCamera[2]);
-assert.ok(result.officialPromptZh?.includes('从陈舟肩旁稍偏侧拍'));
-assert.ok(result.officialPromptEn?.includes('over Chen Zhou’s shoulder'));
-assert.match(result.officialPromptZh || '', /\[Shot 3\] At 00:11\.000\n[\s\S]*林月在许宁侧后半步停下，视线留在许宁身上/u);
+assert.ok(result.officialPromptZh?.includes('从玉小刚肩旁稍偏侧拍'));
+assert.ok(result.officialPromptEn?.includes('over Yu Xiaogang’s shoulder'));
+assert.match(result.officialPromptZh || '', /\[Shot 3\] At 00:11\.000\n[\s\S]*宁荣荣在小舞侧后半步停下，视线留在小舞身上/u);
 assert.match(result.officialPromptEn || '', /keeps her eyes on/u);
 assert.ok(!result.officialPromptZh?.includes('老师？'));
 assert.ok(!result.officialPromptEn?.includes('老师？'));
 assert.doesNotMatch(result.officialPromptZh || '', /<d>/u);
 assert.doesNotMatch(result.officialPromptEn || '', /<d>/u);
-assert.match(result.shots[2].space || '', /林月仍在她侧后半步/u);
-assert.match(result.shots[2].direction || '', /许宁面朝陈舟，目光落在他身上/u);
+assert.match(result.shots[2].space || '', /宁荣荣仍在她侧后半步/u);
+assert.match(result.shots[2].direction || '', /小舞面朝玉小刚，目光落在他身上/u);
 console.log('H3 eyeline and blocking regression passed.');

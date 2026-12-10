@@ -126,12 +126,15 @@ for (const consumer of [VIDEO_DIALOGUE_STAGING_RULE, H3_DIALOGUE_FORMAT_RULE, SE
 }
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /voiceFactScope=source-grounded-new-draft.*用户明确要求.*原剧情明确.*确认依据/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /候选分镜、canonicalPrompt、candidatePrompt或旧shots.*不因进入候选稿就成为已确认声音事实/u);
-assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /没有已确认特殊声线时.*已知女性保持女性发声身份.*已知男性保持男性发声身份/u);
+assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /这一句的声线同时写三项：这一拍剧情已经写出的发声方式、外观声龄、项目已知性别/u);
+assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /青年女性发声身份或青年男性发声身份，再接上这一拍的发声方式/u);
+assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /实际数百岁的寿元不写成老年声/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /低声、怯声、柔声、结巴或用力不是男声、少年音或另一声音身份的依据/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /中文执行稿与H3人物身份定义.*保留项目已知性别.*每句对白紧邻/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /voiceFactScope=preserve-confirmed-source.*不把已确认sourcePrompt降为候选稿.*不借新规则给旧稿新增性别、声线或重新配音/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /没有voiceFactScope.*格式修复或翻译不能被当成重新建立声音事实的授权/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_TRANSLATION_RULE, /源稿的女性身份与女性发声身份.*不能.*he\/his、male voice或boyish timbre.*特殊声线仍按源稿保留/u);
+assert.match(DIALOGUE_VOICE_IDENTITY_TRANSLATION_RULE, /青年女性发声身份译成 a young woman，青年男性发声身份译成 a young man/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_TRANSLATION_RULE, /原稿依据不足时重复原完整姓名.*避免猜写he\/his或she\/her/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /候选分镜、canonicalPrompt、candidatePrompt或旧shots里模型自行补写.*不因进入候选稿就成为已确认声音事实/u);
 assert.match(DIALOGUE_VOICE_IDENTITY_RULE, /voiceFactScope=preserve-confirmed-source.*不把已确认sourcePrompt降为候选稿.*不借新规则给旧稿新增性别、声线或重新配音/u);

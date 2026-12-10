@@ -1,9 +1,11 @@
 import { readH3PromptProtocol } from './h3PromptProtocol';
+import { normalizeH3PerformancePlan } from './h3PerformancePlan';
+import { h3ReferenceProseRanges } from './h3TraitPictures';
 import { parseMasterTimelinePrompt } from './masterTimeline';
 import { hasCurrentOfficialH3Prompt } from './officialPrompt';
 import { sourceContentHash } from './sourceIntegrity';
 import { hasCurrentSeedancePrompt } from './seedanceSource';
-import type { Project, SequencePromptHandoffStamp, Storyboard, VideoSegment, VideoSequencePlan } from './types';
+import type { H3IdentityBindings, Project, PromptCharacterParticipation, SequencePromptHandoffStamp, Storyboard, VideoSegment, VideoSequencePlan } from './types';
 import {
   normalizeSequencePromptHandoffStamp,
   SEQUENCE_PROMPT_HANDOFF_VERSION,
@@ -111,21 +113,92 @@ const text = (value: unknown): string => typeof value === 'string' ? value : '';
 const promptText = (value: unknown): string => text(value).replace(/\r\n?/gu, '\n').trim();
 const promptHash = (value: string): string => sourceContentHash(promptText(value));
 
-const shotMarkerList = (prompt: string): string[] => [...prompt.matchAll(/\[Shot (\d+)\]/gu)].map((match) => match[1]);
+const continuityPromptParts = (prompt: string) => {
+  const { shots, masked, sectionStart } = h3ReferenceProseRanges(prompt);
+  const first = shots[0];
+  const audio = /^overall_soundscape:[\s\S]*?^non_diegetic_music:/mu.exec(masked.slice(sectionStart));
+  const audioStart = audio ? sectionStart + audio.index : prompt.length;
+  // Some saved one-shot drafts use only the description and sound headings.
+  if (first ? first.index !== 1 : !(sectionStart && audio)) return undefined;
+  const boundary = prompt.slice(0, first?.end ?? audioStart).trimEnd().length;
+  const musicHeading = 'non_diegetic_music:';
+  const musicStart = audio ? audioStart + audio[0].length : undefined;
+  return {
+    opening: prompt.slice(0, boundary), tail: prompt.slice(boundary), shots,
+    ...(audio && musicStart !== undefined ? {
+      overallSoundscape: prompt.slice(audioStart + 'overall_soundscape:'.length, musicStart - musicHeading.length).trim(),
+      nonDiegeticMusic: prompt.slice(musicStart).trim(),
+    } : {}),
+  };
+};
 
-/** Continuity repair may change the opening shot. The already reviewed later
- * shots and sound sections stay, so the next segment's last-shot basis does
- * not move when the model also rewrites them. */
+/** The opening ends at the next real shot, or at the sound sections for a single shot. */
 export const retainSavedH3ContinuityTail = (savedPrompt: string, deliveredPrompt: string): string => {
-  const savedMarkers = shotMarkerList(savedPrompt);
-  const deliveredMarkers = shotMarkerList(deliveredPrompt);
-  if (savedMarkers.length < 2 || savedMarkers.join(',') !== deliveredMarkers.join(',')) return deliveredPrompt;
-  const savedAt = savedPrompt.indexOf('[Shot 2]');
-  const deliveredAt = deliveredPrompt.indexOf('[Shot 2]');
-  if (savedAt < 0 || deliveredAt < 0) return deliveredPrompt;
-  const savedFrom = savedAt > 0 && savedPrompt[savedAt - 1] === '\n' ? savedAt - 1 : savedAt;
-  const deliveredFrom = deliveredAt > 0 && deliveredPrompt[deliveredAt - 1] === '\n' ? deliveredAt - 1 : deliveredAt;
-  return deliveredPrompt.slice(0, deliveredFrom) + savedPrompt.slice(savedFrom);
+  const saved = continuityPromptParts(savedPrompt);
+  const delivered = continuityPromptParts(deliveredPrompt);
+  return saved && delivered ? delivered.opening + saved.tail : deliveredPrompt;
+};
+
+type H3ContinuityDelivery = {
+  h3Prompt: string;
+  identityBindings?: H3IdentityBindings;
+  characterParticipation?: PromptCharacterParticipation;
+};
+
+/** English translation and reference execution read the saved performance.
+ * Commit only the same shots, roles and audio that were adopted in Chinese. */
+export const retainSavedH3ContinuityDelivery = (board: Storyboard, delivery: H3ContinuityDelivery): H3ContinuityDelivery => {
+  const saved = continuityPromptParts(board.officialPromptZh || '');
+  const delivered = continuityPromptParts(delivery.h3Prompt);
+  if (!saved || !delivered) return delivery;
+  const h3Prompt = delivered.opening + saved.tail;
+  const prior = board.h3IdentityBindings;
+  const current = delivery.identityBindings;
+  const oldPlan = prior?.performance && normalizeH3PerformancePlan(prior.performance);
+  const newPlan = current?.performance;
+  const first = newPlan?.shots.find((shot) => shot.shotIndex === 1);
+  const tailIndexes = saved.shots.slice(1).map((shot) => shot.index);
+  const tailShots = (oldPlan?.shots || []).filter((shot) => tailIndexes.includes(shot.shotIndex));
+  // A historic text-only tail is translated from that actual text. Substituting
+  // candidate performance for those missing original records would replay it.
+  const performance = newPlan && first && tailIndexes.every((index, i) => tailShots[i]?.shotIndex === index)
+    ? { ...newPlan, shots: [first, ...tailShots],
+      overallSoundscape: saved.overallSoundscape ?? oldPlan?.overallSoundscape ?? newPlan.overallSoundscape,
+      nonDiegeticMusic: saved.nonDiegeticMusic ?? oldPlan?.nonDiegeticMusic ?? newPlan.nonDiegeticMusic }
+    : undefined;
+  const characters = new Map((prior?.characters || []).map((person) => [person.characterId, person]));
+  for (const person of current?.characters || []) {
+    if (person.referenceAnchor && (delivered.opening.includes(person.referenceAnchor)
+      || !characters.has(person.characterId) && saved.tail.includes(person.referenceAnchor))) characters.set(person.characterId, person);
+  }
+  if (performance) {
+    const descriptions = new Map((oldPlan?.characters || []).map((person) => [person.characterId, person]));
+    for (const person of newPlan?.characters || []) {
+      const adopted = characters.get(person.characterId);
+      if (!descriptions.has(person.characterId) || adopted && current?.characters.includes(adopted)) descriptions.set(person.characterId, person);
+    }
+    performance.characters = [...descriptions.values()];
+  }
+  const tailEvents = new Set(tailShots.flatMap((shot) => shot.events.map((event) => event.eventId)));
+  const firstEvents = new Set(first?.events.map((event) => event.eventId));
+  const openingEvents = (current?.events || []).filter((event) => firstEvents.has(event.eventId)
+    || event.referenceAnchor && delivered.opening.includes(event.referenceAnchor));
+  const updatedEventIds = new Set(openingEvents.map((event) => event.eventId));
+  const preservedEvents = (prior?.events || []).filter((event) => !updatedEventIds.has(event.eventId)
+    && (tailEvents.has(event.eventId) || event.referenceAnchor && h3Prompt.includes(event.referenceAnchor)));
+  const events = [...openingEvents, ...preservedEvents];
+  const previousParticipation = board.h3CharacterParticipation?.characters || [];
+  const openingParticipation = (delivery.characterParticipation?.characters || []).filter((entry) => entry.shotIndex === 1);
+  const preservedParticipation = previousParticipation.filter((entry) => tailIndexes.includes(entry.shotIndex)
+    || entry.shotIndex === 1 && delivered.opening.includes(entry.evidence)
+      && !openingParticipation.some((person) => person.characterId === entry.characterId));
+  return {
+    h3Prompt,
+    identityBindings: prior || current ? { version: 1, characters: [...characters.values()],
+      ...(events.length ? { events } : {}), ...(performance ? { performance } : {}) } : undefined,
+    characterParticipation: board.h3CharacterParticipation || delivery.characterParticipation ? { version: 1,
+      characters: [...openingParticipation, ...preservedParticipation] } : undefined,
+  };
 };
 const finitePositive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
@@ -302,28 +375,43 @@ export const buildSequencePromptHandoff = (
   return { context, stamp: preparedStamp(context) };
 };
 
-/** Only source/result prompt content and fixed segment coordinates count.
- * English translation, saved image results and job progress cannot stale a
- * Chinese handoff. Canonical and reviewed official prose both remain bound. */
+export const SEQUENCE_PROMPT_HANDOFF_ZERO_TIMING_VERSION = 'sequence-prompt-opening-zero-v3' as const;
+
+/** The original context and its serialized timing belong to saved provenance.
+ * Construct H3 authoring evidence separately so old stamps keep their meaning. */
 export function sequencePromptHandoffEvidence(context: SequencePromptHandoffContext) {
-  // Keep the legacy prose in the source stamp input for saved drafts. The
-  // model receives the timing values and the current request-time rule.
   const { firstShotTimingInstruction: _legacyProse, ...openingTiming } = context.openingTiming;
   if (context.promptFormat === 'seedance') return { ...context, openingTiming };
-  // The source stamp above stays tied to the saved story. This layout is for
-  // the next H3 authoring request, where the actual first image may still be pending.
-  return { ...context, openingTiming, firstShotPerformance: {
-    appliesTo: 'continuous-action',
-    visualDescription: '开场时刻的景别、机位与已经存在的人物和道具关系',
-    events: [
-      { kind: 'visual', startSec: openingTiming.currentOpeningWindow.startSec,
-        endSec: openingTiming.currentOpeningWindow.endSec, source: 'previousLastShot',
-        action: '从末态接出，只写此时可见的姿态或尚在进行的动作' },
-      { startSec: openingTiming.currentStoryStartsAtSec, source: 'segmentContent',
-        action: '从第一项尚未发生的新动作或原定对白开始；后续每项变化在各自的时段展开' },
-    ],
-    adjustment: '若既定排程需要调整开场窗口，两事件共用同一个交接时刻。原文换场或跳时按新时空开场。',
-  } };
+  const { previousLastShot, previousFinalPrompt } = context;
+  // A token in a full-reference last shot may belong to a different person in
+  // the current segment. Only the explicit identities accompany that excerpt.
+  const previousSubjectDefinitions = previousLastShot && context.previousPromptKind === 'official-h3'
+    ? /^subject_definitions:\s*([\s\S]*?)(?=^summary:)/mu.exec(previousFinalPrompt)?.[1].trim() : undefined;
+  return {
+    segmentContent: context.segmentContent,
+    durationSec: context.durationSec,
+    previousExitState: context.previousExitState,
+    entryState: context.entryState,
+    exitState: context.exitState,
+    continuityPack: context.continuityPack,
+    transitionHint: context.transitionHint,
+    ...(previousSubjectDefinitions ? { previousSubjectDefinitions } : {}),
+    ...(previousLastShot ? { previousLastShot } : { previousFinalPrompt }),
+    openingTiming: {
+      contractVersion: SEQUENCE_PROMPT_HANDOFF_ZERO_TIMING_VERSION,
+      previousPromptEvidence: {
+        source: previousLastShot ? 'previousLastShot' : 'previousFinalPrompt',
+        access: 'read-only-text-provenance',
+        usage: 'infer-terminal-state-only',
+      },
+      currentStoryStartsAtSec: 0,
+      currentStorySource: 'segmentContent',
+    },
+    firstShotPerformance: {
+      visualDescription: '连续场景在切点已经成立的人物姿态、接触点、持物与机位关系。原文换场或跳时按新时空开场。',
+      events: [{ startSec: 0, source: 'segmentContent', action: '从本段第一项尚未发生的内容起演；跨段动作从已到达的位置继续，停顿或对白按本段实际顺序安排。' }],
+    },
+  };
 }
 
 const resultFingerprint = (board: Storyboard, format: 'h3' | 'seedance' = 'h3'): string => sourceContentHash(JSON.stringify({
@@ -339,6 +427,60 @@ const resultFingerprint = (board: Storyboard, format: 'h3' | 'seedance' = 'h3'):
     seedanceSourceFingerprint: board.seedance25Output?.sourceFingerprint || '',
   } : { officialPromptZh: promptText(board.officialPromptZh) }),
 }));
+
+/** Keep an existing prompt, its pictures and its handoff when only the segment number moved. */
+export const retargetSequenceStoryboards = (
+  project: HandoffProject, plan: VideoSequencePlan,
+): Storyboard[] => {
+  const byId = new Map(plan.segments.map((segment) => [segment.id, segment]));
+  let moved = false;
+  const indexed = project.storyboards.map((board) => {
+    if (board.sequencePlanId !== plan.id || !board.segmentId) return board;
+    const segment = byId.get(board.segmentId);
+    if (!segment || segment.storyboardId !== board.id) return board;
+    if (board.segmentIndex === segment.index && board.segmentCount === plan.segments.length
+      && board.globalStartSec === segment.globalStartSec && board.globalEndSec === segment.globalEndSec) return board;
+    moved = true;
+    return {
+      ...board, segmentIndex: segment.index, segmentCount: plan.segments.length,
+      globalStartSec: segment.globalStartSec, globalEndSec: segment.globalEndSec,
+    };
+  });
+  if (!moved) return project.storyboards;
+  const located: HandoffProject = {
+    ...project,
+    sequencePlans: project.sequencePlans.map((item) => item.id === plan.id ? plan : item),
+    storyboards: indexed,
+  };
+  return indexed.map((board) => {
+    if (board.sequencePlanId !== plan.id || !board.segmentId || byId.get(board.segmentId)?.storyboardId !== board.id) return board;
+    let next = board;
+    for (const format of ['h3', 'seedance'] as const) {
+      const saved = format === 'seedance' ? next.seedance25Output?.sequencePromptHandoff : next.sequencePromptHandoff;
+      if (!saved?.resultFingerprint || !saved.sourceFingerprint) continue;
+      const build = buildSequencePromptHandoff(located, next.sequencePlanId!, next.segmentId!, format);
+      if (!build.context || !build.stamp
+        || build.stamp.previousSegmentId !== saved.previousSegmentId
+        || build.stamp.previousStoryboardId !== saved.previousStoryboardId
+        || build.stamp.previousPromptFingerprint !== saved.previousPromptFingerprint) continue;
+      if (saved.segmentIndex === build.stamp.segmentIndex
+        && saved.previousSegmentIndex === build.stamp.previousSegmentIndex
+        && saved.sourceFingerprint === build.stamp.sourceFingerprint
+        && saved.resultFingerprint === resultFingerprint(next, format)) continue;
+      const { sourceFingerprint: _ignored, ...evidence } = build.context;
+      const restoredHash = sourceContentHash(JSON.stringify({
+        ...evidence, segmentIndex: saved.segmentIndex, previousSegmentIndex: saved.previousSegmentIndex,
+      }));
+      if (restoredHash !== saved.sourceFingerprint) continue;
+      if (saved.resultFingerprint !== resultFingerprint({ ...next, segmentIndex: saved.segmentIndex }, format)) continue;
+      const sealed = { ...build.stamp, storyboardId: next.id, resultFingerprint: resultFingerprint(next, format) };
+      next = format === 'seedance' && next.seedance25Output
+        ? { ...next, seedance25Output: { ...next.seedance25Output, sequencePromptHandoff: sealed } }
+        : { ...next, sequencePromptHandoff: sealed };
+    }
+    return next;
+  });
+};
 
 export const sealSequencePromptHandoff = (
   board: Storyboard, stamp: SequencePromptHandoffStamp,

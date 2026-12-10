@@ -5,8 +5,12 @@ import {
 } from '../src/semanticSequencePlan';
 import type { SemanticSequencePlanningInput, SemanticSequenceResponseSegment } from '../src/semanticSequencePlan';
 import { requestSemanticSpanRewrite } from '../src/services/semanticSequencePlanner';
+import { healShiftedSequenceLinks } from '../src/appEffects';
+import { sourceContentHash } from '../src/sourceIntegrity';
+import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, retargetSequenceStoryboards, stampSequencePromptHandoff } from '../src/sequencePromptHandoff';
 import { orderedSemanticSelection, replaceSemanticSegmentSpan } from '../src/sequencePlan';
-import type { TextApiConfig, VideoSequencePlan } from '../src/types';
+import { retargetVideoTaskSegmentIndexes } from '../src/videoTailReference';
+import type { Project, Storyboard, TextApiConfig, VideoGenerationTask, VideoSequencePlan } from '../src/types';
 
 const tests: Array<{ name: string; run: () => void | Promise<void> }> = [];
 const test = (name: string, run: () => void | Promise<void>) => tests.push({ name, run });
@@ -75,13 +79,13 @@ test('merge replaces three segments with one 15 second segment and shifts the ta
   assert.equal(next.segments[0].storyboardId, undefined);
   assert.equal(next.segments[1].id, source.segments[3].id);
   assert.equal(next.segments[1].content, keptAfter);
-  assert.equal(next.segments[1].status, 'stale');
-  assert.equal(next.segments[1].storyboardId, undefined);
+  assert.equal(next.segments[1].status, 'planned');
+  assert.equal(next.segments[1].storyboardId, 'board-4');
   assert.equal(next.segments[1].globalStartSec, 15);
   assert.equal(next.segments[1].globalEndSec, 30);
 });
 
-test('small split keeps both pieces at the fixed duration and marks the following segment stale', () => {
+test('small split keeps both pieces at the fixed duration and keeps later storyboard links', () => {
   const source = planFor(3);
   source.segments[0].storyboardId = 'board-1';
   source.segments[1].storyboardId = 'board-2';
@@ -103,8 +107,9 @@ test('small split keeps both pieces at the fixed duration and marks the followin
   assert.equal(next.segments[1].durationSec, 15);
   assert.equal(next.segments[2].id, source.segments[1].id);
   assert.equal(next.segments[2].content, source.segments[1].content);
-  assert.equal(next.segments[2].status, 'stale');
-  assert.equal(next.segments[2].storyboardId, undefined);
+  assert.equal(next.segments[2].status, 'planned');
+  assert.equal(next.segments[2].storyboardId, 'board-2');
+  assert.equal(next.segments[2].index, 3);
   assert.equal(next.segments[3].id, source.segments[2].id);
   assert.equal(next.segments[3].status, 'planned');
 });
@@ -146,6 +151,113 @@ test('the span request asks for the selected count once and does not resegment t
   assert.match(body, /正好是 1/u);
   assert.equal(body.includes('RAW_STORY_SEMANTIC_SEQUENCE_PLANNING_V1'), false);
   assert.equal(body.includes('甲推开门。乙说等我。丙走过长桥。'), false);
+});
+
+const canonicalPrompt = '【0s-15s】主体：甲（平静）[朝向：门] 正在 [推门]（进入）；空间：门口；光影：自然光；镜头：稳定中景；台词：甲：等一下。；音效：环境层-[无] 动作层-[无] 情绪层-[无配乐]';
+
+const linkedSplitProject = (): Project => {
+  const plan = planFor(3);
+  plan.segments.forEach((segment, index) => {
+    segment.storyboardId = `board-${index + 1}`;
+    segment.status = 'ready';
+  });
+  const boards = plan.segments.map((segment, index): Storyboard => ({
+    id: `board-${index + 1}`, sceneId: 'scene', sourceStoryContent: plan.sourceStoryContent, sourceStoryTitle: plan.title,
+    workflow: 'drama', inputMode: 'text', durationSec: 15, durationPreset: '15s', shotMode: 'exact', shotCount: 1,
+    pace: 'standard', aspectRatio: '16:9', resolution: '2K', audioMode: 'stereo', globalLock: '',
+    stylePresetId: 'style', ruleSetId: 'rule', converterPresetId: 'converter', finalPrompt: canonicalPrompt,
+    sequencePlanId: plan.id, segmentId: segment.id, segmentIndex: segment.index, segmentCount: 3,
+    globalStartSec: segment.globalStartSec, globalEndSec: segment.globalEndSec, createdAt: 1, updatedAt: 1, shots: [],
+    promptTrace: { mode: 'text-api', shotPlanMode: 'ai-complete', modelRuleSetId: 'rule', converterPresetId: 'converter',
+      sourceDocumentIds: [], referenceAssetIds: [], convertedPromptFingerprint: sourceContentHash(canonicalPrompt), generatedAt: 1 },
+  }));
+  let project = {
+    id: 'span-link-project', sequencePlans: [plan], storyboards: boards, generationTasks: [{
+      id: 'video-2', kind: 'video' as const, storyboardId: 'board-2', targetId: 'h3', status: 'succeeded' as const,
+      sequencePlanId: plan.id, segmentId: plan.segments[1].id, segmentIndex: 2, requestBody: {}, resultAssetId: 'picture-board-2',
+      createdAt: 1, updatedAt: 1,
+    }], assets: [{ id: 'still-2', sourceStoryboardId: 'board-2', type: 'image' as const }],
+  } as unknown as Project;
+  for (const index of [1, 2]) {
+    const context = buildSequencePromptHandoff(project, plan.id, plan.segments[index].id).context;
+    if (!context) throw new Error('fixture handoff missing');
+    project = {
+      ...project,
+      storyboards: project.storyboards.map((board, position) => position === index ? stampSequencePromptHandoff(board, context) : board),
+    };
+  }
+  return project;
+};
+
+test('a small split keeps later prompts, pictures and the previous video on the new numbers', () => {
+  const project = linkedSplitProject();
+  assert.equal(getSequencePromptHandoffStatus(project.storyboards[2], project).kind, 'current');
+  const plan = project.sequencePlans[0];
+  const replaced = replaceSemanticSegmentSpan(plan, 0, 1, [draft(1, '甲推开门'), draft(2, '甲推开门')], ['left', 'right']);
+  const kept = replaced.segments[2];
+  const later = replaced.segments[3];
+  assert.equal(kept.storyboardId, 'board-2');
+  assert.equal(kept.status, 'ready');
+  assert.equal(later.storyboardId, 'board-3');
+  const savedPlan = { ...replaced, updatedAt: 2 };
+  const shifted = {
+    ...project,
+    sequencePlans: [savedPlan],
+    storyboards: retargetSequenceStoryboards({ ...project, sequencePlans: [savedPlan] }, savedPlan),
+    generationTasks: retargetVideoTaskSegmentIndexes(project.generationTasks, savedPlan),
+  };
+  const keptBoard = shifted.storyboards.find((board) => board.id === 'board-2')!;
+  const laterBoard = shifted.storyboards.find((board) => board.id === 'board-3')!;
+  assert.equal(keptBoard.segmentIndex, 3);
+  assert.equal(laterBoard.segmentIndex, 4);
+  assert.equal(shifted.assets[0].sourceStoryboardId, kept.storyboardId);
+  assert.equal(getSequencePromptHandoffStatus(keptBoard, shifted).kind, 'stale');
+  assert.notEqual(getSequencePromptHandoffStatus(keptBoard, shifted).kind, 'unavailable');
+  assert.equal(getSequencePromptHandoffStatus(laterBoard, shifted).kind, 'current');
+  assert.equal(buildSequencePromptHandoff(shifted, savedPlan.id, later.id).issue, undefined);
+  const video = shifted.generationTasks[0] as VideoGenerationTask;
+  assert.equal(video.segmentIndex, 3);
+  assert.equal(video.storyboardId, 'board-2');
+  const again = retargetSequenceStoryboards(shifted, savedPlan);
+  assert.equal(again, shifted.storyboards);
+});
+
+test('opening a project repairs a small split that already dropped the next storyboard', () => {
+  const project = linkedSplitProject();
+  const plan = project.sequencePlans[0];
+  const replaced = replaceSemanticSegmentSpan(plan, 0, 1, [draft(1, '甲推开门'), draft(2, '甲推开门')], ['left', 'right']);
+  replaced.segments[2].storyboardId = undefined;
+  replaced.segments[2].status = 'stale';
+  const broken = {
+    ...project,
+    sequencePlans: [{ ...replaced, updatedAt: 2 }],
+    storyboards: project.storyboards.map((board) => board.id === 'board-2' ? { ...board, segmentIndex: 2 } : board),
+  };
+  const healed = healShiftedSequenceLinks(broken);
+  const kept = healed.sequencePlans[0].segments[2];
+  assert.equal(kept.storyboardId, 'board-2');
+  assert.equal(kept.status, 'ready');
+  const laterBoard = healed.storyboards.find((board) => board.id === 'board-3')!;
+  assert.equal(laterBoard.segmentIndex, 4);
+  assert.equal(getSequencePromptHandoffStatus(laterBoard, healed).kind, 'current');
+  assert.equal(buildSequencePromptHandoff(healed, healed.sequencePlans[0].id, healed.sequencePlans[0].segments[3].id).issue, undefined);
+  assert.equal(healShiftedSequenceLinks(healed), healed);
+});
+
+test('a small split does not treat a changed segment body as already aligned', () => {
+  const project = linkedSplitProject();
+  const plan = structuredClone(project.sequencePlans[0]);
+  plan.segments[1].content = '这段正文已经改过';
+  const replaced = replaceSemanticSegmentSpan(plan, 0, 1, [draft(1, '甲推开门'), draft(2, '甲推开门')], ['left', 'right']);
+  const savedPlan = { ...replaced, updatedAt: 2 };
+  const shifted = {
+    ...project,
+    sequencePlans: [savedPlan],
+    storyboards: retargetSequenceStoryboards({ ...project, sequencePlans: [savedPlan] }, savedPlan),
+  };
+  const laterBoard = shifted.storyboards.find((board) => board.id === 'board-3')!;
+  assert.equal(laterBoard.segmentIndex, 4);
+  assert.equal(getSequencePromptHandoffStatus(laterBoard, shifted).kind, 'stale');
 });
 
 test('the planner shows merge and small-split on the segment cards', () => {

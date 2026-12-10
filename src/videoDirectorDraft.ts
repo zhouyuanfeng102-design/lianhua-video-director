@@ -8,6 +8,10 @@ import { officialH3ContextForStoryboard } from './officialH3Context';
 import { videoH3BindingForPrompt } from './videoH3ReferenceBinding';
 import { chapterBoards, chapterIdForPlan, chapterIdForStoryboard } from './chapters';
 import { addDefaultVideoCharacterReferences } from './videoDefaultCharacterReferences';
+import { buildVideoSceneReferenceGroups } from './videoSceneReferenceCandidates';
+import { addDefaultVideoSceneReferences } from './videoSceneReferenceSelection';
+import { videoConfiguredApiState } from './videoGenerationSource';
+import { resolveComfyVideoWorkflow } from './videoWorkflowSelection';
 import { assetReferenceLocationOwners } from './assetCharacterBinding';
 import { hasUsableStoryboardReferencePixels } from './storyboardImages';
 import type { AutomaticVideoTailConfiguration } from './videoTailReference';
@@ -67,6 +71,7 @@ export interface VideoDirectorBatchDraft {
     kind: 'automatic' | 'static'; connectionScope: string; sequenceFingerprint: string;
     tailAssetId?: string; tailRole?: ReferenceRole; tailFingerprint?: string; sourceFingerprint?: string;
     editedReferences?: true;
+    sceneReferenceDefaults?: true;
   }>;
   previewSegmentId: string;
   previewPane: 'prompt' | 'references';
@@ -397,12 +402,26 @@ const defaultStoryboardLocationReferenceIds = (board: Storyboard, project: Proje
 /** Copies one saved segment, never rewrites its text or mutates the storyboard. */
 export const applyVideoPromptChoice = (
   draft: VideoGenerationDraft, choice: VideoPromptChoice, project: Project, includeReferences: boolean,
+  settings?: AppSettings,
 ): VideoGenerationDraft => {
   const board = project.storyboards.find((item) => item.id === choice.storyboardId);
   if (!board) return draft;
   const label = `${choice.label}${choice.segmentIndex ? ` · 第 ${choice.segmentIndex} 段` : ''}`;
+  const preserveManualSelection = draft.manualReferenceStoryboardId === board.id;
+  let incoming = draft;
+  if (includeReferences && draft.source?.storyboardId !== board.id && draft.automaticSceneReferenceAssetIds?.length) {
+    let selection = videoReferenceSelection(draft.references, draft.referenceSlotRoles);
+    if (!draft.manualReferenceStoryboardId) for (const id of draft.automaticSceneReferenceAssetIds) {
+      if (selection.references.some((reference) => reference.assetId === id && reference.role === 'scene')) {
+        selection = removeVideoReference(selection, id);
+      }
+    }
+    incoming = { ...draft, ...selection, automaticSceneReferenceAssetIds: undefined };
+  }
   const next: VideoGenerationDraft = {
-    ...prepareStoryboardFrames(draft, board, includeReferences, project.assets), name: label, prompt: choice.prompt, reuseTaskId: undefined, h3ReferenceBinding: undefined, seedanceReferenceBinding: undefined,
+    ...(preserveManualSelection ? incoming : prepareStoryboardFrames(incoming, board, includeReferences, project.assets)),
+    ...(draft.manualReferenceStoryboardId && !preserveManualSelection ? { manualReferenceStoryboardId: undefined } : {}),
+    name: label, prompt: choice.prompt, reuseTaskId: undefined, h3ReferenceBinding: undefined, seedanceReferenceBinding: undefined,
     h3MediaMode: undefined, h3MediaModeUpdate: undefined,
     source: {
       chapterId: chapterIdForStoryboard(project, board),
@@ -414,7 +433,12 @@ export const applyVideoPromptChoice = (
     },
   };
   next.h3ReferenceBinding = videoH3BindingForPrompt(project, next);
-  if (!includeReferences) return next;
+  if (!includeReferences || preserveManualSelection) return next;
+  const useSceneDefaults = settings && !draft.reuseTaskId && (choice.promptFormat === 'h3'
+    || !choice.promptFormat && (Boolean(next.h3ReferenceBinding) || isOfficialH3TargetId(board.targetModelId)
+      && choice.prompt === (choice.language === 'en' ? board.officialPromptEn : board.officialPromptZh)));
+  const sceneGroups = useSceneDefaults ? buildVideoSceneReferenceGroups(project, board) : [];
+  const sceneAssetIds = new Set(sceneGroups.flatMap((group) => group.assetIds));
   const manifestReferenceIds = choice.promptFormat === 'seedance'
     ? (board.seedance25Output?.referenceManifest || []).flatMap((entry) => typeof entry.id === 'string' ? [entry.id] : []) : [];
   const explicitReferenceIds = new Set([
@@ -434,7 +458,8 @@ export const applyVideoPromptChoice = (
     ...board.shots.flatMap((shot) => shot.referenceAssetIds || []),
     ...(board.firstFrameAssetId ? [board.firstFrameAssetId] : []),
     ...(board.lastFrameAssetId ? [board.lastFrameAssetId] : []),
-  ].filter((id) => explicitReferenceIds.has(id) || !automaticCustomImageIds.has(id));
+  ].filter((id) => (explicitReferenceIds.has(id) || !automaticCustomImageIds.has(id))
+    && (!sceneAssetIds.has(id) || id === board.firstFrameAssetId || id === board.lastFrameAssetId));
   if (choice.promptFormat === 'seedance') referenceIds.push(...defaultStoryboardLocationReferenceIds(
     board, project, [...next.references.map((reference) => reference.assetId), ...referenceIds],
   ));
@@ -494,13 +519,24 @@ export const applyVideoPromptChoice = (
     ...(withReferences.references.some((reference) => reference.assetId === board.lastFrameAssetId && reference.role === 'last-frame')
       ? { lastFrameAssetId: board.lastFrameAssetId } : {}),
   };
-  return addDefaultVideoCharacterReferences(project, withReferences);
+  const withCharacters = addDefaultVideoCharacterReferences(project, withReferences);
+  if (!sceneGroups.length || !settings) return withCharacters;
+  const context = withCharacters.backend === 'comfyui'
+    ? { backend: 'comfyui' as const, workflow: resolveComfyVideoWorkflow(settings.comfyuiVideo, withCharacters.workflowId) }
+    : { backend: 'api' as const, api: videoConfiguredApiState(settings, withCharacters).api, parameters: withCharacters.parameters };
+  const selection = addDefaultVideoSceneReferences(withCharacters, sceneGroups, context);
+  if (selection === withCharacters) return withCharacters;
+  const previousIds = new Set(withCharacters.references.map((reference) => reference.assetId));
+  const automaticSceneReferenceAssetIds = selection.references.filter((reference) => !previousIds.has(reference.assetId)
+    || withCharacters.automaticSceneReferenceAssetIds?.includes(reference.assetId)).map((reference) => reference.assetId);
+  return { ...withCharacters, ...selection, automaticSceneReferenceAssetIds };
 };
 
 /** Sidebar entry copies the current saved prompt into an empty chapter editor.
  * Prepared content and connection/parameter edits keep their existing state. */
 export const prefillEmptyVideoDirectorChapterDraft = (
   project: Project, chapterId: string | undefined, current: VideoDirectorChapterDraft, request: VideoDirectorLaunchRequest,
+  settings?: AppSettings,
 ): VideoDirectorChapterDraft => {
   const draft = current.draft;
   if (!request.onlyIfEmpty || !request.storyboardId || current.generationMode !== 'single'
@@ -515,7 +551,7 @@ export const prefillEmptyVideoDirectorChapterDraft = (
   const choice = videoPromptChoices(project, chapterId, format).find((entry) => (
     entry.storyboardId === request.storyboardId && entry.language === (request.language || 'zh')
   ));
-  return choice ? { ...current, draft: applyVideoPromptChoice(draft, choice, project, true) } : current;
+  return choice ? { ...current, draft: applyVideoPromptChoice(draft, choice, project, true, settings) } : current;
 };
 
 export const reorderVideoReference = (references: VideoImageReference[], index: number, delta: number): VideoImageReference[] => {

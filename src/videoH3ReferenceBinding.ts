@@ -1,4 +1,4 @@
-import type { Character, H3IdentityBindings, H3PerformancePlan, Location, Project, ReferenceAsset, ReferenceRole, Scene, Storyboard, VideoTaskApiConfig } from './types';
+import type { Character, H3IdentityBindings, H3PerformancePlan, Location, Project, ReferenceAsset, ReferenceRole, Storyboard, VideoTaskApiConfig } from './types';
 import type { VideoGenerationDraft, VideoImageReference } from './videoGenerationTypes';
 import type { VideoReferenceUsageContext } from './videoReferenceUsage';
 import { videoMiddleFrameOrdinal, videoReferenceSlotIndex } from './videoReferenceSlots';
@@ -14,6 +14,7 @@ import { renderVideoSeedanceSpecification } from './videoSeedanceSpecification';
 import { sourceContentHash } from './sourceContentHash';
 import { videoH3MediaModeContract, videoH3MediaModeIssue } from './videoH3MediaMode';
 import { assetReferenceLocationOwners } from './assetCharacterBinding';
+import { buildVideoSceneReferenceGroups, videoSceneReferenceLocation } from './videoSceneReferenceCandidates';
 import { renderH3ReferenceExecution, type H3ReferenceExecutionCharacter } from './h3ReferenceExecution';
 import { h3CompositionAnchorRole, h3PictureCitedInSubject, h3ReferenceProseRanges, h3TraitPictureLines, renderH3SceneReferenceRetention, renderH3SceneReferenceShots } from './h3TraitPictures';
 import { videoMotionReferenceNumbers } from './videoMotionReferences';
@@ -308,62 +309,34 @@ interface VideoH3ReferenceUse {
   shotIndexes?: readonly number[];
 }
 
-/** Resolve location plates from saved associations. Generated staging IDs name a scene within the plan, not a project location. */
+/** Exact authored pictures keep their shots. A replacement uses the same
+ * confirmed location evidence the reference picker displayed. */
 const scenePictureShotIndexes = (project: Project, board: Storyboard, references: readonly VideoImageReference[]): Map<string, number[]> => {
   const selected = new Map(references.filter((ref) => ref.role === 'scene').map((ref) => [ref.assetId, [] as number[]]));
   if (!selected.size || !board.shots?.length) return selected;
-  const assets = new Map(project.assets.filter((asset) => !asset.missing).map((asset) => [asset.id, asset]));
-  const locationCache = new Map<string, string[]>();
-  const locationsForAsset = (id: string): string[] => {
-    let ids = locationCache.get(id);
-    if (!ids) {
-      const asset = assets.get(id);
-      ids = asset ? videoReferenceLocationOwners(project, asset).map((owner) => owner.id) : [];
-      locationCache.set(id, ids);
-    }
-    return ids;
-  };
-  const commonLocation = (scenes: readonly (Scene | undefined)[]): string | undefined => {
-    const locations = scenes.map((scene) => unique([...(scene?.locationIds || []), scene?.locationId].filter((id): id is string => Boolean(id))));
-    const first = locations[0]?.[0];
-    return locations.every((ids) => ids.length === 1 && ids[0] === first) ? first : undefined;
-  };
-  const plan = project.sequencePlans?.find((entry) => entry.id === board.sequencePlanId);
-  const segment = plan?.segments.find((entry) => entry.id === board.segmentId);
-  const chapter = board.chapterId || plan?.chapterId;
-  const scenes = (project.scenes || []).filter((scene) => !scene.sourceStale && (!chapter || scene.chapterId === chapter));
-  const snapshots = board.sourceSceneSnapshots || [];
-  const sourceIds = board.sourceSceneIds?.length ? board.sourceSceneIds : segment?.sourceSceneIds;
-  const sourceScenes = (sourceIds?.length ? sourceIds : [board.sceneId]).map((id) => snapshots.find((scene) => scene.id === id) || scenes.find((scene) => scene.id === id));
-  const exactScene = (excerpt?: string) => {
-    if (!excerpt?.trim()) return undefined;
-    const matches = scenes.filter((scene) => scene.content.includes(excerpt.trim()));
-    return matches.length === 1 ? matches[0] : undefined;
-  };
-  let sharedLocation = commonLocation(sourceScenes);
-  // Older semantic segment boards contain a synthetic scene without a location. Their original evidence can still locate a single setting.
-  if (!sharedLocation && !sourceIds?.length && !sourceScenes.some((scene) => scene?.locationId || scene?.locationIds?.length)) {
-    sharedLocation = commonLocation(segment?.semanticSource?.sourceEvidence.map((entry) => exactScene(entry.text)) || []);
-  }
-  const stagedScenes = new Set([...(board.sceneStaging || []), ...board.shots.flatMap((shot) => shot.sceneStaging || [])].map((entry) => entry.sceneId));
-  for (const shot of board.shots) {
-    const ids = shot.referenceAssetIds || [];
-    const explicit = ids.filter((id) => selected.has(id));
-    if (explicit.length) {
-      for (const id of new Set(explicit)) selected.get(id)!.push(shot.index);
-      continue;
-    }
-    const linkedLocations = unique(ids.flatMap(locationsForAsset));
-    const excerptScene = linkedLocations.length ? undefined : exactScene(shot.sourceExcerpt);
-    const location = linkedLocations.length ? (linkedLocations.length === 1 ? linkedLocations[0] : undefined)
-      : excerptScene ? commonLocation([excerptScene]) : stagedScenes.size <= 1 ? sharedLocation : undefined;
+  const picturesByLocation = new Map<string, string[]>();
+  for (const id of selected.keys()) {
+    const location = videoSceneReferenceLocation(project, id);
     if (!location) continue;
-    const candidates = [...selected.keys()].filter((id) => {
-      const owners = locationsForAsset(id);
-      return owners.length === 1 && owners[0] === location;
-    });
-    if (candidates.length === 1) selected.get(candidates[0])!.push(shot.index);
+    const ids = picturesByLocation.get(location) || [];
+    ids.push(id);
+    picturesByLocation.set(location, ids);
   }
+  const explicitShots = new Set<number>();
+  for (const shot of board.shots) {
+    for (const id of new Set(shot.referenceAssetIds || [])) {
+      if (!selected.has(id)) continue;
+      selected.get(id)!.push(shot.index);
+      explicitShots.add(shot.index);
+    }
+  }
+  for (const group of buildVideoSceneReferenceGroups(project, board)) {
+    const pictures = picturesByLocation.get(group.locationId);
+    if (pictures?.length === 1) {
+      selected.get(pictures[0])!.push(...group.shotIndexes.filter((index) => !explicitShots.has(index)));
+    }
+  }
+  for (const indexes of selected.values()) indexes.sort((left, right) => left - right);
   return selected;
 };
 
@@ -385,8 +358,11 @@ const videoH3ReferenceUses = (project: Project, draft: VideoGenerationDraft, res
       previousVideos ??= lookupPreviousSegmentVideos(project, { sequencePlanId, segmentId });
       previousTail = previousVideos.versions.some(({ asset: video }) => video.id === asset.sourceVideoAssetId);
     }
-    if (previousTail) return { role: reference.role, previousTail: true,
-      description: ['是上一段成片的末帧，给出本段开场的可见状态', 'is the preceding clip’s final frame and supplies the visible opening state'] };
+    // This role is for H3 prose only. A confirmed tail in a general image slot
+    // supplies the opening composition; only a selected first-frame role also
+    // receives the renderer’s dedicated first-frame alignment.
+    if (previousTail) return { role: reference.role === 'first-frame' ? 'first-frame' : 'composition', previousTail: true,
+      description: ['是上一段成片的末帧，给出本段 0.00 秒时的可见状态', 'is the preceding clip’s final frame and supplies the visible state at 0.00 seconds of this clip'] };
     if (reference.role === 'scene') return { role: 'scene', shotIndexes: sceneShots?.get(reference.assetId) };
     if (reference.role === 'private-part') {
       const owners = asset ? videoReferenceCharacterOwners(project, asset, reference) : [];
@@ -459,7 +435,7 @@ const videoH3ReferenceUsageEdit = (
   const openingScope = openingPictures.length ? (en
     ? ` The composition from ${openingPictures.join(', ')} applies at the start of Shot 1. Later shots follow their written composition.`
     : `${openingPictures.join('、')}的构图用于第 1 镜开场。后续镜头按各自正文构图。`) : '';
-  const castPlate = references.some((reference, index) => Boolean(numbers[index])
+  const castPlate = references.some((reference, index) => Boolean(numbers[index]) && !referenceUses[index]?.previousTail
     && ['character', 'subject', 'scene', 'style', 'general'].includes(reference.role));
   if (!selectedUses.length && !openingScope && !multiViewNumbers.length && !castPlate) return undefined;
   const { sectionStart, shots } = h3ReferenceProseRanges(prompt);
@@ -710,7 +686,7 @@ const prepareVideoH3ReferenceDraftInternal = (
     retentionAnalysis: remapOptional(performance.retentionAnalysis),
     overallSoundscape: remapPictures(performance.overallSoundscape), nonDiegeticMusic: remapPictures(performance.nonDiegeticMusic),
     characters: performance.characters?.map((entry) => ({ ...entry,
-      visualDescription: remapPictures(entry.visualDescription), voiceDescription: remapOptional(entry.voiceDescription) })),
+      visualDescription: remapOptional(entry.visualDescription), voiceDescription: remapOptional(entry.voiceDescription) })),
     shots: performance.shots.map((shot) => ({ ...shot, visualDescription: remapPictures(shot.visualDescription),
       events: shot.events.map((event) => event.kind === 'visual' ? { ...event,
         description: remapPictures(event.description), soundDescription: remapOptional(event.soundDescription) }
@@ -782,18 +758,19 @@ const prepareVideoH3ReferenceDraftInternal = (
   }
   const tailIndex = referenceUses.findIndex((use) => use.previousTail);
   if (tailIndex >= 0 && language && !pictureSourceIssues.length) {
-    const { shots } = h3ReferenceProseRanges(prompt);
+    const { shots, sectionStart } = h3ReferenceProseRanges(prompt);
     const firstShot = shots.find((shot) => shot.index === 1);
-    if (firstShot) {
+    if (firstShot || !shots.length) {
       const number = plan.numbers?.[tailIndex];
       const picture = number ? `<Picture ${number}>` : (language === 'en' ? 'the preceding clip’s final frame' : '上一段成片末帧');
       const opening = language === 'en'
-        ? `At 0.00 seconds, continue from ${picture}, preserving its visible framing, body positions and facing, points of contact, and held objects. The first new action unfolds from that state through its written stages.`
-        : `本段0.00秒承接${picture}，保持画面中可见的取景、人物站位与朝向、接触关系和持物状态。从这一刻依次展开本段第一项新动作。`;
-      // Keep any time marker attached to its shot header.
-      const timeMarker = /^[ \t]+At[ \t]+\d{2}:\d{2}\.\d+/u.exec(prompt.slice(firstShot.bodyStart));
-      const at = firstShot.bodyStart + (timeMarker?.[0].length || 0);
-      prompt = `${prompt.slice(0, at)}\n${opening}\n${prompt.slice(at).trimStart()}`;
+        ? `At 0.00 seconds, continue from ${picture}, preserving its visible framing, body positions and facing, points of contact, and the state of objects in the scene. Completed movements remain at their visible result. Continue with the first stage of the written action still to occur, keeping the scheduled dialogue and shot timing.`
+        : `本段0.00秒承接${picture}，保持画面可见的取景、人物站位与朝向、接触关系和场内物件的实际状态。已完成的动作保持图中结果，从正文中尚未发生的第一步接着演，沿用原定对白和切点。`;
+      // An unmarked, single-shot delivery starts at the visual section body.
+      const bodyStart = firstShot?.bodyStart ?? sectionStart;
+      const timeMarker = /^[ \t]+At[ \t]+\d{2}:\d{2}\.\d+/u.exec(prompt.slice(bodyStart));
+      const at = bodyStart + (timeMarker?.[0].length || 0);
+      prompt = `${prompt.slice(0, at)}${at ? '\n' : ''}${opening}\n${prompt.slice(at).trimStart()}`;
     }
   }
   return { draft: { ...draft, prompt,

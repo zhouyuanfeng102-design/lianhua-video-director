@@ -174,10 +174,10 @@ assert.equal(legacyConverterV130.outputRules, LEGACY_DEFAULT_VIDEO_CONVERSION_OU
   'v1.3.0 output remains the old format/example, not the newly expanded live output');
 const storyPreparation = defaultStoryExpansionPresets[0];
 assert.ok(storyPreparation, 'the app must expose a default story-preparation preset');
-assert.equal(storyPreparation.version, '1.5.4');
+assert.equal(storyPreparation.version, '1.5.5');
 assert.ok(
   storyPreparation.systemPrompt.includes(MOSE_JIANGHU_NSFW_DETAIL_RULES),
-  'the active v1.5.4 story-preparation preset must preserve the existing complete rule block',
+  'the active v1.5.5 story-preparation preset must preserve the existing complete rule block',
 );
 assert.ok(storyPreparation.systemPrompt.includes(STORY_CAUSALITY_RULE));
 const legacyStoryPreparationV140WithoutAge = {
@@ -197,7 +197,7 @@ const migratedV130 = normalizeState({
 });
 assert.equal(migratedV130.converterPresets[0].version, converter.version);
 assert.equal(migratedV130.converterPresets[0].systemPrompt, converter.systemPrompt);
-assert.equal(migratedV130.storyExpansionPresets[0].version, '1.5.4');
+assert.equal(migratedV130.storyExpansionPresets[0].version, '1.5.5');
 assert.equal(migratedV130.storyExpansionPresets[0].systemPrompt, storyPreparation.systemPrompt);
 assert.deepEqual(migratedV130.project, projectBefore, 'v1.3.0 prompt migration must not rewrite project content');
 assert.deepEqual(migratedV130.settings, settingsBefore, 'v1.3.0 prompt migration must not change user settings');
@@ -205,7 +205,7 @@ assert.deepEqual(normalizeState(migratedV130), migratedV130, 'v1.3.0 prompt migr
 
 for (const historicStory of [legacyStoryPreparationV140WithoutAge, legacyStoryPreparationV140]) {
   const migrated = normalizeState({ ...clone(initial), storyExpansionPresets: [clone(historicStory)] });
-  assert.equal(migrated.storyExpansionPresets[0].version, '1.5.4', 'both shipped 1.4.0 layouts upgrade');
+  assert.equal(migrated.storyExpansionPresets[0].version, '1.5.5', 'both shipped 1.4.0 layouts upgrade');
   assert.equal(migrated.storyExpansionPresets[0].name, storyPreparation.name);
   assert.equal(migrated.storyExpansionPresets[0].systemPrompt, storyPreparation.systemPrompt);
   assert.equal(migrated.storyExpansionPresets[0].outputRules, storyPreparation.outputRules);
@@ -282,6 +282,30 @@ const customConverter = { ...clone(oldConverters[0]), systemPrompt: `${oldConver
 const keptCustom = normalizeState({ ...clone(initial), ruleSets: [customRule], converterPresets: [customConverter] });
 assert.deepEqual(keptCustom.ruleSets, [customRule], 'custom content is not overwritten even when it retains an old builtin ID');
 assert.deepEqual(keptCustom.converterPresets, [customConverter]);
+const requiredDialogueTimeline = oldRules.find((rule) => rule.version === '1.2.0' && rule.outputRules.startsWith('先依据 requiredDialogues'));
+const requiredDialogueConverter = oldConverters.find((preset) => preset.version === '1.4.0' && preset.systemPrompt.includes('先依据 requiredDialogues'));
+assert.ok(requiredDialogueTimeline, 'the shipped requiredDialogues timeline remains an exact migration fixture');
+assert.ok(requiredDialogueConverter, 'the shipped requiredDialogues converter remains an exact migration fixture');
+assert.notEqual(requiredDialogueTimeline, legacyTimelineV120);
+for (const enabled of [true, false]) {
+  const saved = { ...clone(requiredDialogueTimeline), enabled };
+  const migrated = normalizeState({ ...clone(initial), ruleSets: [saved], converterPresets: [clone(requiredDialogueConverter)] });
+  assert.equal(migrated.ruleSets[0].version, '1.5.0');
+  assert.equal(migrated.ruleSets[0].baseRules, timeline.baseRules);
+  assert.equal(migrated.ruleSets[0].continuityRules, timeline.continuityRules);
+  assert.equal(migrated.ruleSets[0].outputRules, timeline.outputRules);
+  assert.equal(migrated.ruleSets[0].enabled, enabled, 'the saved on/off switch stays with the upgraded timeline');
+  assert.equal(migrated.converterPresets[0].version, converter.version);
+  assert.equal(migrated.converterPresets[0].systemPrompt, converter.systemPrompt);
+  assert.deepEqual(migrated.project, projectBefore);
+  assert.deepEqual(normalizeState(migrated), migrated);
+}
+const editedRequiredDialogue = { ...clone(requiredDialogueTimeline), outputRules: `${requiredDialogueTimeline.outputRules}\n用户补充。` };
+assert.deepEqual(
+  normalizeState({ ...clone(initial), ruleSets: [editedRequiredDialogue] }).ruleSets,
+  [editedRequiredDialogue],
+  'an edited requiredDialogues timeline stays user-owned',
+);
 const customizedRecentRule = { ...clone(legacyTimelineV120), continuityRules: `${legacyTimelineV120.continuityRules}\n用户自定轴线安排。` };
 const customizedRecentConverter = { ...clone(legacyConverterV140), outputRules: `${legacyConverterV140.outputRules}\n用户自定画外声安排。` };
 const keptRecentCustom = normalizeState({ ...clone(initial), ruleSets: [customizedRecentRule], converterPresets: [customizedRecentConverter] });

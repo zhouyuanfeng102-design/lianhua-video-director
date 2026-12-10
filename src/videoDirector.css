@@ -339,6 +339,32 @@ main:has(> .workspace.view-video) > .chapter-toolbar svg { width: 13px; height: 
 :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) :is(.vd-segment-character-secondary, .vd-segment-character-hint-empty) {
   grid-column: 1 / -1;
 }
+.vd-segment-picker-hints {
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 5px; align-items: start;
+}
+.vd-segment-picker-hints > .vd-segment-character-hint { order: 0; }
+.vd-segment-scene-hint {
+  min-width: 0; min-height: 78px; max-height: min(24dvh, 165px); overflow: auto; scrollbar-width: thin;
+  display: grid; align-content: start; gap: 3px; padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--line)); border-radius: 8px;
+  background: color-mix(in srgb, var(--violet) 7%, var(--panel)); color: var(--muted);
+  font-size: var(--vd-picker-small-font); line-height: 1.3; overflow-wrap: anywhere;
+}
+.vd-segment-scene-hint:has(details[open]) { max-height: min(32dvh, 230px); }
+.vd-segment-scene-group { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.vd-segment-scene-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.vd-segment-scene-title b { color: var(--text); }
+.vd-segment-scene-usage { color: var(--green); }
+.vd-scene-candidates > summary { width: fit-content; cursor: pointer; color: var(--violet); }
+.vd-scene-candidate-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(90px, 100%), 1fr)); gap: 4px; padding: 3px 0; }
+.vd-scene-candidate {
+  display: grid; align-content: start; gap: 2px; padding: 3px; min-width: 0; cursor: pointer; border: 1px solid var(--line);
+  border-radius: 5px; text-align: left; background: var(--panel); color: var(--text); font: inherit; overflow-wrap: anywhere;
+}
+.vd-scene-candidate[aria-pressed="true"] { border-color: var(--violet); }
+.vd-scene-candidate:disabled { opacity: .65; cursor: default; }
+.vd-scene-candidate .reference-image-picker-thumb { width: 100%; height: 52px; }
+.vd-scene-candidate .reference-image-picker-thumb img { object-fit: contain; }
 :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) > .vop-model-reader {
   flex: 0 0 auto; margin: 0; gap: 3px 7px;
 }
@@ -416,6 +442,16 @@ main:has(> .workspace.view-video) > .chapter-toolbar svg { width: 13px; height: 
   :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) .vd-segment-character-hint-title { grid-column: 1 / -1; }
   :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) .vd-segment-character-hint-note { grid-column: 1 / -1; grid-row: auto; }
   :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) .vd-reference-picker-search { flex-wrap: wrap; }
+}
+@container video-reference-picker (max-width: 600px) {
+  :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) > .vd-modal-header:has(.vd-segment-picker-hints) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .vd-modal-header:has(.vd-segment-picker-hints) > .btn { grid-area: 1 / 2; }
+  .vd-segment-picker-hints { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr); max-height: 30dvh; overflow: auto; }
+  :is(.vd-batch-image-dialog, .vd-reference-picker-dialog) .vd-segment-picker-hints .vd-segment-character-hint,
+  .vd-segment-picker-hints .vd-segment-scene-hint { height: auto; min-height: 0; max-height: none; overflow: visible; }
+  .vd-scene-candidates > summary { padding-block: 3px; }
 }
 .vd-batch-confirm-dialog .vd-modal-footer .check-row, .vd-prompt-selection-dialog .vd-modal-footer .check-row { flex: 1 1 260px; min-width: 0; white-space: normal; align-items: flex-start; line-height: 1.4; }
 .vd-batch-confirm-dialog .vd-modal-footer .check-row input { flex-shrink: 0; margin-top: 2px; }

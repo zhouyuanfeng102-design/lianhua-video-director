@@ -3483,8 +3483,8 @@ export class VideoGenerationEngine {
         if (!statusEndpoint) { this.patch(task, { error: '此任务的接口快照没有状态查询端点。' }, { stage: 'stopped', trackingStopped: true, message: '缺少状态查询端点；任务未重新提交' }); return; }
         const queryUrl = statusEndpoint.replace(/\{id\}/gu, encodeURIComponent(task.remoteTaskId!));
         const response = await this.request(task, config.provider === 'runninghub'
-          ? { url: queryUrl, method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: task.remoteTaskId! }) }
-          : { url: queryUrl, headers });
+          ? { url: queryUrl, method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: task.remoteTaskId! }), timeoutMs: 20_000 }
+          : { url: queryUrl, headers, timeoutMs: 20_000 });
         if (!currentPoll()) return;
         const mapped = parseVideoApiResult(response, config);
         if ((config.provider === 'rhtv_web' || config.provider === 'rh_web') && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('网页任务编号和原任务不一致，未接收其他结果');

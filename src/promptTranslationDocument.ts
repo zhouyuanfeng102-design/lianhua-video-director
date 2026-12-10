@@ -1,6 +1,7 @@
 import type { H3IdentityBindings, H3IdentityEventBinding, H3PerformancePlan, PromptCharacterParticipation, SemanticSegmentSource } from './types';
 import { getPromptVisibleTextSpans } from './promptDialogueLanguage';
 import { h3KeepsScore, h3PerformanceSpeakerTokens, normalizeH3DialogueLanguageTags, renderH3PerformancePlan } from './h3PerformancePlan';
+import { translatedSpokenVoice } from './spokenVoiceIdentity';
 
 export interface PromptTranslationSourceCharacter {
   id: string;
@@ -564,7 +565,10 @@ export const renderPromptTranslationDocument = (
       if (!slot) continue;
       let owner = plan as unknown as Record<string | number, unknown>;
       for (const key of field.path.slice(0, -1)) owner = owner[key] as Record<string | number, unknown>;
-      owner[field.path[field.path.length - 1]] = renderAtom(slot);
+      const key = field.path[field.path.length - 1];
+      const translated = renderAtom(slot);
+      const sourceVoice = slot.role === 'voice-identity' && typeof owner[key] === 'string' ? owner[key] : '';
+      owner[key] = slot.role === 'voice-identity' ? translatedSpokenVoice(sourceVoice, translated) : translated;
     }
     const extraDefinitions = (document.performanceDefinitionAtoms || []).map(renderAtom).join('').trim();
     const fullReference = /^subject_definitions:/mu.test(document.sourcePrompt);

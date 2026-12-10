@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateSingleSegmentPrompt, renderDeliveredH3Performance, savedH3TranslationFacts } from '../src/singleSegmentPrompt';
+import { apparentVoiceIdentity, combineSpokenVoice, groundedVoiceDescription, translatedSpokenVoice } from '../src/spokenVoiceIdentity';
 import { readH3DeliveryEnvelope, normalizeH3IdentityBindings } from '../src/h3IdentityBindings';
 import { hasCurrentOfficialH3Prompt, hasCurrentOfficialH3EnglishPrompt } from '../src/officialPrompt';
 import { createInitialState, normalizeState, serializeStateForStorage } from '../src/storage';
@@ -85,6 +86,44 @@ const authoredVoiceDelivery = renderDeliveredH3Performance({
 assert.match(authoredVoiceDelivery.h3Prompt, /贝里尤洛 \(S1\)，原稿确认的低沉男声，说：/u,
   'model-authored voiceDescription remains authoritative when present');
 assert.doesNotMatch(authoredVoiceDelivery.h3Prompt, /不应覆盖原稿的候选声音/u);
+
+const ageSexPlan = structuredClone(sourceVoicePlan);
+ageSexPlan.characters = [
+  { characterId: 'wolf', visualDescription: '原有服装', voiceDescription: '这一拍低声催促' },
+  { characterId: 'elf', visualDescription: '原有服装' },
+];
+const ageSexDelivery = renderDeliveredH3Performance({
+  h3Prompt: oldBody, envelope: true,
+  identityBindings: { ...identityBindings, performance: ageSexPlan },
+}, 'integrated', {}, [], undefined, characters, false, undefined, new Map([
+  ['wolf', '青年男性发声身份'],
+  ['elf', '青年女性发声身份'],
+]));
+assert.match(ageSexDelivery.h3Prompt, /贝里尤洛 \(S1\)，青年男性发声身份，这一拍低声催促，说：/u,
+  'known age and sex stay beside the line together with this beat');
+assert.match(ageSexDelivery.h3Prompt, /亚乌拉 \(S2\)，青年女性发声身份，说：/u,
+  'a line with no manner still carries the known female voice');
+assert.equal(apparentVoiceIdentity('女', '约二十岁'), '青年女性发声身份');
+assert.equal(apparentVoiceIdentity('男', '外观约二十六岁'), '青年男性发声身份');
+assert.equal(apparentVoiceIdentity('女', '三百岁'), '女性发声身份');
+assert.equal(apparentVoiceIdentity('', '约二十岁'), '');
+assert.equal(groundedVoiceDescription('', '女', '约二十岁', '这一拍带着喘'), '青年女性发声身份，这一拍带着喘');
+assert.equal(groundedVoiceDescription('', '女', '约二十岁', '低沉男声'), '低沉男声');
+assert.equal(combineSpokenVoice('青年女性发声身份', '女性发声身份，这一拍带着喘'), '青年女性发声身份，这一拍带着喘');
+assert.equal(combineSpokenVoice('男性发声身份，青年，音色清亮', '高龄沙哑'), '男性发声身份，青年，音色清亮');
+const namedSpeakerPlan = structuredClone(sourceVoicePlan);
+namedSpeakerPlan.characters = [{ characterId: 'wolf', visualDescription: '原有服装' }];
+namedSpeakerPlan.shots[0].events = [{ kind: 'speech', eventId: 'named', dialogueId: 'named', speakerCharacterIds: ['贝里尤洛'],
+  listenerCharacterIds: ['亚乌拉'], channel: 'on-screen', startSec: 3, endSec: 4.6, text: '让你们久等了。', language: 'Chinese' }];
+namedSpeakerPlan.shots[1].events = namedSpeakerPlan.shots[1].events.filter((event) => event.kind !== 'speech');
+const namedSpeakerDelivery = renderDeliveredH3Performance({
+  h3Prompt: oldBody, envelope: true,
+  identityBindings: { ...identityBindings, performance: namedSpeakerPlan },
+}, 'integrated', {}, [], undefined, characters, false, undefined, new Map([['wolf', '青年男性发声身份']]));
+assert.match(namedSpeakerDelivery.h3Prompt, /贝里尤洛 \(S1\)，青年男性发声身份，说：/u,
+  'a line whose speaker id is the character name still carries that character voice');
+assert.equal(translatedSpokenVoice('青年女性发声身份，这一拍带着喘', 'breathless, urging'), 'a young woman, breathless, urging');
+assert.equal(translatedSpokenVoice('青年男性发声身份', 'a young woman'), 'a young man');
 
 const legacy = readH3DeliveryEnvelope(JSON.stringify({ h3Prompt: oldBody, identityBindings: { version: 1, characters: [] } }), { acceptAiAuthoredContent: true });
 assert.equal(renderDeliveredH3Performance(legacy, 'integrated').h3Prompt, oldBody);
@@ -194,7 +233,9 @@ const generated = await generateSingleSegmentPrompt({ board, context: { characte
   },
 });
 assert.deepEqual(calls, ['convert', 'review', 'translate'], 'one existing call at each stage, no added audit or retry');
-assert.equal(generated.officialPromptZh, rendered.h3Prompt);
+assert.equal(generated.officialPromptZh, rendered.h3Prompt
+  .replace('贝里尤洛 (S1)说：', '贝里尤洛 (S1)，男性发声身份，说：')
+  .replace('亚乌拉 (S2)说：', '亚乌拉 (S2)，女性发声身份，说：'));
 assert.equal(hasCurrentOfficialH3Prompt(generated, { characters, assets: [] }), true);
 assert.equal(hasCurrentOfficialH3EnglishPrompt(generated), true);
 assert.ok(generated.h3IdentityBindingsEn?.performance);
@@ -293,7 +334,7 @@ const regenerateOldSegment = (scheduleDialogue: boolean) => generateSingleSegmen
       assert.deepEqual(reviewData.shots.map(({ sourceExcerpt }: { sourceExcerpt: string }) => sourceExcerpt),
         scheduleDialogue ? [undefined, undefined] : [silentEvidence, speechEvidence]);
       if (scheduleDialogue) {
-        assert.match(system, /程序会把 sceneCast 中的外貌写入正式稿/u);
+        assert.match(system, /程序只把 sceneCast 里临时人物的外貌写入镜头正文/u);
         const deliveredActions = reviewData.shots[1].actions;
         assert.deepEqual(deliveredActions.map(({ eventId }: { eventId: string }) => eventId), ['release-pen', 'turn-cap']);
         assert.deepEqual(deliveredActions[1].overlapWindow, { startSec: 8, endSec: 10 });
@@ -408,8 +449,8 @@ assert.match(restoredBoard.shots[1].sound, /第2s–3s，开盖轻响/u);
 assert.ok(restoredBoard.shots[1].prompt.includes(keptStaging));
 assert.ok(restoredBoard.shots[1].prompt.includes('桌沿遮住笔盒下半部。'));
 assert.doesNotMatch(restoredBoard.finalPrompt, /把笔放到桌边|撞击桌面|已经重新执笔|提前拧开|握着笔的手开盖|瓶身碰桌|重新拿笔继续写字/u);
-assert.match(restoredBoard.officialPromptZh || '', /人物身份: 贝里尤洛：.*原有外貌.*原有服装/u);
-assert.match(restoredBoard.officialPromptZh || '', /人物身份: 亚乌拉：.*原有外貌.*原有服装/u);
+assert.match(restoredBoard.officialPromptZh || '', /人物身份: 贝里尤洛：原有外貌/u);
+assert.match(restoredBoard.officialPromptZh || '', /人物身份: 亚乌拉。/u);
 assert.ok(!restoredBoard.h3IdentityBindings?.performance?.characters?.some(({ characterId }) => characterId === 'vampire'));
 
 restoredCalls.length = 0;
@@ -581,17 +622,17 @@ assert.equal(reloaded.officialPromptZh, refreshed.officialPromptZh);
 
 const expressionMerge = mergeH3VisualSources({
   version: 1, timeBase: 'clip', overallSoundscape: 'N/A', nonDiegeticMusic: 'N/A',
-  shots: [{ shotIndex: 1, startSec: 0, visualDescription: '许宁侧脸近景。', events: [
-    { kind: 'visual', eventId: 'face-action', startSec: 0, endSec: 4, description: '许宁抬眼。' },
+  shots: [{ shotIndex: 1, startSec: 0, visualDescription: '小舞侧脸近景。', events: [
+    { kind: 'visual', eventId: 'face-action', startSec: 0, endSec: 4, description: '小舞抬眼。' },
   ] }],
 }, new Map([[1, {
   shotIndex: 1,
   actions: [{
-    eventId: 'face-action', actor: '许宁', movement: '抬眼',
+    eventId: 'face-action', actor: '小舞', movement: '抬眼',
     expression: '眉眼微弯，嘴角轻轻上扬',
   }],
 }]]), [{
-  id: 'expression-shot', index: 1, startSec: 0, endSec: 5, purpose: '', subject: '许宁',
+  id: 'expression-shot', index: 1, startSec: 0, endSec: 5, purpose: '', subject: '小舞',
   action: '', camera: '近景', transition: '', lighting: '', sound: '', result: '',
   referenceAssetIds: [], prompt: '', locked: false,
 }]);

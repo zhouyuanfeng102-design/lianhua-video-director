@@ -65,6 +65,20 @@ export default defineConfig({
           // This leaf is shared with the identity reader and must evaluate
           // before either consumer, outside the domain/delivery cycle.
           if (normalized.endsWith('/src/h3SceneCast.ts')) return 'h3-scene-cast';
+          // POV sentences are read while camera and NSFW catalogs initialize.
+          // A dependency-free leaf keeps that read outside the generation /
+          // prompt-foundation cycle that otherwise blanks the window.
+          if (normalized.endsWith('/src/maleLeadPovRules.ts')) return 'male-lead-pov';
+          // Action-variety and semen sentences are read while NSFW catalogs
+          // initialize. Keep that read on its own leaf, outside the
+          // generation / prompt-foundation cycle.
+          if (normalized.endsWith('/src/nsfwActVarietyRules.ts')) return 'nsfw-act-variety';
+          // Mirror, hand and groin sentences are read while the camera and
+          // NSFW catalogs initialize. This file has no imports. Keeping it in
+          // domain makes prompt-foundation and generation-contracts import
+          // domain while domain still imports them, and startup dies before
+          // React mounts.
+          if (normalized.endsWith('/src/bodySurfaceContinuity.ts')) return 'body-surface-continuity';
           // Dossier editing is independent of the large shared project domain.
           if (['characterDossierApplication.ts', 'components/CharacterDossierApplyDialog.tsx', 'components/CharacterDossierApplyDialog.css']
             .some((file) => normalized.endsWith(`/src/${file}`))) return 'character-dossier';

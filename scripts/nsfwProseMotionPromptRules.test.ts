@@ -7,6 +7,7 @@ import {
   LEGACY_STORY_EXPANSION_GENERAL_V1_5_1,
   LEGACY_STORY_EXPANSION_GENERAL_V1_5_2,
   LEGACY_STORY_EXPANSION_GENERAL_V1_5_3,
+  LEGACY_STORY_EXPANSION_GENERAL_V1_5_4,
   normalizeState,
 } from '../src/storage';
 import { legacyStoryPreparationV130 } from './fixtures/storyPreparationLegacyPresets';
@@ -32,7 +33,9 @@ const capture = (content: string): CapturedStoryRequest[] => {
 
 const joined = (request: CapturedStoryRequest): string => request.messages.map((message) => message.content).join('\n');
 
-assert.match(LIANHUA_NSFW_CREATIVE_GUIDANCE, /跟这一次进出连在一起/u);
+assert.match(LIANHUA_NSFW_CREATIVE_GUIDANCE, /跟这一镜选中的主动作连在一起/u);
+assert.match(LIANHUA_NSFW_CREATIVE_GUIDANCE, /先读这一拍/u);
+assert.match(LIANHUA_NSFW_CREATIVE_GUIDANCE, /大量白色、清澈、透亮/u);
 assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /他的肉棒连在他的腹股沟上/u);
 assert.doesNotMatch(NSFW_PROSE_JOINED_MOTION_RULE, /穿过她两腿之间的阴唇/u);
 assert.doesNotMatch(NSFW_PROSE_JOINED_MOTION_RULE, /露在体外的只有/u);
@@ -49,6 +52,9 @@ assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /起伏时胸口和髋朝向对方�
 assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /不是成人情节时不使用这句/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /扭腰不把根搬到她的骨盆上，也不另加一根/u);
 assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /拳脚、摔倒、撞门/u);
+assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /先读这一拍/u);
+assert.match(NSFW_PROSE_JOINED_MOTION_RULE, /大量白色、清澈、透亮/u);
+assert.doesNotMatch(NSFW_PROSE_JOINED_MOTION_RULE, /整句换成/u);
 
 const expandFramed = frameNsfwTextRequest({
   stage: 'story-preparation', systemLayers: ['任务'], userPrompt: '正文', finalInstruction: '协议',
@@ -73,7 +79,8 @@ const expandRequests = capture('扩写后的正文。');
 await requestStoryExpansion(config, adultSource);
 const expandPrompt = joined(expandRequests[0]);
 assert.match(expandPrompt, /甲的手握住乙的肉棒/u);
-assert.match(expandPrompt, /不另写一套加快或猛插/u);
+assert.match(expandPrompt, /按剧情选一个主动作/u);
+assert.match(expandPrompt, /大量白色、清澈、透亮/u);
 assert.match(expandPrompt, /他的肉棒连在他的腹股沟上/u);
 assert.match(expandPrompt, /踢、扔、躲、挡/u);
 assert.equal(expandPrompt.includes('NSFW 视频动作细化规则'), false);
@@ -111,7 +118,7 @@ assert.match(understanding, /evidence 仍逐字摘录原文/u);
 assert.match(writing, /不把这一段写成每一击的执行路径/u);
 
 const current = defaultStoryExpansionPresets[0];
-assert.equal(current.version, '1.5.4');
+assert.equal(current.version, '1.5.5');
 assert.match(current.systemPrompt, /她的嘴唇留在这根肉棒上/u);
 assert.match(current.systemPrompt, /他的肉棒连在他的腹股沟上/u);
 assert.doesNotMatch(current.systemPrompt, /阴唇贴上他的腹股沟/u);
@@ -119,20 +126,26 @@ assert.doesNotMatch(current.systemPrompt, /留在阴道里面/u);
 assert.doesNotMatch(current.systemPrompt, /龟头留在她喉咙里/u);
 assert.match(current.systemPrompt, /沿着这根肉棒移到他的腹股沟/u);
 assert.match(current.systemPrompt, /不按打斗的发力、路径和每一击展开/u);
-assert.match(current.systemPrompt, /补上这一次进出或这一次含入/u);
+assert.match(current.systemPrompt, /含入时三句里按剧情选一句/u);
+assert.match(current.systemPrompt, /大量白色、清澈、透亮/u);
 assert.match(current.systemPrompt, /他的肉棒连在他的腹股沟上/u);
 const upgraded = normalizeState({ storyExpansionPresets: [{ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_0, updatedAt: 42 }] });
-assert.equal(upgraded.storyExpansionPresets[0].version, '1.5.4');
+assert.equal(upgraded.storyExpansionPresets[0].version, '1.5.5');
 assert.equal(upgraded.storyExpansionPresets[0].systemPrompt, current.systemPrompt);
 const from151 = normalizeState({ storyExpansionPresets: [{ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_1, updatedAt: 7 }] });
-assert.equal(from151.storyExpansionPresets[0].version, '1.5.4');
+assert.equal(from151.storyExpansionPresets[0].version, '1.5.5');
 assert.equal(from151.storyExpansionPresets[0].systemPrompt, current.systemPrompt);
 const from152 = normalizeState({ storyExpansionPresets: [{ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_2, updatedAt: 7 }] });
-assert.equal(from152.storyExpansionPresets[0].version, '1.5.4');
+assert.equal(from152.storyExpansionPresets[0].version, '1.5.5');
 assert.equal(from152.storyExpansionPresets[0].systemPrompt, current.systemPrompt);
 const from153 = normalizeState({ storyExpansionPresets: [{ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_3, updatedAt: 7 }] });
-assert.equal(from153.storyExpansionPresets[0].version, '1.5.4');
+assert.equal(from153.storyExpansionPresets[0].version, '1.5.5');
 assert.equal(from153.storyExpansionPresets[0].systemPrompt, current.systemPrompt);
+const from154 = normalizeState({ storyExpansionPresets: [{ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_4, updatedAt: 7 }] });
+assert.equal(from154.storyExpansionPresets[0].version, '1.5.5');
+assert.equal(from154.storyExpansionPresets[0].systemPrompt, current.systemPrompt);
+const edited154 = { ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_4, systemPrompt: `${LEGACY_STORY_EXPANSION_GENERAL_V1_5_4.systemPrompt}\n用户自定。` };
+assert.deepEqual(normalizeState({ storyExpansionPresets: [edited154] }).storyExpansionPresets, [edited154]);
 const edited153 = { ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_3, systemPrompt: `${LEGACY_STORY_EXPANSION_GENERAL_V1_5_3.systemPrompt}\n用户自定。` };
 assert.deepEqual(normalizeState({ storyExpansionPresets: [edited153] }).storyExpansionPresets, [edited153]);
 const edited152 = { ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_2, systemPrompt: `${LEGACY_STORY_EXPANSION_GENERAL_V1_5_2.systemPrompt}\n用户自定。` };
@@ -142,7 +155,7 @@ assert.deepEqual(normalizeState({ storyExpansionPresets: [edited151] }).storyExp
 const edited = { ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_0, systemPrompt: `${LEGACY_STORY_EXPANSION_GENERAL_V1_5_0.systemPrompt}\n用户自定。` };
 assert.deepEqual(normalizeState({ storyExpansionPresets: [edited] }).storyExpansionPresets, [edited]);
 const from130 = normalizeState({ storyExpansionPresets: [legacyStoryPreparationV130] });
-assert.equal(from130.storyExpansionPresets[0].version, '1.5.4');
+assert.equal(from130.storyExpansionPresets[0].version, '1.5.5');
 assert.equal(from130.storyExpansionPresets[0].systemPrompt, current.systemPrompt);
 
 console.log('NSFW prose motion prompt rule checks passed');

@@ -7,7 +7,7 @@ import { requestSemanticSequencePlan } from '../src/services/semanticSequencePla
 import { semanticSegmentSourceContext, semanticSequenceSourceFingerprint } from '../src/semanticSequencePlan';
 import { sequencePlanReviewFingerprint } from '../src/sequencePlan';
 import { buildLocalSequencePlan } from '../src/storySegmentation';
-import { buildSequencePromptHandoff, getSequencePromptHandoffStatus } from '../src/sequencePromptHandoff';
+import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, sequencePromptHandoffEvidence } from '../src/sequencePromptHandoff';
 import { generateSingleSegmentPrompt, SEMANTIC_SEGMENT_SOURCE_RULE } from './fixtures/h3PipelineMock';
 import { hasCurrentOfficialH3Prompt, hasCurrentOfficialH3EnglishPrompt } from '../src/officialPrompt';
 import { readH3PromptProtocol } from '../src/h3PromptProtocol';
@@ -257,7 +257,7 @@ try {
         if (stage === 'review') {
           const data = block(user, 'video_staging_review_data');
           assert.equal(data.sourceStoryContent, source.generationStoryContent);
-          assert.deepEqual(data.sequenceHandoff, sequenceHandoff);
+          assert.deepEqual(data.sequenceHandoff, sequenceHandoff && sequencePromptHandoffEvidence(sequenceHandoff));
           chinese = data.candidatePrompt.replace('overall_soundscape:', `SEMANTIC_FINAL_END_${index}:交接保持末端动作。\noverall_soundscape:`);
         }
         return chinese;
@@ -270,9 +270,7 @@ try {
       const previous = state.project.storyboards.find((entry) => entry.id === plan.segments[0].storyboardId)!;
       assert.equal(sequenceHandoff?.previousFinalPrompt, previous.officialPromptZh);
       assert.notEqual(sequenceHandoff?.previousFinalPrompt, previous.finalPrompt);
-      assert.equal(sequenceHandoff?.openingOverlapSec, 0.5);
-      assert.equal(sequenceHandoff?.openingTiming.currentOpeningWindow.placement, 'inside-existing-first-shot');
-      assert.equal(sequenceHandoff?.openingTiming.previousDialogueReplay, 'not-allowed');
+      assert.equal(sequencePromptHandoffEvidence(sequenceHandoff!).openingTiming.currentStoryStartsAtSec, 0);
       assert.ok(sequenceHandoff?.previousLastShot?.prompt.includes('SEMANTIC_FINAL_END_1'));
     }
     generated.revisions = [createStoryboardRevision(generated, { id: `${generated.id}-original-revision`, createdAt: 201 + index })];

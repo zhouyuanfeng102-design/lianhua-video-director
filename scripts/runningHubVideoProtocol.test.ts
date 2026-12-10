@@ -84,6 +84,7 @@ const preview = { nodeId: '2', outputType: 'png', url: 'https://cdn.example.test
 const video = { nodeId: '328', outputType: 'mp4', url: 'https://cdn.example.test/result.mp4?signature=test' };
 const report = { taskId: '2013508786110730241', status: 'SUCCESS', errorCode: '', errorMessage: '', results: [preview, video] };
 assert.equal(parseVideoApiResult(report, config).resultUrl, video.url, 'bare mp4 outputType must win over preceding PNG');
+assert.equal(parseVideoApiResult({ status: 'RUNNING', data: { ...report, status: 'SUCCESS' } }, config).status, 'succeeded', 'wrapped task status must win over a stale outer running flag');
 assert.equal(parseVideoApiResult({ ...report, results: [preview, { ...video, outputType: 'video/h264-mp4' }] }, config).resultUrl, video.url);
 assert.equal(parseVideoApiResult({ ...report, results: [{ ...video, outputType: '', url: 'https://cdn.example.test/view?filename=final.MP4' }] }, config).status, 'succeeded');
 assert.equal(parseVideoApiResult({ ...report, results: [{ ...video, outputType: 'mp4', url: 'https://cdn.example.test/opaque-download' }] }, config).status, 'succeeded');

@@ -296,7 +296,8 @@ export interface H3PerformancePlan {
     /** Stable explicit label for a voice-only source absent from visual cast. */
     name?: string;
     presence?: 'visible' | 'offscreen';
-    visualDescription: string;
+    /** Present only when the writer supplied this shot's opening look. A voice supplement does not invent one. */
+    visualDescription?: string;
     voiceDescription?: string;
   }>;
   shots: Array<{

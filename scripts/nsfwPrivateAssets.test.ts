@@ -194,8 +194,8 @@ assert.equal(canUseNsfwPrivateProfileAssetForStoryboardShot(
 ), true, 'age metadata is not part of private-reference routing');
 
 const responsibility = nsfwPrivateReferenceResponsibility(privateFullBody);
-assert.match(responsibility, /正文已经呈现这个部位/u);
-assert.match(responsibility, /衣着和遮挡仍按该镜原文/u);
+assert.match(responsibility, /只提供本槽已选人物自己身上这一部位的形状、颜色和纹理/u);
+assert.match(responsibility, /这一部位留在这件布下面/u);
 assert.doesNotMatch(responsibility, /(?:成人|18\+|年龄|不得|禁止|不要)/u);
 
 const scopeCharacter = {

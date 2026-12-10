@@ -108,9 +108,12 @@ assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /机位和身份图不构成这个�
 assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /完整身份不强制露脸/u);
 assert.match(VIDEO_INTERACTION_RULES, new RegExp(HEAD_ON_CHEST_RULE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u'));
 assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /head stays on the chest that faces them/u);
-assert.match(HEAD_ON_CHEST_RULE, /胸口、腹部、髋和双膝指向同一方向/u);
+assert.match(HEAD_ON_CHEST_RULE, /胸口、腹部和髋指向同一方向/u);
+assert.match(HEAD_ON_CHEST_RULE, /他的髋留在她两腿之间的那块空处/u);
 assert.match(HEAD_ON_CHEST_RULE, /每人的眼睛落在这一句听者的眼睛上/u);
-assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /her chest, abdomen, pelvis and knees face the same direction, and her knees point toward him/u);
+assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /Each shin runs from that knee to that foot/u);
+assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /The hollow of the knee remains toward the near surface/u);
+assert.doesNotMatch(VIDEO_INTERACTION_TRANSLATION_RULE, /opening on the front of her pelvis/u);
 assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /her eyes are on his eyes, and his eyes are on her eyes/u);
 assert.match(VIDEO_AI_SHOT_COVERAGE_RULE, /摄影机站在两人连线的侧面/u);
 assert.match(HEAD_ON_CHEST_RULE, /she stays standing with straight knees/u);
@@ -124,6 +127,10 @@ assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /his chest and eyes face that p
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /拍正面和嘴清楚可见不表示脸转向镜头/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /She keeps stepping toward the destination\. Her chest and the foot she steps with face that destination\. The camera moves backward in front of her at her pace\. Her face stays toward the person ahead/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /They remain in one file along the path\. The leader remains ahead, his chest and stepping foot facing the destination\. The next person remains behind that leader, chest toward that leader's back\. A later side view or a view of a face changes only the camera\. The order along the path stays the same/u);
+assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /他的髋留在她两腿之间的那块空处/u);
+assert.doesNotMatch(VIDEO_SPATIAL_CONTINUITY_RULE, /Her knees stay bent and open toward him/u);
+assert.match(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9, /Her knees stay bent and open toward him/u);
+assert.match(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4, /Her knees stay bent and open toward him/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /She keeps stepping toward the destination\. Her chest and the foot she steps with face that destination/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /这次路程还没走完/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /走来、下楼、进门、见面或把东西交到对方面前已经在前面的镜头发生过/u);
@@ -160,7 +167,9 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /The other action uses his remaining h
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The sole of the stepping foot meets the floor and stays until the other foot passes/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her eyes remain the size in the reference and blink once\. Her upper and lower teeth remain inside her lips\. Her tongue remains inside her mouth/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The nearer body hides the part of the farther body it covers\. The farther chest does not show through her torso/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /The reflection is the same person in the same clothes\. It is not a second body/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /The mirror shows that same person in the same clothes and the same pose, left and right reversed/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /镜中的手是已经写在这两个人身上的那两只手/u);
+assert.equal(VIDEO_CAMERA_SELECTION_RULE.includes('It is not a second body'), false);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her hair remains tied as in the first frame/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her rabbit ears remain on her head\. The collar remains around the neck/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /The reference supplies only this person\. The corridor remains the shot place/u);
@@ -228,6 +237,10 @@ assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The cup remains in her right hand a
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /His beard remains outside the collar, from his chin to his chest/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The action stays at real-time speed/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /His palm meets the door\. The door swings open and stays open/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /侧入、她在他身上/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /他留在她身后时，这一拍从他的眼睛看见她的背/u);
+assert.equal(LEGACY_VIDEO_CAMERA_SELECTION_RULE_V5_6_4.includes('他的主观镜头：本段原文已经有口交'), false);
+assert.match(VIDEO_AI_SHOT_COVERAGE_RULE, /正文已经把这一拍写成他的主观镜头时，摄影机留在他的眼睛上/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Exactly two threads remain/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /Exactly two threads remain/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The thread remains from his palm to her wrist/u);
@@ -254,7 +267,7 @@ assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('让摄影�
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('They remain in one file along the path')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The thread remains from his palm to her wrist')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The other action uses his remaining hand')
-  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('It is not a second body')
+  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The contact remains on the bodies outside the glass')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Her hair remains tied as in the first frame')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('One lamp keeps this color and this direction')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('固定镜头保持机位')
@@ -274,7 +287,7 @@ assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('让摄影�
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('While this rock continues, her back stays arched, her toes stay curled, tears stay on her cheeks, and her chest rises with each breath')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Her mouth stays closed during his line. Her brows stay drawn, tears stay on her cheeks, and her chest keeps rising')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The sign reads "OPEN"')
-  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('From 22.500s to 24.000s, he says: <d>[Chinese] 许宁……</d>\nHis mouth stays closed. His hand stays on her head')
+  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('From 22.500s to 24.000s, he says: <d>[Chinese] 小舞……</d>\nHis mouth stays closed. His hand stays on her head')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('不得把retreating')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('除非源稿明确表示人物本人倒退或折返'));
 assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT

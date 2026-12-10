@@ -234,13 +234,13 @@ export const privatePartReferenceDuty = (
   const enLabel = part ? privatePartEnglish[part] : 'private part';
   if (sheet) {
     return [
-      `是${name}的私密资料板。只取正文已经写到的那一格，形状属于已经连在${name}自己身上的那一部位。分格版式留在资料里。${person}。`,
-      `supplies the shape of the part already attached on ${enName}, from the panel this shot already writes. The grid stays in the sheet. ${enPerson}.`,
+      `是${name}的私密资料板。只取正文已经写到的那一格的形状、颜色和纹理。盖住它的那一件还扣着时，这一部位留在这件布下面。这件布移到该部位下面之后，这一部位才从这件布下面出来。分格版式留在资料里。${person}。`,
+      `supplies only the shape, color, and texture from the panel this shot already writes. While the piece over that part stays fastened, that part remains under that cloth. After that cloth rests below that part, the part comes out from under that cloth. The grid stays in the sheet. ${enPerson}.`,
     ];
   }
   return [
-    `是${name}的${label}，提供已经连在${name}自己身上的这一部位的形状、颜色和纹理。${person}。`,
-    `supplies the shape of ${enName}'s ${enLabel} already attached on ${enName}. ${enPerson}.`,
+    `是${name}的${label}，只提供${name}自己身上这一部位的形状、颜色和纹理。盖住它的那一件还扣着时，这一部位留在这件布下面。这件布移到该部位下面之后，这一部位才从这件布下面出来，留在${name}自己身上。${person}。`,
+    `supplies only the shape, color, and texture of ${enName}'s ${enLabel}. While the piece over it stays fastened, that part remains under that cloth. After that cloth rests below that part, the part comes out from under that cloth and remains on ${enName}. ${enPerson}.`,
   ];
 };
 

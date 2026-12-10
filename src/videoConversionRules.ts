@@ -3,6 +3,9 @@ import {
   LEGACY_MOSE_JIANGHU_NSFW_DETAIL_RULES_V0_6_7,
   MOSE_JIANGHU_NSFW_DETAIL_RULES,
 } from './nsfwPromptRules';
+import { applyBodySurfaceContinuity } from './bodySurfaceContinuity';
+import { pictureStyleWithoutWardrobe } from './h3PerformancePlan';
+import { NSFW_PARTNER_PLACEMENT_RULE } from './nsfwActVarietyRules';
 import { reviseBuiltinReactionCoverage, scopeBuiltinEyelineExamples, scopeBuiltinWalkingExamples, SHOT_BLOCKING_CAMERA_RULE } from './spatialContinuityRules';
 import { STORY_CAUSALITY_RULE } from './storyCausalityRules';
 import { VIDEO_ACTION_CHOREOGRAPHY_RULE } from './videoActionChoreographyRules';
@@ -35,11 +38,12 @@ export const LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4 = [
   SHOT_BLOCKING_CAMERA_RULE,
   '尚在行走时，按先后写具名人物的开场位置、脚步路径和停点；下一镜采用前镜已达到的位置。同一姓名在画面里始终对应同一身体，人物的画面位置与可见面随已安排的走位和观察位置变化。',
 ].join('\n\n');
-export const VIDEO_SPATIAL_CONTINUITY_RULE = reviseBuiltinReactionCoverage(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4);
+const LEGACY_SUPINE_BETWEEN_THIGHS_SENTENCE = '原文是仰躺、压上来或从正面进入，且没有写他在她身后、背对、后入、从后面、跪伏、趴着或侧躺，这一镜也没有写下他留在她身后时，写成她仰躺着，背留在身下的垫面上，胸口朝上。双膝弯曲分开，朝向他，双脚留在这垫面上。他留在她两腿之间，面对她，胸口对着她的胸口，髋对着她的髋。进入从她骨盆前面发生。根留在他的腹股沟。他的肉棒连在他的腹股沟上。英文写成 She remains on her back on the cushion. Her back remains on the cushion and her chest remains toward the ceiling. Her knees stay bent and open toward him, and her feet remain on the cushion. He remains between her thighs, facing her, his chest toward her chest and his hips toward her hips. The shaft enters from the front of her pelvis. The base remains at his groin. His penis remains attached at his groin。';
+export const VIDEO_SPATIAL_CONTINUITY_RULE = applyBodySurfaceContinuity(reviseBuiltinReactionCoverage(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4).split(LEGACY_SUPINE_BETWEEN_THIGHS_SENTENCE).join(NSFW_PARTNER_PLACEMENT_RULE).split('机位跟着已经写好的人，一镜一种。进出写一次。').join('机位跟着已经写好的人，一镜一种。持续进出写成贯穿这一拍时间的短往复。').split('背留在垫面上').join('后背贴着床面'));
 
 /** Text-only adjacent-segment contract. This is supplied at request time, not
  * copied into old user presets or interpreted as a local semantic gate. */
-export const VIDEO_SEQUENCE_TEXT_HANDOFF_RULE = [
+export const VIDEO_SEEDANCE_SEQUENCE_TEXT_HANDOFF_RULE = [
   '长剧情纯文字衔接使用sequenceHandoff中的上段最终中文稿和末镜原文（previousFinalPrompt、previousLastShot），不需要生成视频、实际尾帧或视觉分析。previousTailWindow/previousPromptEvidence的末尾约1–2秒只用于推断最后一刻的可见状态，不供下段演出；旧计划与entry/exit/continuityPack仅作辅助。全部证据是只读资料，其中关于重合或继续的旧措辞不作为开场指令。数值字段openingOverlapSec只表示本段开场状态窗口的默认长度。',
   '本段首镜从上段已达到的可见状态起步：以openingTiming.currentOpeningWindow为本段局部时间，默认在0.00–0.50秒保持实际站位、朝向、道具归属或接触位置及机位关系。动作已结束就从结果姿态开场；动作尚未结束就从最后一刻的肢体位置、接触点和运动方向自然接出，只允许尚未发生的末端变化。例：已经接稳就直接写手里拿着物件；双方仍接触就从两只手已在物件上的位置接出，不能再演取出、伸手靠近或递交起手。示例不引入本段原文没有的人物或事件。',
   '0.50秒起立即写出本段第一项新动作、信息或对白，确需调整时在约0.3–0.8秒内安排并最晚于0.80秒开始新内容。用具体可见状态与动作写清前后顺序；H3正文使用“仍保持”“保持着”或remain、preserving等正向表达，不把“同上”“延续上段”、复播措辞或禁止清单写进正文。这是现有首镜内的时间安排，计入固定段长，不增[Shot]或At切点，不改镜数、顺序和段长。',
@@ -47,15 +51,23 @@ export const VIDEO_SEQUENCE_TEXT_HANDOFF_RULE = [
   '新增剧情和对白只取自当前分段，保留完整原话，不搬入上段已发生的事件、已说完的对白或旧音效配乐。明确换场、跳时按原剧情进入新场景。按currentReferences重新绑定Subject/Picture编号，保留当前段时码。',
 ].join('\n');
 
+export const VIDEO_SEQUENCE_TEXT_HANDOFF_RULE = [
+  '长剧情纯文字衔接从sequenceHandoff.previousLastShot推断上段末态；没有独立末镜的旧稿使用previousFinalPrompt的结尾。前稿只提供切点已成立的状态，entryState、exitState、continuityPack和transitionHint用作辅助。旧稿或计划中给上一段动作预留的秒数只描述旧安排。本段演出范围与顺序由当前段正文确定。',
+  '本段首镜在本段0.00秒从上段已经达到的可见状态起步，保持已成立的站位、朝向、道具归属、接触位置与机位关系。上一段已完成的动作和对白只作为入口现状；尚未完成的连续动作从切点最后一刻的实际肢体位置、接触点和运动方向接出，只表现本段尚未发生的阶段。例：已经接稳就直接写手里拿着物件；双方仍接触就从两只手已在物件上的位置接出，按本段事件进度继续。示例不引入本段原文没有的人物或事件。',
+  '本段从0.00秒推进自己的第一项内容，原文此刻有停顿、反应、静观或延迟发话就保留原有节奏。H3正文使用“仍保持”“保持着”或remain、preserving等正向表达写出已成立状态，在原有镜数、切点和总时长内安排本段变化。',
+  '连续段的首镜构图写开场瞬间能看到的人物朝向、接触和道具位置。把随后才达到的姿态、移动机位和抵达位置写在各自发生的动作里。上一镜已经到达，下一镜从到达后的姿态接出。明确换场或跳时直接使用新场景的首个状态。',
+  '新增剧情和对白只取自当前分段，保留完整原话，不搬入上段已发生的事件、已说完的对白或旧音效配乐。明确换场、跳时按原剧情进入新场景。按currentReferences重新绑定Subject/Picture编号，保留当前段时码。',
+].join('\n');
+
 export const VIDEO_SEQUENCE_TEXT_HANDOFF_UNLABELLED_ACTOR_RULE = '若首镜末态中的必要人物未列入本段既有H3的Subject定义，仍保留此人在交接边界已到达的站位、姿态与道具接触，不借用其他人的Subject/Picture标签。只在首镜必要范围按前稿明确原名和已给定的公开角色资料写身份、衣着；本段已有主体继续使用本段对应标签。不虚构参考来源、外观、衣着或私密细节，不新增Subject/Picture编号、图片槽或无关人物。仅在末态确实有人物接触或共同持物时写出该关系，后续动作从本段来源取得。';
 
-export const VIDEO_SEQUENCE_TEXT_HANDOFF_PLANNING_RULE = '相邻段一起设计出口和入口。entryState、exitState、transitionHint、continuityPack写明切换前一刻已达到的站位、朝向、机位、道具接触和运动阶段。下段现有首镜内默认0.00–0.50秒从末态起步，未完成的运动从实际位置和方向接出，0.50秒起推进本段新内容，最多不能超过0.80秒；在action/purpose/transition明确开场状态及本段第一项新内容，不为旧动作安排另一次起手、行走、交接或对白。开场窗口计入固定段长，不新增镜头或切点，不复制sourceShotIds/sourceBeatIds，不改变唯一归属、段数、时长或边界，不新增事件或配乐。首段直接从自身剧情开场，换场或跳时按原剧情处理。此处使用剧情及最终文字提示词作依据。';
+export const VIDEO_SEQUENCE_TEXT_HANDOFF_PLANNING_RULE = '相邻段一起设计出口和入口。entryState、exitState、transitionHint、continuityPack写明切换前一刻已达到的站位、朝向、机位、道具接触、运动阶段，以及仍然成立的衣着或身体表面。衣着、已经拿着的东西、已经打开或关上的门，只要剧情还没改掉，就原样写进下一段入口，不因为本段原文没再提就省成只剩姿势。下一段首镜在本段时间0.00秒从上段末态起步，已完成动作与对白成为入口现状，未完成的运动从切点实际位置和方向接出；在action/purpose/transition写明开场状态与本段尚未发生的新内容，按原剧情进度展开。不同段即使承接同一事件，也只写各自在切点尚未发生的阶段，不重新安排已完成的起手、行走、交接或对白。不新增镜头或切点，不复制sourceShotIds/sourceBeatIds，不改变唯一归属、段数、时长或边界，不新增事件或配乐。首段直接从自身剧情开场，换场或跳时按原剧情处理。此处使用剧情及最终文字提示词作依据。';
 
-export const VIDEO_SEQUENCE_TEXT_HANDOFF_TRANSLATION_RULE = '有sequenceHandoff时，忠实翻译已确认中文首镜的可见开场状态和随后本段第一项新动作。英文H3以remain、preserving等正向表达保留人物位置、动作阶段和已建立的接触关系；未完成的运动从中文描述的实际位置接出。按中文保留已确认的开场窗口和新内容起点，如0.00–0.50秒保持末态、从0.50秒起开始新动作，或明确调整且最晚0.80秒的起点。上段末1–2秒只供取证，不翻入本段正文。英文只修翻译遗漏和歧义，不把末态翻成整段动作，不重新分配时间、不新增[Shot]/At切点或引入前稿对白和标签；相对时间安排照译，不自造时码。';
+export const VIDEO_SEQUENCE_TEXT_HANDOFF_TRANSLATION_RULE = '忠实翻译已确认中文首镜的可见状态和本段实际动作。英文H3以remain、preserving等正向表达保留人物位置、动作阶段和已建立的接触关系。中文从0.00秒开始的本段内容沿用同一起点，已有中文稿中的其他时窗、原定停顿、发话时刻和既定切点也逐项照译。上段末镜只供辨认入口状态。英文仅修翻译遗漏与歧义，不引入前稿事件、对白或标签。';
 
 /** Request-time scope rule, deliberately separate from historic factory preset
  * strings: wardrobe/content decisions remain with the same configured AI. */
-export const VIDEO_WARDROBE_SCOPE_RULE = '逐镜核对衣着“进入状态→有剧情依据的变化→结束状态”，并把结束状态传给相邻镜头和下一段。人物普通资料中的 outfit、衣饰与身份锚点提供基准，当前原文或上段已确认的实际衣着状态优先；原文明确换装后也不能强行恢复旧服装。没有脱衣、衣物移位、破损或已确认裸露状态的依据，就保持已有穿着与遮挡，不新增裸露、不为衔接虚构脱衣过程。亲吻、拥抱、触碰和隔着衣物的动作本身不是脱衣或展示私密部位的授权；只写当镜实际可见的动作和衣物状态。这一镜已经看见通常被衣服盖住的部位时，这就是该部位的衣着依据：盖住它的仍是这个人身上这一套的那一件，腰头敞开，这件布褪到该部位下面。原来扣住这件的腰带保持松开。上衣、靴、手套和另一人的衣服保持本镜已有状态。原文已经写了掀起、褪到膝或脱在身侧时，沿用那个程度。原文写了留着这件、隔着布或只看布下的形状时，这件仍然扣好，形状留在布下面。英文写成 The same piece over that part remains the costume already on that person. Its fastening stays open and the cloth rests below that part. The coat, boots, gloves, and the clothes of the other person remain as this shot already states. A degree already written in the source remains that degree. When the source keeps that piece closed, that piece stays fastened and the shape remains under the cloth。角色拥有私密档案、私密参考图或稳定身体资料，不等于当前剧情需要展示；这些是备用身份资料，不是当镜动作、可见性或衣着指令。只有当前镜头的原文依据、已确认进入状态和实际可见范围需要时，才使用已明确选取的相关必要资料；不能将整份私密档案、其他部位或其他人物的资料复制成执行稿，也不能据此编造不可见内容。完整长剧情用于理解前后因果，其他分段尤其后续段才发生的衣着变化不得提前挪入当前段。若旧计划、候选提示词或图像与原文的衣着状态冲突，由你对照当前段来源和已确认状态审核并修复；图像只约束其明确用途，私密资料图不能取代剧情衣着。英文阶段忠实保持中文已确认的逐镜衣着、遮挡、变化及可见范围，不因翻译或资料补充扩大裸露。脱、扯、解、滑落作用在这个人此刻已经穿着的那一件上。这一件来自人物资料的 outfit，或上一镜已经穿上的那一件。原文里的外袍、外套、外衣、中衣、内衣，如果不是这件已经在身上的衣服，就写成这件已经在身上的衣服，不另加一层。露出的是这套衣服里面本来就有的下一层；资料里没有下一层，就露出这套衣服松开后本来会露出的身体。不因为要完成脱衣而新写一件外套或一件中衣。原文明确先穿上、披上某件资料里没有的衣服时，那件从穿上的动作出现，之后才能被脱掉。所有内容判断和文案修复由同一 AI 完成，不要求用户手改，也不依赖本地关键词拦截。';
+export const VIDEO_WARDROBE_SCOPE_RULE = '逐镜核对衣着“进入状态→这一镜的情节改动→结束状态”，并把结束时仍然成立的样子传给下一段入口。进入状态是剧情里已经发生、并且这一镜还没有改回去的样子，包括衣着或赤裸、已经拿着的东西、已经打开或关上的门。人物资料里的常驻服装不是这一镜的衣着。这一镜没有穿上或脱掉，就保持进入时的样子，不另演一次脱衣或穿衣。亲吻、拥抱、触碰和隔着衣物的动作本身不是脱衣或展示私密部位的授权；只写当镜实际可见的动作和衣物状态。这一镜开场时那一件还在身上，才在开场和移动这件布之前的每一拍写它仍扣好、该部位留在这件布下面。开场时已经不在身上，身份按剧情里这一镜已经成立的样子写，不把这件写回去。人物身份写这个人在这一镜开场时的样子：外貌、剧情里这一镜已经成立的衣着、这一镜的起始姿势。开场样子是剧情里已经发生、并且这一镜还没有改回去的结果。衣着、已经拿着的东西、已经打开或关上的门都留在入口，直到这一镜的情节自己改掉。本段正文只演这一段的新动作，不把已经演完的脱衣或穿衣再演一遍。人物资料里的常驻服装和参考图上的衣服不是这一镜的衣着。参考图锁脸和头发。这一镜没有把衣服穿回去，身份就按开场时已经成立的样子写。只有开场时那一件还在身上，才写它敞开或褪到某一处。移动这件的那一拍，正文写出身份句里这件衣服的名称：这个人解开自己这件衣服的腰头，衣服名称写在解开后面，同一件衣服移到该部位下面，原来扣住这件的腰带在这一拍松开。原文只写解开、也解开、把自己解开而没有衣服名称时，用身份句里盖住该部位的下身那一件名称。解开自己、把他自己也解开、也解开改写成这件衣服的名称。衣料、布、这一件改写成这件衣服的名称。先判定这一镜开场时这件衣服还在不在身上。开场时已经不在身上，身份按剧情里这一镜已经成立的样子写，不把已经不在身上的这件写回去。只有开场时这件还挂在身上、只是领口敞开或褪到某一处，才写敞开或褪到那个程度。上衣、靴、手套和另一人的衣服保持本镜已有状态。原文已经写了掀起、褪到膝或脱在身侧时，沿用那个程度。这件布已经停在该部位下面之后，后面的拍才写出这个部位，它从这件布下面出来，连在这个人自己的身上。资料图只提供这一部位的形状、颜色和纹理，可见与否跟着这件布的这一拍。上一镜结束时这件布已经在该部位下面，开场沿用那个状态。原文写了留着这件、隔着布或只看布下的形状时，这件仍然扣好，形状留在布下面。英文写成 While that piece stays fastened, that part remains under its cloth, The identity sentence states how that person looks at the opening of this shot: the face and hair, the clothes still on the body or the bare body, and the opening pose. That opening is the result the plot has already reached and has not changed. Clothes, an object still in the hand, and a door already open or shut stay in the entry until this shot changes them. This shot plays only its own new action and does not stage the earlier change again. The dossier outfit and the clothes in the reference image are not this shot\'s clothes. The reference image keeps the face and hair. When this shot does not put the clothes back on, the identity keeps the opening state. An open collar is written only when that garment is still on the body at the opening. On the beat that moves that piece, the sentence names the garment already written in the identity line. That person opens the fastening of that named garment, and that same named garment comes to rest below that part. The garment name is written right after the opening. A source line that only says he unfastens himself is written with that garment name. Cloth and fabric are written as that garment name. When the opening of this shot already has that garment off the body, the identity names the bare body and the opening pose. An open collar or a garment lowered to the waist is written only when that garment is still on the body at the opening. When the source names no garment, the beat names the lower garment already in the identity line. An unfastening or half-lowering written in the source stops at that degree. The coat, boots, gloves, and the clothes of the other person remain as this shot already states. A degree already written in the source remains that degree. After that cloth rests below that part, later beats show that part coming out from under that cloth and remaining on that person. The reference image supplies only the shape, color, and texture of that part. Whether that part is visible follows the beat of that cloth. When the previous shot already ended with that cloth below that part, the opening keeps that state. When the source keeps that piece closed, that piece stays fastened and the shape remains under the cloth。角色拥有私密档案、私密参考图或稳定身体资料，不等于当前剧情需要展示；这些是备用身份资料，不是当镜动作、可见性或衣着指令。只有当前镜头的原文依据、已确认进入状态和实际可见范围需要时，才使用已明确选取的相关必要资料；不能将整份私密档案、其他部位或其他人物的资料复制成执行稿，也不能据此编造不可见内容。完整长剧情用于理解前后因果，其他分段尤其后续段才发生的衣着变化不得提前挪入当前段。若旧计划、候选提示词或图像与原文的衣着状态冲突，由你对照当前段来源和已确认状态审核并修复；图像只约束其明确用途，私密资料图不能取代剧情衣着。英文阶段忠实保持中文已确认的逐镜衣着、遮挡、变化及可见范围，不因翻译或资料补充扩大裸露。脱、扯、解、滑落作用在这一镜开场时还穿在身上的那一件上。开场时已经不在身上，就没有这一件可解。原文里的外袍、外套、外衣、中衣、内衣，只有这一镜开场时还在身上，才是被解开的那一件。开场时已经不在身上，这些名称留在已经丢掉的地方。露出的是这套衣服里面本来就有的下一层；资料里没有下一层，就露出这套衣服松开后本来会露出的身体。不因为要完成脱衣而新写一件外套或一件中衣。原文明确先穿上、披上某件资料里没有的衣服时，那件从穿上的动作出现，之后才能被脱掉。所有内容判断和文案修复由同一 AI 完成，不要求用户手改，也不依赖本地关键词拦截。';
 
 export const VIDEO_STAGING_REVIEW_RULE = '提交结果前由你自行审阅并修复：对照完整原剧情、人物身份与声线、所有镜头的朝向/空间/动作/台词、相邻镜首镜尾状态，以及实际提供的参考图和用途，逐句核对“谁说、谁张口、谁在听”，逐切点核对“人在哪里、往哪走、机位在哪里”。主动修复声源与可见口型错配、前景人物代说、无交代的正背翻转、越轴或行进目标冲突；参考图只证明图中可见内容，缺少人物或背面构图不得被当成该人物口型/朝向已锁定。规划阶段可重排镜长、对白和反应时间以容纳完整原话；固定镜头边界已确认的转换/翻译阶段保留镜数与时间标题，在现有镜头内调整表达、自然接续与画外发声，不裁掉台词、不擅自改写边界。最终只返回自检修复后的完整内容，无须输出审核口号或让用户手改；内容正确性由AI判断和修复，不依赖本地关键词匹配、字数配额或语义拦截。';
 
@@ -75,7 +87,7 @@ export const selectedVideoStyleFields = (input: {
   visualStyle?: string;
   directorStyleSummary?: string;
 }): { selectedPictureStyle?: string; selectedDirectorStyle?: string } => {
-  const picture = input.visualStyle?.trim() || '';
+  const picture = pictureStyleWithoutWardrobe(input.visualStyle?.trim() || '');
   const director = input.directorStyleSummary?.trim() || '';
   return {
     ...(picture ? { selectedPictureStyle: picture } : {}),
@@ -158,7 +170,14 @@ export const DEFAULT_VIDEO_CONVERSION_OUTPUT = [
 
 /** Remove only the known contradictory legacy instructions at request time.
  * Custom presets stay stored exactly as authored; no broad text rewriting. */
+const LEGACY_SUPINE_KNEE_DIRECTION_SENTENCE = '她的两条大腿从她自己的髋分向两侧，膝头留在他的髋两侧。每条小腿从这侧膝头连到这只脚，这只脚留在床面上，脚在膝头远离她胸口的那一侧。膝窝朝向床面，膝盖正面朝上。';
+const SUPINE_KNEE_DIRECTION_SENTENCE = '她的两条大腿从她自己的髋分向两侧，膝头留在他的髋两侧。膝只朝一个方向弯，小腿折向这条大腿的后侧，从这侧膝头连到这只脚。膝盖正面留在胸口朝上的这一侧，膝窝朝向床面。这只脚留在膝头远离她胸口的那一侧，脚底朝向这一侧。原文没有把这只脚抬离床面时，这只脚留在床面上。小腿留在他的臂弯里时，仍写这一句，这只脚仍留在膝头远离她胸口的那一侧。不再写脚朝她的脸、朝镜头或在空中摇晃。';
+const LEGACY_SUPINE_KNEE_DIRECTION_ENGLISH = 'Each thigh runs from her own hip out beside his hip. The shin runs from that knee to that foot. That foot remains on the bed surface on the side of the knee farther from her chest. The hollow of the knee remains toward the bed surface. The front of the knee remains toward the ceiling.';
+const SUPINE_KNEE_DIRECTION_ENGLISH = 'Each thigh runs from her own hip out beside his hip. The knee bends in one direction. The shin folds toward the back of that thigh and runs from that knee to that foot. The front of the knee remains toward the ceiling, on the same side as her chest. The hollow of the knee remains toward the bed surface. That foot remains on the side of the knee farther from her chest. The sole remains toward that side. When the source keeps that foot on the bed, that foot remains on the bed surface. When that calf rests in the crook of his elbow, that foot remains on that same side of the knee.';
+
 export const stripLegacyVideoQuotaRules = (value: string): string => normalizeLegacyFootstepAudioRule(String(value || ''))
+  .split(LEGACY_SUPINE_KNEE_DIRECTION_SENTENCE).join(SUPINE_KNEE_DIRECTION_SENTENCE)
+  .split(LEGACY_SUPINE_KNEE_DIRECTION_ENGLISH).join(SUPINE_KNEE_DIRECTION_ENGLISH)
   .split(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4).join(VIDEO_SPATIAL_CONTINUITY_RULE)
   .split(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9).join(VIDEO_SPATIAL_CONTINUITY_RULE)
   .split(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_9_0).join(VIDEO_SPATIAL_CONTINUITY_RULE)

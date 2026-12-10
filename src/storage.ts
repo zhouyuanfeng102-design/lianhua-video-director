@@ -28,7 +28,7 @@ import { normalizeVideoTransportImage, VIDEO_TRANSPORT_IMAGE_INVALID } from './v
   VideoSequencePlan,
   VisionApiProfile
 } from './types';
-import { repairSequencePlanResults } from './appEffects';
+import { healShiftedSequenceLinks, repairSequencePlanResults } from './appEffects';
 import { normalizeCharacterDossier } from './characterDossierPolicy';
 import { normalizeCharacterVoiceProfile } from './characterVoiceProfile';
 import { normalizeComfyUIImageConfig } from './comfyui';
@@ -63,6 +63,7 @@ import {
   VIDEO_CONVERSION_FORMAT_RULE,
   VIDEO_CONVERSION_STORY_RULE,
   VIDEO_CAUSALITY_OUTPUT_RULE,
+  LEGACY_VIDEO_DIALOGUE_RULE,
   VIDEO_DIALOGUE_RULE,
   VIDEO_DIALOGUE_STAGING_RULE,
   LEGACY_VIDEO_DIALOGUE_STAGING_RULE_V1_7_0,
@@ -179,6 +180,7 @@ const QUIET_AUDIO_PROMPT_RULES_SCHEMA_VERSION = 21;
 const LEGACY_STORY_DRIVEN_AUDIO_PROMPT_RULE = "环境层只写本镜有实际声源依据且叙事必要的声音；未指定时写“无”，仅无事件的背景近静音，不是整条音轨静音。不要因林地、室内、雨景或无配乐自动补连续底噪、房间底声、嘶声、白噪声，也不要用持续、低响或渐强的谷风、环境风、灵泉、溪流等环境声填满镜头及全局声景。动作音效按镜头距离、动作力度、声源距离和叙事重要性自然呈现，不为每个小动作配声，不要求每个真实接触都单列音效。只为实际可听且必要的脚步、碰撞等关键事件配声，按原时序用相对本镜开始的“第Xs”绑定实际动作时刻；必要脚步和碰撞不能因无配乐或背景近静音一律删除，普通抬头、转身、注视、轻扶或姿势变化不自动添加衣料摩擦、衣物破风或呼吸声。亲吻不强制每次都有独立音效：中景轻吻可以非常轻、甚至几乎听不见，也可以不单列吻声；近景同样服从实际力度，不突出“啵”、夸张唇部弹响或贴麦口部声，不渲染成 ASMR。只有原剧情明确要求可听吻声或本镜确有必要时，才以符合距离的自然短促轻触声同步接触，不能把“轻吻”自动升级为响亮吻声。未发生、只是靠近、想吻或差点吻不能加吻声。不自动添加持续呼吸、ASMR或摩擦声；没有画面动作就不补对应动作音。无剧情音乐依据时默认无配乐；当剧情本身出现明确的情绪转折或戏剧节点（例如危险/冲突升级、追逐或战斗、揭示与悬念、离别/失去/回忆、亲密关系推进、胜利或结果收束）且画面需要音乐帮助表达时，AI应根据时代、场景和情绪选择一种简洁贴合的背景音乐；只在该节点有叙事作用的镜头加入，不能因为场景名称、天气、普通走动或任意动作凭空加配乐。剧情平稳、对白与实际声音已足够，或无法判断音乐作用时继续写“无配乐”。用户明确“无/不要/禁止配乐”始终优先。自动选择的配乐不得喧宾夺主：稀疏、极低音量、比对白前景至少低 8–12 dB 并远离前景；对白或关键动作声出现时主动压低到近静音，绝不能盖过人声。用户或剧情明确要求的背景音乐必须保留，作为低音量背景并让位于对白与关键动作声，不得擅自添加或强行删除配乐。";
 /** Public only for migration tests and diagnostics; never use for new prompts. */
 export const LEGACY_AUDIO_PROMPT_RULE_V0_6_3 = LEGACY_STORY_DRIVEN_AUDIO_PROMPT_RULE;
+const LEGACY_EXPLICIT_MUSIC_AUDIO_RULE = `${LEGACY_STORY_DRIVEN_AUDIO_PROMPT_RULE.slice(0, LEGACY_STORY_DRIVEN_AUDIO_PROMPT_RULE.indexOf('无剧情音乐依据时默认无配乐'))}默认无配乐；用户或剧情明确要求的背景音乐必须保留，作为低音量背景并让位于对白与关键动作声，不得擅自添加或强行删除配乐。`;
 
 // Migration fingerprint only: never send this retired forced-foley rule to a model.
 const LEGACY_FORCED_KISS_AUDIO_RULE = '环境层只写本镜有实际声源依据且叙事必要的声音；未指定时写“无”，仅无事件的背景近静音，不是整条音轨静音。不要因林地、室内、雨景或无配乐自动补连续底噪、房间底声、嘶声、白噪声，也不要用持续、低响或渐强的谷风、环境风、灵泉、溪流等环境声填满镜头及全局声景。对白与有可见动作依据的脚步、接触、碰撞等动作声保留原时序且清楚可辨，不把动作音压成不可闻；画面明确发生亲吻（包括唇触脸颊、额头或嘴唇）时，在唇部实际接触时刻同步细微、短促、可辨识的轻吻声或唇接触声，不能以背景近静音为由删除，也不能只用含糊的“极轻接触声”代替吻声。未发生、只是靠近、想吻或差点吻不能加吻声。不得因没有配乐、静止、靠近或普通转头凭空补声音，不自动添加持续呼吸、ASMR或摩擦声；没有画面动作就不补对应动作音。默认无配乐；用户或剧情明确要求的背景音乐必须保留，作为低音量背景并让位于对白与关键动作声，不得擅自添加或强行删除配乐。';
@@ -661,6 +663,14 @@ const LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0: ConverterPreset = {
   version: '1.4.0',
   updatedAt: 0,
 };
+const LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0_REQUIRED_DIALOGUES: ConverterPreset = {
+  ...LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0,
+  systemPrompt: LEGACY_DEFAULT_VIDEO_CONVERSION_SYSTEM_V1_4_0
+    .split(VIDEO_DIALOGUE_RULE)
+    .join(LEGACY_VIDEO_DIALOGUE_RULE)
+    .replace(AUDIO_PROMPT_RULE, LEGACY_EXPLICIT_MUSIC_AUDIO_RULE),
+  updatedAt: 0,
+};
 
 const LEGACY_TIMELINE_RULE_SET_V1_2_0: RuleSet = {
   ...legacyFactoryTimelineRuleSet,
@@ -668,6 +678,13 @@ const LEGACY_TIMELINE_RULE_SET_V1_2_0: RuleSet = {
   continuityRules: VIDEO_SCENE_STYLE_RULE,
   outputRules: [VIDEO_DIALOGUE_RULE, AUDIO_PROMPT_RULE].join('\n'),
   version: '1.2.0',
+  updatedAt: 0,
+};
+// Shipped before the dialogue sentence moved from requiredDialogues to
+// sourceStoryContent. The on/off switch is not part of this fingerprint.
+const LEGACY_TIMELINE_RULE_SET_V1_2_0_REQUIRED_DIALOGUES: RuleSet = {
+  ...LEGACY_TIMELINE_RULE_SET_V1_2_0,
+  outputRules: [LEGACY_VIDEO_DIALOGUE_RULE, LEGACY_EXPLICIT_MUSIC_AUDIO_RULE].join('\n'),
   updatedAt: 0,
 };
 
@@ -715,7 +732,7 @@ export const legacyVideoConversionFactoryPresets = {
     legacyFactoryTimelineRuleSet, LEGACY_TIMELINE_RULE_SET_V1_0_0,
     LEGACY_H3_TIMELINE_RULE_SET, LEGACY_CONTINUOUS_TIMELINE_RULE_SET,
     LEGACY_FORCED_KISS_TIMELINE_RULE_SET, LEGACY_EARLY_QUIET_TIMELINE_RULE_SET,
-    LEGACY_TIMELINE_RULE_SET_V1_2_0, LEGACY_TIMELINE_RULE_SET_V1_3_0,
+    LEGACY_TIMELINE_RULE_SET_V1_2_0, LEGACY_TIMELINE_RULE_SET_V1_2_0_REQUIRED_DIALOGUES, LEGACY_TIMELINE_RULE_SET_V1_3_0,
   ].map(freezeLegacyRuleSetAudio),
   converterPresets: [
     legacyFactoryUnifiedVideoConverter, LEGACY_UNIFIED_VIDEO_CONVERTER_V1_0_0,
@@ -723,6 +740,7 @@ export const legacyVideoConversionFactoryPresets = {
     LEGACY_H3_UNIFIED_VIDEO_CONVERTER, LEGACY_CONTINUOUS_UNIFIED_VIDEO_CONVERTER,
     LEGACY_FORCED_KISS_UNIFIED_VIDEO_CONVERTER, LEGACY_EARLY_QUIET_UNIFIED_VIDEO_CONVERTER,
     LEGACY_UNIFIED_VIDEO_CONVERTER_V1_3_0, LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0,
+    LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0_REQUIRED_DIALOGUES,
     LEGACY_UNIFIED_VIDEO_CONVERTER_V1_5_0,
   ].map(freezeLegacyConverterAudio),
 };
@@ -889,7 +907,7 @@ export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_3: StoryExpansionPreset = {
   updatedAt: 0,
 };
 
-export const defaultStoryExpansionPresets: StoryExpansionPreset[] = [{
+export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_4: StoryExpansionPreset = {
   ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_3,
   systemPrompt: LEGACY_STORY_EXPANSION_GENERAL_V1_5_3.systemPrompt
     .replace(
@@ -901,6 +919,21 @@ export const defaultStoryExpansionPresets: StoryExpansionPreset[] = [{
       '她的嘴唇留在这根肉棒上，沿着这根肉棒移到他的腹股沟，舌面留在肉棒下面；头再退回，嘴唇仍留在这根肉棒上。',
     ),
   version: '1.5.4',
+  updatedAt: 0,
+};
+
+export const defaultStoryExpansionPresets: StoryExpansionPreset[] = [{
+  ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_4,
+  systemPrompt: LEGACY_STORY_EXPANSION_GENERAL_V1_5_4.systemPrompt
+    .replace(
+      '她的嘴唇留在这根肉棒上，沿着这根肉棒移到他的腹股沟，舌面留在肉棒下面；头再退回，嘴唇仍留在这根肉棒上。',
+      '含入时三句里按剧情选一句：她的嘴唇留在这根肉棒上，沿着这根肉棒移到他的腹股沟；舌面留在肉棒下面；含住并看向他。他的肉棒连在他的腹股沟上。',
+    )
+    .replace(
+      '已经进入或含入、原文省掉了这一次时，补上这一次进出或这一次含入，不补高潮、射精或原文没有的人。进入了、抽插和含住写成这一次可见的进出。',
+      '已经进入或含入、原文省掉了连续过程时，按谁在动和已经写成的站位补两到四拍。已经连着的抽插、抽送或进出写成贯穿这一拍时间的短往复：髋沿身体轴走出一小段再回到贴合处，这一来一回在这一拍已经写下的时间里重复。她在他身上时髋一起一落并重复。后入时人留在她身后，用同一套短往复。停或磨留在相接处。第一次滑入仍只写一次。部位已经接触、剧情没有写忍住时，写大量白色、清澈、透亮的精液。先判断这一拍是体内、口交、射在原文写出的皮肤上，还是同一股已经离开之后。体内：精液从这名男性的龟头尿道口离开，留在穴内，这一股在阳根和小穴相交处留在茎身上，再顺着相交处旁边的皮肤往下。口交：精液从这名男性的龟头尿道口离开，积在舌面；原文写了唇角溢出才留到嘴唇和下巴。射在皮肤上：落点只用原文那一块。同一股已经离开的后一拍只写留在相交处或那块皮肤上、继续往下。亲吻和衣服还扣着时不写精液。不补原文没有的人和没有开始的进入。',
+    ),
+  version: '1.5.5',
   updatedAt: now(),
 }];
 
@@ -1206,6 +1239,9 @@ const isUntouchedLegacyStoryExpansionPreset = (candidate: unknown, includeV100: 
   if (LEGACY_STORY_EXPANSION_SEMANTIC_FIELDS.every(
     (field) => candidate[field] === LEGACY_STORY_EXPANSION_GENERAL_V1_5_3[field],
   )) return true;
+  if (LEGACY_STORY_EXPANSION_SEMANTIC_FIELDS.every(
+    (field) => candidate[field] === LEGACY_STORY_EXPANSION_GENERAL_V1_5_4[field],
+  )) return true;
   if (
     candidate.id === DEFAULT_STORY_EXPANSION_PRESET_ID
     && candidate.name === LEGACY_STORY_EXPANSION_GENERAL_V1_3_0.name
@@ -1220,7 +1256,7 @@ const isUntouchedLegacyStoryExpansionPreset = (candidate: unknown, includeV100: 
 };
 
 /**
- * Untouched v1.1.0/v1.2.0/v1.3.0/v1.4.0/v1.5.0/v1.5.1/v1.5.2/v1.5.3 defaults gain the current video-story template
+ * Untouched v1.1.0/v1.2.0/v1.3.0/v1.4.0/v1.5.0/v1.5.1/v1.5.2/v1.5.3/v1.5.4 defaults gain the current video-story template
  * even in schema-21 saves. Keep the existing pre-schema-13 v1.0.0 upgrade path;
  * a later user-restored v1.0.0 remains authoritative. No collection reset or
  * schema bump is needed, and all user edits/custom metadata remain untouched.
@@ -1505,12 +1541,26 @@ const migrateVideoConversionSourceRules = (
   const ruleFields: ReadonlyArray<keyof RuleSet> = [
     'id', 'name', 'description', 'mode', 'baseRules', 'continuityRules', 'outputRules', 'enabled', 'version',
   ];
+  const requiredDialogueTimeline = legacyVideoConversionFactoryPresets.ruleSets.find(
+    (legacy) => legacy.version === '1.2.0' && legacy.outputRules.startsWith('先依据 requiredDialogues'),
+  );
+  const isRequiredDialogueTimeline = (candidate: RuleSet): boolean => (
+    Boolean(requiredDialogueTimeline)
+    && isUntouchedBuiltInPreset(
+      { ...candidate, enabled: requiredDialogueTimeline!.enabled },
+      requiredDialogueTimeline!,
+      ruleFields,
+    )
+  );
   return {
-    ruleSets: ruleSets.map((rule) => (
-      isUntouchedV067FactoryRule(rule)
-        || legacyVideoConversionFactoryPresets.ruleSets.some((legacy) => isUntouchedBuiltInPreset(rule, legacy, ruleFields))
-        ? { ...currentTimelineRuleSet, updatedAt: now() } : rule
-    )),
+    ruleSets: ruleSets.map((rule) => {
+      const factoryMatch = isUntouchedV067FactoryRule(rule)
+        || legacyVideoConversionFactoryPresets.ruleSets.some((legacy) => isUntouchedBuiltInPreset(rule, legacy, ruleFields));
+      const keptSwitch = !factoryMatch && isRequiredDialogueTimeline(rule);
+      return factoryMatch || keptSwitch
+        ? { ...currentTimelineRuleSet, ...(keptSwitch ? { enabled: rule.enabled } : {}), updatedAt: now() }
+        : rule;
+    }),
     converterPresets: converterPresets.map((preset) => (
       isUntouchedV067FactoryConverter(preset)
         || legacyVideoConversionFactoryPresets.converterPresets.some((legacy) => isUntouchedBuiltInPreset(preset, legacy, converterPresetFields))
@@ -3215,7 +3265,7 @@ const normalizePersistedProject = (
     ])),
   }));
 
-  const normalizedProject = repairProjectSequenceResults(migrateLegacyProjectPromptLeaks(
+  const normalizedProject = healShiftedSequenceLinks(repairProjectSequenceResults(migrateLegacyProjectPromptLeaks(
     migrateRetiredAutomaticExtraRequirement({
       ...project,
       sourceDocuments,
@@ -3234,7 +3284,7 @@ const normalizePersistedProject = (
         project.id,
       ),
     }, migrateAutomaticExtraRequirement),
-  ));
+  )));
   return recoverInterruptedStoryReferenceRecognition(migrateProjectChapters(migrateLegacyStoryboardImageNames(normalizedProject)));
 };
 

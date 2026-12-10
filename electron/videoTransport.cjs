@@ -113,15 +113,21 @@ const createVideoTransport = ({
         // Full video-reference image downloads must not inherit the ordinary
         // text/JSON response budget. The selected model owns upload limits.
         const options = videoRequestOptions(payload, signal);
-        const requestBytes = options.body === undefined ? undefined : Buffer.byteLength(options.body);
-        const requestContentType = Object.entries(options.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
-        const fetched = await fetchWithLimit(payload.url, options,
-          payload.responseType === 'base64' ? Number.POSITIVE_INFINITY : undefined);
-        const contentType = fetched.response.headers.get('content-type') || '';
-        const responseType = payload.responseType === 'auto'
-          ? (/^(?:text\/|application\/(?:json|[\w.+-]*\+json))/iu.test(contentType) ? 'text' : 'base64')
-          : payload.responseType || 'text';
-        return { status: fetched.response.status, ...encodeResponse(fetched.bytes, responseType, contentType), requestBytes, requestContentType };
+        const timeoutMs = Number(payload.timeoutMs);
+        const timer = Number.isFinite(timeoutMs) && timeoutMs > 0
+          ? setTimeout(() => requests.get(String(payload.requestId))?.controller.abort(), timeoutMs)
+          : undefined;
+        try {
+          const requestBytes = options.body === undefined ? undefined : Buffer.byteLength(options.body);
+          const requestContentType = Object.entries(options.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
+          const fetched = await fetchWithLimit(payload.url, options,
+            payload.responseType === 'base64' ? Number.POSITIVE_INFINITY : undefined);
+          const contentType = fetched.response.headers.get('content-type') || '';
+          const responseType = payload.responseType === 'auto'
+            ? (/^(?:text\/|application\/(?:json|[\w.+-]*\+json))/iu.test(contentType) ? 'text' : 'base64')
+            : payload.responseType || 'text';
+          return { status: fetched.response.status, ...encodeResponse(fetched.bytes, responseType, contentType), requestBytes, requestContentType };
+        } finally { clearTimeout(timer); }
       });
     },
     cancel(requestId, owner) {

@@ -17,6 +17,8 @@ export interface VideoDesktopRequest {
   bodyEncoding?: 'utf8' | 'base64';
   multipart?: { fields?: Record<string, string> | Array<{ name: string; value: string }>; files: Array<{ fieldName?: string; name?: string; fileName: string; dataUrl: string }> };
   responseType?: 'text' | 'base64' | 'auto';
+  /** Status queries must not wait forever. Uploads and downloads omit this. */
+  timeoutMs?: number;
 }
 export interface VideoDesktopProgressEvent { watchId: string; type: 'message' | 'connected' | 'disconnected' | 'error'; data?: unknown; message?: string }
 export interface GeneratedMediaDownloadRequest {
@@ -141,6 +143,10 @@ export interface VideoGenerationDraft {
   references: VideoImageReference[];
   /** Defaults copied from a saved segment, so replacing them never consumes a manual override. */
   automaticStoryboardFrames?: { storyboardId: string; firstFrameAssetId?: string; lastFrameAssetId?: string };
+  /** Location pictures supplied by the previous segment's automatic defaults. */
+  automaticSceneReferenceAssetIds?: string[];
+  /** A saved single-segment image choice, including an explicitly empty selection. */
+  manualReferenceStoryboardId?: string;
   audioReferences?: VideoAudioReference[];
   videoReferences?: VideoMotionReference[];
   /** Request-local motion-reference prose, derived only from clips actually transmitted. */

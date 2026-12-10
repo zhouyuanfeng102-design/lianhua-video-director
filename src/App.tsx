@@ -235,7 +235,8 @@ import {
   type OfficialH3ProjectContext,
 } from "./officialPrompt";
 import { regenerateSequenceReferencePrompt } from "./sequenceReferencePrompt";
-import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, resealFollowingHandoffIfPreviousTailUnchanged, sequencePromptHandoffEvidence } from "./sequencePromptHandoff";
+import { buildSequencePromptHandoff, getSequencePromptHandoffStatus, resealFollowingHandoffIfPreviousTailUnchanged, retargetSequenceStoryboards, sequencePromptHandoffEvidence } from "./sequencePromptHandoff";
+import { retargetVideoTaskSegmentIndexes } from "./videoTailReference";
 import { generateSingleSegmentPrompt, getSingleSegmentReferences } from "./singleSegmentPrompt";
 import { listModelProfiles, type PromptDetailMode } from "./modelProfiles";
 import {
@@ -273,7 +274,7 @@ import {
 import { buildImagePromptIdentityContext } from "./imagePromptIdentityContext";
 import { landscapePropStates } from "./imageLocationScope";
 import { checkNovelAIReferenceImagePreflight } from "./novelai";
-import { checkStoryboardContinuity } from "./continuity";
+import { checkStoryboardContinuity, priorSegmentStoryText } from "./continuity";
 import {
   canUseNsfwPrivateProfileAssetForStoryboardShot,
   isNsfwPrivateProfileAsset,
@@ -4303,7 +4304,16 @@ export default function App() {
       const replaced = replaceSemanticSegmentSpan(
         live, selection.startIndex, count, drafts, drafts.map(() => createId("segment")),
       );
-      persistSequencePlan(replaced);
+      const savedPlan = { ...replaced, updatedAt: Date.now() };
+      setState((current) => {
+        const sequencePlans = current.project.sequencePlans.map((item) => item.id === planId ? savedPlan : item);
+        const project = { ...current.project, sequencePlans, updatedAt: savedPlan.updatedAt };
+        return { ...current, project: {
+          ...project,
+          storyboards: retargetSequenceStoryboards(project, savedPlan),
+          generationTasks: retargetVideoTaskSegmentIndexes(project.generationTasks, savedPlan),
+        } };
+      });
       setTotalDuration(replaced.totalDurationSec);
       setTotalDurationTouched(true);
       const firstId = replaced.segments[selection.startIndex]?.id || "";
@@ -8366,6 +8376,9 @@ export default function App() {
             await saveStateAsync(stateRef.current);
           },
           sequenceHandoff: requestHandoff?.context,
+          priorStoryContent: segmentForGeneration && override?.sequencePlanId
+            ? priorSegmentStoryText(stateRef.current.project.sequencePlans.find((item) => item.id === override.sequencePlanId)?.segments || [], segmentForGeneration.index)
+            : undefined,
           sequenceSegmentContext: semanticContext,
           sceneContext: buildVideoSceneContext({ board: convertedCandidate, locations: state.project.locations,
             scenes: state.project.scenes, assets: state.project.assets,
@@ -8536,6 +8549,9 @@ export default function App() {
         executionContext: videoPromptExecutionForStoryboard(snapshot.project, snapshot.settings, sourceBoard),
         onAiTranslationReview: () => { if (isCurrent()) notify("正在调用同一 API 对照完整中文校验并修复英文，主体与对白交给 AI 复核。"); },
         board: sourceBoard, context, sequenceHandoff: englishHandoff?.context,
+        priorStoryContent: sourceBoard.segmentIndex
+          ? priorSegmentStoryText(snapshot.project.sequencePlans.find((item) => item.id === sourceBoard.sequencePlanId)?.segments || [], sourceBoard.segmentIndex)
+          : undefined,
         sceneContext: buildVideoSceneContext({ board: sourceBoard, locations: snapshot.project.locations,
           scenes: snapshot.project.scenes, assets: snapshot.project.assets,
           references: getSingleSegmentReferences(sourceBoard, context), chapterId: sourceBoard.chapterId }),
@@ -8640,6 +8656,9 @@ export default function App() {
     try {
       notify("正在按新人物资料更新本段提示词；保留剧情、台词和镜头排时，并保存旧稿。");
       const result = await generateSingleSegmentPrompt({ board, context, reviewWithAi: true,
+        priorStoryContent: board.segmentIndex
+          ? priorSegmentStoryText(snapshot.project.sequencePlans.find((item) => item.id === board.sequencePlanId)?.segments || [], board.segmentIndex)
+          : undefined,
         executionContext: videoPromptExecutionForStoryboard(snapshot.project, snapshot.settings, board),
         sceneContext: buildVideoSceneContext({ board, locations: snapshot.project.locations,
           scenes: snapshot.project.scenes, assets: snapshot.project.assets,
@@ -8918,6 +8937,7 @@ export default function App() {
         buildSeedanceInput: (board) => buildOfficialSeedanceInput(stateRef.current.project, board),
         context: officialH3ContextForStoryboard(snapshot.project, generationBoard),
         sequenceHandoff: handoff?.context,
+        priorStoryContent: plan && segment ? priorSegmentStoryText(plan.segments, segment.index) : undefined,
         sequenceSegmentContext: plan && segment && isSemanticSequencePlan(plan) ? semanticSegmentSourceContext(plan, segment) : undefined,
         converter: snapshot.converterPresets.find((entry) => entry.id === sourceBoard.converterPresetId && entry.enabled)
           || snapshot.converterPresets.find((entry) => entry.id === converterId && entry.enabled),
@@ -9070,6 +9090,7 @@ export default function App() {
       if (!isRequestCurrent()) return false;
       refreshedOfficialBoard = await regenerateSequenceReferencePrompt({
         sequenceHandoff: requestHandoff?.context,
+        priorStoryContent: priorSegmentStoryText(plan.segments, segment.index),
         sequenceSegmentContext: isSemanticSequencePlan(plan) ? semanticSegmentSourceContext(plan, segment) : undefined,
         sceneContext: buildVideoSceneContext({ board: sourceBoard, locations: snapshot.project.locations,
           scenes: snapshot.project.scenes, assets: snapshot.project.assets,
@@ -16462,7 +16483,7 @@ function DirectorView(ctx: AppContext) {
                         {activeSequenceHandoff && <span aria-label="本段文本衔接状态" title={activeSequenceHandoff.issue}>{activeSequenceHandoff.label}</span>}
                         {activeSequenceSegment.index > 1 && <details className="sequence-text-handoff-details">
                           <summary>查看文字衔接依据 · 无需视频或尾帧</summary>
-                          <p>上段末尾约1–2秒仅用于读取动作与空间依据，不是重播时长。本段现有首镜默认0.00–0.50秒接续末端动作，0.50秒起推进本段内容，最长不超过0.80秒；不占用整个首镜，不重复已说对白，不增加段长。</p>
+                          <p>{generationPromptFormat === "seedance" ? "上段末尾约1–2秒提供衔接依据。本段首镜默认在0.00–0.50秒接续末端动作，最晚在0.80秒进入本段内容。" : "上段末镜提供开场时的人物位置、道具状态和动作进度。H3 从本段第 0 秒接着演，已完成的动作保留结果，进行中的动作从当前进度继续。"}</p>
                           {activeSequenceHandoffEvidence?.issue ? <p>{activeSequenceHandoffEvidence.issue}</p> : <pre>{activeSequenceHandoffEvidence?.context?.previousLastShot?.prompt || activeSequenceHandoffEvidence?.context?.previousFinalPrompt || "尚无上段最终提示词。"}</pre>}
                         </details>}
                         {activeSequenceSegment.index > 1 && <Button small variant="ghost" icon={<RefreshCw size={13} />}

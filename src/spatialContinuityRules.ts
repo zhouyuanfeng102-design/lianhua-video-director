@@ -72,7 +72,9 @@ export const NAMED_APPROACH_CAMERA_RULE = [
 ].join('\n');
 
 export const SCENE_STAGING_GENERATION_RULE = [
-  scopeBuiltinEyelineExamples(scopeBuiltinWalkingExamples(LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0)),
+  scopeBuiltinEyelineExamples(scopeBuiltinWalkingExamples(LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0))
+    .split('参考图只提供这一个身体的脸和衣服').join('参考图只提供这一个身体的脸和头发。这一镜的衣着写在人物身份里')
+    .split('The reference image keeps the face and clothes of that body').join('The reference image keeps the face and hair of that body. The identity sentence names the clothes of this shot'),
   "安排摄影前，分别确定同行者彼此的队形、沿路径的共同目的地、停点，以及每个人随事件推进的具名视线目标。‘某人侧后半步’描述同行者之间的位置，不能代替他们与目的地人物的关系。切镜从前镜退出状态承接。",
   NAMED_APPROACH_CAMERA_RULE,
 ].join('\n\n');

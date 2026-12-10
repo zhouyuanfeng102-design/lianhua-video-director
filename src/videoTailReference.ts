@@ -1,4 +1,4 @@
-import type { Project, ReferenceAsset, ReferenceRole, VideoGenerationTask, VideoSegment, VideoTaskApiConfig } from './types';
+import type { Project, ReferenceAsset, ReferenceRole, VideoGenerationTask, VideoSegment, VideoSequencePlan, VideoTaskApiConfig } from './types';
 import type { ComfyVideoWorkflowPreset, VideoBatchItemInput, VideoBatchTailPlacement, VideoGenerationBackend, VideoGenerationDraft, VideoImageReference } from './videoGenerationTypes';
 import { buildVideoApiBody } from './videoGenerationApi';
 import { videoBatchTailReferences } from './videoBatch';
@@ -356,6 +356,8 @@ export interface AutomaticVideoTailConfiguration {
   placement: VideoTailReferencePlacement;
   connectionScope: string;
   sequenceFingerprint: string;
+  /** Records the reference defaults in use when this placement was confirmed. */
+  sceneReferenceDefaults?: true;
   /** Absent keeps the original exact-last-frame path, with no vision request. */
   selectionMode?: 'ai-assisted';
   requireAiSelection?: true;
@@ -385,6 +387,37 @@ type AutomaticVideoTailContext = Omit<VideoTailReferencePlacementInput, 'referen
   project: Pick<Project, 'sequencePlans'>;
   sequencePlanId: string;
   selected: readonly AutomaticVideoTailCandidate[];
+};
+
+/** Saved videos keep their segment id. Only the displayed number moves, and only while the chain is still the real neighbor. */
+export const retargetVideoTaskSegmentIndexes = (
+  tasks: Project['generationTasks'], plan: VideoSequencePlan,
+): Project['generationTasks'] => {
+  const indexById = new Map(plan.segments.map((segment) => [segment.id, segment.index]));
+  let changed = false;
+  const next = tasks.map((task) => {
+    if (!videoTask(task) || task.sequencePlanId !== plan.id || !task.segmentId) return task;
+    const segmentIndex = indexById.get(task.segmentId);
+    if (segmentIndex == null || task.segmentIndex === segmentIndex) return task;
+    changed = true;
+    const snapshot = task.videoJob?.snapshot;
+    const source = snapshot?.draft.source;
+    const tail = snapshot?.previousTail;
+    const predecessorIndex = tail ? indexById.get(tail.predecessorSegmentId) : undefined;
+    const adjacent = predecessorIndex != null && segmentIndex === predecessorIndex + 1;
+    const previousTail = tail ? {
+      ...tail, segmentIndex, predecessorSegmentIndex: adjacent ? predecessorIndex! : segmentIndex - 1,
+    } : undefined;
+    return {
+      ...task, segmentIndex,
+      ...(snapshot ? { videoJob: { ...task.videoJob!, snapshot: {
+        ...snapshot,
+        ...(previousTail ? { previousTail } : {}),
+        draft: { ...snapshot.draft, ...(source ? { source: { ...source, segmentIndex } } : {}) },
+      } } } : {}),
+    };
+  });
+  return changed ? next : tasks;
 };
 
 export const videoTailSequenceFingerprint = (project: Pick<Project, 'sequencePlans'>, sequencePlanId: string): string =>

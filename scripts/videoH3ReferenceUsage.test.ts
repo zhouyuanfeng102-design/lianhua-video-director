@@ -313,13 +313,30 @@ test('实际前段末帧与批次预留在首镜具有相同职责，普通参�
     assert.ok(saved.prompt.includes(opening));
     assert.ok(nodesFor(saved).get('150') === saved.prompt);
     assert.equal(prepare(input, saved).draft.prompt, saved.prompt);
-    const waiting = { ...draft, references: draft.references.map((ref, index) =>
+    const general = { ...draft, references: draft.references.map((ref, index) =>
+      index === 0 ? { ...ref, role: 'general' as const } : ref) };
+    const fromTail = prepare(input, general).draft;
+    assert.ok(fromTail.prompt.includes(opening));
+    assert.match(fromTail.prompt, /^<Picture 1> (?:is the preceding clip’s final frame|是上一段成片的末帧)/mu);
+    assert.doesNotMatch(fromTail.prompt, /appearance only|只参考外观/u);
+    assert.deepEqual(fromTail.references, general.references);
+    const waiting = { ...general, references: general.references.map((ref, index) =>
       index === 0 ? { ...ref, assetId: 'reserved-pending-frame' } : ref) };
     const pending = prepareVideoH3ReferenceDraft(project, waiting, { backend: 'api', api, previousTailIndex: 0 }).draft;
-    assert.equal(pending.prompt, saved.prompt);
+    assert.equal(pending.prompt, fromTail.prompt);
+    const single = `integrated_multimodal_description:\n${input.action}\n\noverall_soundscape: N/A\nnon_diegetic_music: N/A`;
+    const legacy = { ...draft, prompt: single, references: [draft.references[0]], h3ReferenceBinding: {
+      version: 1 as const, projectId: project.id, sourceLanguage: language, basePrompt: single, renderedPrompt: single,
+      identities: { version: 1 as const, characters: [] },
+    } };
+    const unmarked = prepare(input, legacy).draft;
+    assert.ok(unmarked.prompt.startsWith(`integrated_multimodal_description:\n${opening.split('\n')[1]}`));
+    assert.ok(unmarked.prompt.endsWith(single.slice(single.indexOf(input.action))));
+    assert.equal(prepare(input, unmarked).draft.prompt, unmarked.prompt);
     assert.equal(prepare(input, { ...draft, reuseTaskId: 'frozen' }).draft.prompt, draft.prompt);
     tail.sourceVideoAssetId = 'unrelated-video';
     assert.equal(prepare(input).draft.prompt.includes(opening), false);
+    assert.match(prepare(input, general).draft.prompt, /appearance only|只参考外观/u);
   }
 });
 

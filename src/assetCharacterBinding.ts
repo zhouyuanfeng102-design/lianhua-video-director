@@ -85,17 +85,11 @@ export const assetReferenceEntityOwners = (project: Project, asset: ReferenceAss
   ];
 };
 
-/** Current image associations are derived from binding authority, not the
- * immutable entity asset lists. Invalid or duplicated records count nowhere. */
-export const assetReferenceEntityImageCounts = (
-  project: Project,
-): Record<AssetReferenceEntityBinding['kind'], Map<string, number>> => {
-  const counts = { character: new Map<string, number>(), location: new Map<string, number>(), prop: new Map<string, number>() };
+/** Index immutable project collections once when looking up many images. */
+export const createAssetReferenceOwnerLookup = (project: Project) => {
   const assetCounts = new Map<string, number>();
-  const uniqueAssets = new Map<string, ReferenceAsset>();
   for (const asset of project.assets) {
     assetCounts.set(asset.id, (assetCounts.get(asset.id) || 0) + 1);
-    if (!uniqueAssets.has(asset.id)) uniqueAssets.set(asset.id, asset);
   }
 
   const indexEntities = <T extends Character | Location | Prop>(entities: readonly T[]) => {
@@ -135,7 +129,7 @@ export const assetReferenceEntityImageCounts = (
     const owners = (kind === 'character' ? characters : kind === 'location' ? locations : props).assetIdsByAsset.get(assetId);
     return owners ? [...owners] : [];
   };
-  const ownersForAsset = (asset: ReferenceAsset): AssetReferenceEntityOwner[] => {
+  return (asset: ReferenceAsset): AssetReferenceEntityOwner[] => {
     if (!isAssetCharacterBindingImage(asset) || assetCounts.get(asset.id) !== 1) return [];
     const binding = normalizeAssetReferenceEntityBinding(asset.referenceEntityBinding);
     if (binding !== undefined) return binding ? exactOwners(binding.kind, [binding.entityId]) : [];
@@ -180,9 +174,16 @@ export const assetReferenceEntityImageCounts = (
       ...otherOwners('prop'),
     ];
   };
+};
 
-  for (const [assetId, asset] of uniqueAssets) {
-    if (assetCounts.get(assetId) !== 1) continue;
+/** Current image associations are derived from binding authority, not the
+ * immutable entity asset lists. Invalid or duplicated records count nowhere. */
+export const assetReferenceEntityImageCounts = (
+  project: Project,
+): Record<AssetReferenceEntityBinding['kind'], Map<string, number>> => {
+  const counts = { character: new Map<string, number>(), location: new Map<string, number>(), prop: new Map<string, number>() };
+  const ownersForAsset = createAssetReferenceOwnerLookup(project);
+  for (const asset of project.assets) {
     for (const { kind, entity } of ownersForAsset(asset)) {
       counts[kind].set(entity.id, (counts[kind].get(entity.id) || 0) + 1);
     }
