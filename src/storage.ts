@@ -2516,7 +2516,10 @@ const migrateLegacyRevisionPrompts = (
     };
     // The revised canonical prompt invalidates Seedance too. Omit the optional
     // field, matching normal storage normalization, so a second pass is stable.
-    if (canonicalRevisionChanged) delete migratedRevision.seedance25Output;
+    if (canonicalRevisionChanged) {
+      delete migratedRevision.seedance25Output;
+      delete migratedRevision.modelPromptOutputs;
+    }
     return migratedRevision;
   });
   return { value: changed ? value : incoming, changed };
@@ -2580,6 +2583,7 @@ const migrateLegacyStoryboardPrompts = (
   };
   if (currentPromptChanged || targetOutputHasLeak) delete value.targetOutput;
   if (currentPromptChanged && Object.prototype.hasOwnProperty.call(value, 'seedance25Output')) delete value.seedance25Output;
+  if (currentPromptChanged && Object.prototype.hasOwnProperty.call(value, 'modelPromptOutputs')) delete value.modelPromptOutputs;
   return { original: incoming, value, changed: true };
 };
 
@@ -3123,6 +3127,35 @@ const normalizePersistedProject = (
       ...(seedanceHandoff?.promptFormat === 'seedance' ? { sequencePromptHandoff: seedanceHandoff } : {}),
     };
   };
+  const normalizeModelPromptOutputs = (value: unknown): Record<string, any> | undefined => {
+    if (!isRecord(value)) return undefined;
+    const normalized: Record<string, any> = {};
+    for (const format of ['wan3', 'happywan'] as const) {
+      const output = value[format];
+      if (!isRecord(output) || output.targetId !== format
+        || typeof output.promptZh !== 'string' || !output.promptZh.trim()
+        || typeof output.sourceFingerprint !== 'string' || !output.sourceFingerprint) continue;
+      const handoff = normalizeSequencePromptHandoffStamp(output.sequencePromptHandoff);
+      normalized[format] = {
+        targetId: format,
+        promptZh: output.promptZh,
+        ...(typeof output.promptEn === 'string' && output.promptEn ? { promptEn: output.promptEn } : {}),
+        durationSec: typeof output.durationSec === 'number' && Number.isFinite(output.durationSec) && output.durationSec > 0
+          ? output.durationSec : 30,
+        sourceFingerprint: output.sourceFingerprint,
+        ...(typeof output.boardSourceFingerprint === 'string' && output.boardSourceFingerprint
+          ? { boardSourceFingerprint: output.boardSourceFingerprint } : {}),
+        referenceManifest: Array.isArray(output.referenceManifest) ? output.referenceManifest : [],
+        warnings: Array.isArray(output.warnings) ? output.warnings.filter((item): item is string => typeof item === 'string') : [],
+        generatedAt: typeof output.generatedAt === 'number' && Number.isFinite(output.generatedAt) ? output.generatedAt : 0,
+        entityId: typeof output.entityId === 'string' ? output.entityId : '',
+        ...(typeof output.englishSourceFingerprint === 'string' ? { englishSourceFingerprint: output.englishSourceFingerprint } : {}),
+        ...(typeof output.englishError === 'string' && output.englishError ? { englishError: output.englishError } : {}),
+        ...(handoff?.promptFormat === format ? { sequencePromptHandoff: handoff } : {}),
+      };
+    }
+    return Object.keys(normalized).length ? normalized : undefined;
+  };
 
   const storyboards = projectArray(
     incoming.storyboards,
@@ -3131,8 +3164,9 @@ const normalizePersistedProject = (
     // Pull this field out before spreading the saved board. Otherwise an
     // invalid persisted value survives whenever normalization returns
     // undefined, because the original `...board` field is copied first.
-    const { seedance25Output: rawSeedance25Output, sceneStaging: rawSceneStaging, ...boardFields } = board;
+    const { seedance25Output: rawSeedance25Output, modelPromptOutputs: rawModelPromptOutputs, sceneStaging: rawSceneStaging, ...boardFields } = board;
     const seedance25Output = normalizeSeedance25Output(rawSeedance25Output);
+    const modelPromptOutputs = normalizeModelPromptOutputs(rawModelPromptOutputs);
     const hasSourceIds = Array.isArray(board.sourceSceneIds);
     const incomingSourceIds = hasSourceIds
       ? board.sourceSceneIds.filter((id: unknown): id is string => typeof id === 'string')
@@ -3212,12 +3246,14 @@ const normalizePersistedProject = (
         : {}),
       ...(typeof board.targetModelId === 'string' ? { targetModelId: board.targetModelId } : {}),
       ...(seedance25Output ? { seedance25Output } : {}),
+      ...(modelPromptOutputs ? { modelPromptOutputs } : {}),
       ...(Array.isArray(board.revisions) ? {
         revisions: board.revisions.map((revision: any) => {
           // Apply the same discard rule to revision snapshots. A malformed
           // value must not leak back through the revision spread.
-          const { seedance25Output: rawRevisionSeedance25Output, ...revisionFields } = isRecord(revision) ? revision : {};
+          const { seedance25Output: rawRevisionSeedance25Output, modelPromptOutputs: rawRevisionModelPromptOutputs, ...revisionFields } = isRecord(revision) ? revision : {};
           const normalizedRevisionSeedance25Output = normalizeSeedance25Output(rawRevisionSeedance25Output);
+          const normalizedRevisionModelPromptOutputs = normalizeModelPromptOutputs(rawRevisionModelPromptOutputs);
           return {
             ...revisionFields,
             officialPromptZh: typeof revision?.officialPromptZh === 'string' ? revision.officialPromptZh : '',
@@ -3241,6 +3277,7 @@ const normalizePersistedProject = (
               : {}),
             ...(typeof revision?.targetModelId === 'string' ? { targetModelId: revision.targetModelId } : {}),
             ...(normalizedRevisionSeedance25Output ? { seedance25Output: normalizedRevisionSeedance25Output } : {}),
+            ...(normalizedRevisionModelPromptOutputs ? { modelPromptOutputs: normalizedRevisionModelPromptOutputs } : {}),
           };
         }),
       } : {}),

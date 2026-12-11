@@ -4,15 +4,15 @@
 
 从小说与剧情出发，整理人物、场景、连续分镜和视频提示词的工作台，提供 Windows 便携版和 Android 手机 APK。
 
-当前版本 **6.0.1** · 2026-12-10 · Windows x64 / Android
+当前版本 **6.0.3** · 2026-12-11 · Windows x64 / Android
 
 ## 下载与使用
 
 ### [⬇ 下载 Windows EXE / Android APK](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest)
 
-[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest) · [本版更新说明](docs/releases/发布说明-6.0.1.md) · [安卓安装说明](docs/android-install.md) · [反馈问题](https://github.com/zhouyuanfeng102-design/lianhua-video-director/issues)
+[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest) · [本版更新说明](docs/releases/发布说明-6.0.3.md) · [安卓安装说明](docs/android-install.md) · [反馈问题](https://github.com/zhouyuanfeng102-design/lianhua-video-director/issues)
 
-1. 电脑下载 `莲华视频导演台-6.0.1-便携版.exe`，放在可写入的文件夹里双击运行。安卓手机下载 `莲华视频导演台-6.0.1-安卓版.apk` 后安装。
+1. 电脑下载 `lianhua-video-director-6.0.3-windows-x64-portable.exe`，放在可写入的文件夹里双击运行。安卓手机下载 `lianhua-video-director-6.0.3-android.apk` 后安装。
 2. 在“API 设置”配置需要使用的文本、图片或视频服务。
 3. 导入 TXT / Markdown 分章原文或手动新建章节，选择章节后解析剧情，再进入导演台生成、编辑和导出提示词。导入不会自动调用 API 批量解析全书。
 
@@ -45,7 +45,19 @@
 - **自定义生视频**：在视频导演台的第三个模式页签自己选图、填写原文提示词，选择视频 API、RunningHub 云端、已适配网页或 ComfyUI 工作流；草稿独立保存，结果全部入库。
 - **项目与资产管理**：管理图片、视频和音频，保存项目包、备份资料并导出提示词。
 
-## 最新更新 · v6.0.1
+## 最新更新 · v6.0.3
+
+新生成的视频提示词会根据剧情延续每个人的衣着状态。同镜头里有人仍穿着原本的服装、有人已更换衣着时，分别按各自的状态写。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.3.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.2
+
+提示词导演台可生成 MiniMax H3、Seedance、Wan 3.0 和 HappyWan。默认仍是 MiniMax H3。各格式中英文稿分别保存，可在结果栏查看、复制或送到视频导演台。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.2.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.1
 
 写稿时先判断这一拍是体内、口交、射在原文写出的皮肤上，还是同一股已经离开之后。体内的精液从阳根顶部龟头的尿道口离开，留在穴内，并在阳根和小穴相交处留在茎身上。口交仍从这一处尿道口离开。已保存的成片和提示词不改。
 

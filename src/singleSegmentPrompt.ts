@@ -4,7 +4,7 @@ import { characterVoiceIdentityFacts } from './characterVoiceFacts';
 import { combineSpokenVoice, groundedVoiceDescription, uniqueSpokenNameIds } from './spokenVoiceIdentity';
 import { applyConvertedPromptToShots, canonicalDialogueFieldRange, parseMasterTimelinePrompt, replaceCanonicalDialogueField } from './masterTimeline';
 import { extractSourceDialogues, sanitizeContinuityState } from './promptEngine';
-import { anchorWithoutWornClothes, continuityLockForOpeningClothing, openingClothingFromPriorStory } from './continuity';
+import { anchorWithoutWornClothes, appearanceWithoutWornClothes, continuityLockForOpeningClothing, openingClothingFromPriorStory } from './continuity';
 import { getPromptDialogues } from './promptDialogueLanguage';
 import {
   applyOfficialH3Prompt,
@@ -78,6 +78,13 @@ import {
   translateSeedancePromptToEnglish,
   type OfficialSeedancePromptInput,
 } from './seedancePrompt';
+import {
+  generateModelBilingualOutput,
+  getModelPromptSourceFingerprint,
+  translateModelPromptToEnglish,
+  type ModelPromptPromptInput,
+} from './modelPromptOutput';
+import type { ModelPromptFormat, ModelPromptOutput } from './types';
 
 export type SingleSegmentPromptStage = 'convert' | 'review' | 'translate';
 export interface SingleSegmentPromptTransport {
@@ -90,11 +97,13 @@ export interface SingleSegmentPromptTransport {
 export interface GenerateSingleSegmentPromptInput {
   board: Storyboard;
   /** Select the derived format before conversion; old callers keep H3. */
-  targetPromptFormat?: 'h3' | 'seedance';
+  targetPromptFormat?: 'h3' | 'seedance' | 'wan3' | 'happywan';
   /** Request-only facts about the actual selected connection, not story authority. */
   executionContext?: VideoPromptExecutionContext;
   /** Build from the qualified canonical checkpoint, never an H3 artifact. */
   buildSeedanceInput?: (board: Storyboard) => OfficialSeedancePromptInput;
+  /** Build model-neutral source evidence for a Wan 3.0 or HappyWan delivery. */
+  buildModelPromptInput?: (board: Storyboard, format: ModelPromptFormat) => ModelPromptPromptInput;
   /** Temporary source evidence only; never replaces the original provenance. */
   conversionDraft?: Storyboard;
   /** Read-only original provenance for an unedited, confirmed master slice. */
@@ -734,19 +743,12 @@ export async function generateSingleSegmentPrompt(
   input: GenerateSingleSegmentPromptInput,
 ): Promise<Storyboard> {
   const seedance = input.targetPromptFormat === 'seedance';
+  const modelFormat: ModelPromptFormat | undefined = input.targetPromptFormat === 'wan3' || input.targetPromptFormat === 'happywan'
+    ? input.targetPromptFormat : undefined;
   const handoffEvidence = input.sequenceHandoff && sequencePromptHandoffEvidence(input.sequenceHandoff);
   const handoffRule = seedance ? VIDEO_SEEDANCE_SEQUENCE_TEXT_HANDOFF_RULE : VIDEO_SEQUENCE_TEXT_HANDOFF_RULE;
   const identityCharacters = input.mode === 'translate-english' ? []
     : structuredClone((input.context.characters || []).filter((character) => !character.dossier?.archivedIntoCharacterId));
-  const openingClothing = openingClothingFromPriorStory(input.priorStoryContent || '', identityCharacters.map((character) => character.name));
-  const openingByName = new Map(openingClothing.map((item) => [item.name, item.opening]));
-  const identityClothingFields = (character: { name: string; outfit?: string; anchor?: string }) => {
-    const opening = openingByName.get(character.name);
-    return opening
-      ? { openingClothing: opening, anchor: anchorWithoutWornClothes(character.anchor || '') }
-      : { outfit: character.outfit, anchor: character.anchor };
-  };
-  const openingContinuityFacts = (lock: string) => continuityLockForOpeningClothing(lock, openingClothing, identityCharacters);
   const dossierRefresh = input.purpose === 'character-dossier-refresh';
   const actionRetiming = input.purpose === 'action-retiming';
   const regeneratesDossier = Boolean(input.board.characterDossierDirty) && (!input.purpose || input.purpose === 'initial')
@@ -775,7 +777,7 @@ export async function generateSingleSegmentPrompt(
       ? 'source-grounded-new-draft' : 'preserve-confirmed-source');
   const sourceDialogueAssignments = input.sequenceSegmentContext?.contentOverridden
     ? undefined : input.sequenceSegmentContext?.segment.semanticSource.dialogues;
-  const canAuthorDialogue = voiceFactScope === 'source-grounded-new-draft' && !seedance;
+  const canAuthorDialogue = voiceFactScope === 'source-grounded-new-draft' && !seedance && !modelFormat;
   const regenerateWithSpeech = segmentRegenerate && canAuthorDialogue && reviewWithAi && !input.skipConversion && !input.masterSource;
   const regenerationDirection = regenerateWithSpeech ? videoCreativeDirectionForBoard(input.board) : undefined;
   // Only an explicit scheduling operation can change an adopted time plan.
@@ -801,6 +803,22 @@ export async function generateSingleSegmentPrompt(
     ? input.sequenceSegmentContext.generationStoryContent ?? semanticSegmentStoryContent({
       ...input.sequenceSegmentContext.segment, contentOverridden: input.sequenceSegmentContext.contentOverridden,
     }) : undefined;
+  const openingClothing = openingClothingFromPriorStory(
+    input.priorStoryContent || '',
+    identityCharacters.map((character) => character.name),
+    semanticStoryContent || '',
+  );
+  const openingByName = new Map(openingClothing.map((item) => [item.name, item.opening]));
+  const identityClothingFields = (character: { name: string; outfit?: string; anchor?: string }) => {
+    const opening = openingByName.get(character.name);
+    return opening
+      ? { openingClothing: opening, anchor: anchorWithoutWornClothes(character.anchor || '') }
+      : { outfit: character.outfit, anchor: character.anchor };
+  };
+  const identityAppearance = (character: { name: string; appearance?: string }) => (
+    openingByName.has(character.name) ? appearanceWithoutWornClothes(character.appearance || '') : character.appearance
+  );
+  const openingContinuityFacts = (lock: string) => continuityLockForOpeningClothing(lock, openingClothing, identityCharacters);
   const hasNsfwVideoActionSignal = hasNsfwDetailSignal(
     semanticStoryContent,
     input.sequenceSegmentContext?.segment?.semanticSource
@@ -1091,7 +1109,7 @@ export async function generateSingleSegmentPrompt(
         ...characterVoiceIdentityFacts(character),
         id: character.id, name: character.name, gender: character.gender, apparentAge: character.apparentAge,
         aliases: characterParticipationAliases(character, identityCharacters),
-        race: character.race, appearance: character.appearance, personality: character.personality, ...identityClothingFields(character),
+        race: character.race, appearance: identityAppearance(character), personality: character.personality, ...identityClothingFields(character),
         ...(('baseName' in character) ? { baseName: String((character as typeof character & { baseName?: string }).baseName || '') } : {}),
         ...(('formLabel' in character) ? { formLabel: String((character as typeof character & { formLabel?: string }).formLabel || '') } : {}),
         ...(('variantOf' in character) ? { variantOf: String((character as typeof character & { variantOf?: string }).variantOf || '') } : {}),
@@ -1584,6 +1602,124 @@ export async function generateSingleSegmentPrompt(
     return { ...chineseCheckpoint, seedance25Output: { ...output,
       sequencePromptHandoff: chineseCheckpoint.seedance25Output?.sequencePromptHandoff } };
   };
+  const qualifiedModelInput = (canonicalBoard: Storyboard, format: ModelPromptFormat): ModelPromptPromptInput => {
+    const modelSource = input.buildModelPromptInput?.(structuredClone(canonicalBoard), format);
+    const seedanceSource = modelSource ? undefined : input.buildSeedanceInput?.(structuredClone(canonicalBoard));
+    const source: ModelPromptPromptInput = structuredClone({
+      ...(modelSource || seedanceSource || {
+        canonicalPrompt: canonicalBoard.promptPlan?.canonicalPrompt || canonicalBoard.finalPrompt,
+        durationSec: canonicalBoard.durationSec,
+        aspectRatio: canonicalBoard.aspectRatio,
+        resolution: canonicalBoard.resolution,
+        audioMode: canonicalBoard.audioMode,
+        references: [],
+      }),
+      targetId: format,
+    });
+    source.canonicalPrompt = canonicalBoard.promptPlan?.canonicalPrompt || canonicalBoard.finalPrompt;
+    source.durationSec = canonicalBoard.durationSec;
+    source.targetId = format;
+    source.entityId = canonicalBoard.id;
+    source.existingPrompt = modelFormat ? canonicalBoard.modelPromptOutputs?.[modelFormat]?.promptZh : undefined;
+    source.sequenceHandoff = handoffEvidence;
+    return source;
+  };
+  const requestModel = async (
+    system: string,
+    user: string,
+    stage: 'review' | 'translate',
+    transport?: { jsonObject?: true; textOnly?: true },
+  ): Promise<string> => {
+    assertCurrent();
+    input.onStage?.(stage);
+    assertCurrent();
+    const response = await input.request(system, user, stage, transport);
+    assertCurrent();
+    return response;
+  };
+  const translateQualifiedModel = async (canonicalBoard: Storyboard): Promise<Storyboard> => {
+    assertCurrent();
+    if (!modelFormat) return canonicalBoard;
+    const source = qualifiedModelInput(canonicalBoard, modelFormat);
+    const saved = canonicalBoard.modelPromptOutputs?.[modelFormat];
+    if (canonicalBoard.sourceStale || !saved?.promptZh?.trim()
+      || saved.sourceFingerprint !== getModelPromptSourceFingerprint(source)) {
+      throw new Error(`当前中文 ${modelFormat === 'wan3' ? 'Wan 3.0' : 'HappyWan'} 尚未生成或来源已变化，请先生成当前中文提示词。`);
+    }
+    try {
+      const promptEn = await translateModelPromptToEnglish({
+        format: modelFormat,
+        sourcePrompt: saved.promptZh,
+        request: requestModel,
+        isCurrent: () => { assertCurrent(); return true; },
+      });
+      assertCurrent();
+      return {
+        ...canonicalBoard,
+        modelPromptOutputs: {
+          ...canonicalBoard.modelPromptOutputs,
+          [modelFormat]: { ...saved, promptEn, englishSourceFingerprint: saved.sourceFingerprint, englishError: '' },
+        },
+        updatedAt: input.now?.() ?? Date.now(),
+      };
+    } catch (error) {
+      assertCurrent();
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      return {
+        ...canonicalBoard,
+        modelPromptOutputs: {
+          ...canonicalBoard.modelPromptOutputs,
+          [modelFormat]: {
+            ...saved,
+            englishError: createRuntimeErrorLogEntry({ stage: `single-segment-${modelFormat}-english`, error })?.message
+              || '英文尚未完成，可仅重试英文；已保存的中文提示词保持可用。',
+          },
+        },
+      };
+    }
+  };
+  const writeQualifiedModel = async (canonicalBoard: Storyboard): Promise<Storyboard> => {
+    assertCurrent();
+    if (!modelFormat) return canonicalBoard;
+    const source = qualifiedModelInput(canonicalBoard, modelFormat);
+    let chineseCheckpoint = canonicalBoard;
+    const output = await generateModelBilingualOutput({
+      input: source,
+      request: requestModel,
+      isCurrent: () => { assertCurrent(); return true; },
+      onChinese: async (chinese) => {
+        assertCurrent();
+        const saved: ModelPromptOutput = {
+          ...chinese,
+          entityId: canonicalBoard.id,
+          sequencePromptHandoff: canonicalBoard.modelPromptOutputs?.[modelFormat]?.sequencePromptHandoff,
+        };
+        chineseCheckpoint = {
+          ...chineseCheckpoint,
+          modelPromptOutputs: { ...chineseCheckpoint.modelPromptOutputs, [modelFormat]: saved },
+          updatedAt: input.now?.() ?? Date.now(),
+        };
+        if (input.sequenceHandoff) chineseCheckpoint = stampSequencePromptHandoff(chineseCheckpoint, input.sequenceHandoff);
+        await input.onQualifiedChinese?.(structuredClone(chineseCheckpoint));
+        assertCurrent();
+        return true;
+      },
+      onEnglish: () => { assertCurrent(); return true; },
+    });
+    assertCurrent();
+    return {
+      ...chineseCheckpoint,
+      modelPromptOutputs: {
+        ...chineseCheckpoint.modelPromptOutputs,
+        [modelFormat]: {
+          ...output,
+          entityId: canonicalBoard.id,
+          sequencePromptHandoff: chineseCheckpoint.modelPromptOutputs?.[modelFormat]?.sequencePromptHandoff,
+        },
+      },
+      updatedAt: input.now?.() ?? Date.now(),
+    };
+  };
   const saveCanonicalCheckpoint = async (canonicalBoard: Storyboard): Promise<void> => {
     assertCurrent();
     await input.onQualifiedCanonical?.(structuredClone(canonicalBoard));
@@ -1598,11 +1734,16 @@ export async function generateSingleSegmentPrompt(
     throw new Error('跨段衔接文本不属于当前分段或固定时长已变化，原提示词保持不变。');
   }
   if (seedance && !input.buildSeedanceInput) throw new Error('当前 Seedance 编写器缺少来源资料，请重新选择当前分镜。');
-  if (input.mode === 'translate-english') return seedance ? translateQualifiedSeedance(board) : translateQualifiedChinese(board, true);
+  if (input.mode === 'translate-english') return seedance ? translateQualifiedSeedance(board)
+    : modelFormat ? translateQualifiedModel(board) : translateQualifiedChinese(board, true);
   if (!board.shots.length) throw new Error('当前没有可生成提示词的分镜。');
   // Reuse the target writer and its English translation: both formats adopt
   // the same ordinary source, without another converter/director request.
   if (seedance && actionRetiming) return writeQualifiedSeedance(board);
+  if (modelFormat && actionRetiming) return writeQualifiedModel(board);
+  if (modelFormat && (dossierRefresh || input.purpose === 'dialogue-repair' || input.purpose === 'continuity-repair')) {
+    return writeQualifiedModel(board);
+  }
   if (!seedance && dossierRefresh) {
     const sourceStoryContent = semanticStoryContent ?? (input.sourceStoryContent || board.sourceStoryContent || '');
     const compiled = prepareH3ReviewCandidate(board);
@@ -1647,6 +1788,10 @@ export async function generateSingleSegmentPrompt(
     if (seedance) {
       await saveCanonicalCheckpoint(synchronized);
       return writeQualifiedSeedance(synchronized);
+    }
+    if (modelFormat) {
+      await saveCanonicalCheckpoint(synchronized);
+      return writeQualifiedModel(synchronized);
     }
     const official = prepareH3ReviewCandidate(synchronized);
     assertCurrent();
@@ -1706,7 +1851,7 @@ export async function generateSingleSegmentPrompt(
         })),
         characters: identityCharacters.map((character) => ({ id: character.id, name: character.name,
           aliases: characterParticipationAliases(character, identityCharacters), apparentAge: character.apparentAge,
-          appearance: character.appearance, ...identityClothingFields(character) })),
+          appearance: identityAppearance(character), ...identityClothingFields(character) })),
         creativeDirection: regenerationDirection,
         savedSpeech,
       }), 'convert', { jsonObject: true, textOnly: true, usageStage: 'h3-speech-schedule' });
@@ -1789,6 +1934,7 @@ export async function generateSingleSegmentPrompt(
   };
   await saveCanonicalCheckpoint(chinese);
   if (seedance) return writeQualifiedSeedance(chinese);
+  if (modelFormat) return writeQualifiedModel(chinese);
   if (regenerated) {
     const result = {
       ...regenerated, finalPrompt: chinese.finalPrompt, shots: chinese.shots, promptPlan: chinese.promptPlan,

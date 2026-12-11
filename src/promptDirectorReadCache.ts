@@ -1,10 +1,12 @@
 import { pendingSequencePromptSegmentIds, resolveSequenceSegmentPromptAction } from './appEffects';
 import { officialH3ContextForStoryboard } from './officialH3Context';
 import { buildOfficialSeedanceInput, hasCurrentSeedancePrompt } from './seedanceSource';
+import { hasCurrentModelPrompt } from './modelPromptOutput';
 import { buildSequencePromptHandoff, getSequencePromptHandoffStatus } from './sequencePromptHandoff';
 import type { Project, Storyboard, VideoSegment, VideoSequencePlan } from './types';
+import type { VideoPromptFormat } from './videoGenerationTypes';
 
-type PromptFormat = 'h3' | 'seedance';
+type PromptFormat = Exclude<VideoPromptFormat, 'ordinary'>;
 type PromptLanguage = 'zh' | 'en';
 
 const readOnce = <K, V>(cache: Map<K, V>, key: K, read: () => V): V => {
@@ -20,7 +22,7 @@ const readOnce = <K, V>(cache: Map<K, V>, key: K, read: () => V): V => {
 export const createPromptDirectorReadCache = (project: Project) => {
   const contexts = new Map<Storyboard | undefined, ReturnType<typeof officialH3ContextForStoryboard>>();
   const inputs = new Map<Storyboard, ReturnType<typeof buildOfficialSeedanceInput>>();
-  const readiness = new Map<Storyboard, Map<PromptLanguage, boolean>>();
+  const readiness = new Map<Storyboard, Map<string, boolean>>();
   const actions = new Map<VideoSequencePlan, Map<VideoSegment | undefined, Map<PromptFormat, ReturnType<typeof resolveSequenceSegmentPromptAction>>>>();
   const handoffs = new Map<Storyboard, Map<PromptFormat, ReturnType<typeof getSequencePromptHandoffStatus>>>();
   const evidence = new Map<VideoSequencePlan, Map<VideoSegment, Map<PromptFormat, ReturnType<typeof buildSequencePromptHandoff>>>>();
@@ -36,6 +38,9 @@ export const createPromptDirectorReadCache = (project: Project) => {
     seedanceReady: (board: Storyboard, language: PromptLanguage = 'zh') => readOnce(
       readOnce(readiness, board, () => new Map()), language,
       () => hasCurrentSeedancePrompt(project, board, language)),
+    modelPromptReady: (board: Storyboard, format: Exclude<PromptFormat, 'h3' | 'seedance'>, language: PromptLanguage = 'zh') => readOnce(
+      readOnce(readiness, board, () => new Map()), `${format}:${language}`,
+      () => hasCurrentModelPrompt(project, board, format, language)),
     promptAction: (plan: VideoSequencePlan, segment: VideoSegment | undefined, format: PromptFormat = 'h3') => readOnce(
       readOnce(readOnce(actions, plan, () => new Map()), segment, () => new Map()), format,
       () => resolveSequenceSegmentPromptAction(segment, project.storyboards, plan.id,

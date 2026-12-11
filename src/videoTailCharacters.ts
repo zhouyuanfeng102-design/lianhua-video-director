@@ -385,6 +385,10 @@ export const prepareVideoTailCharacterDraft = (
     draft: { ...draft, references, referenceSlotRoles: options.preserveSlots ? draft.referenceSlotRoles : undefined },
     characterLabels: labels, notices,
   };
+  if (draft.source?.promptFormat === 'wan3' || draft.source?.promptFormat === 'happywan') return {
+    draft: { ...draft, references, referenceSlotRoles: options.preserveSlots ? draft.referenceSlotRoles : undefined },
+    characterLabels: labels, notices,
+  };
   if (identityBinding) {
     // Only the final transport mapping knows whether Picture numbers follow
     // physical nodes or a dense array. Defer pure serialization until the

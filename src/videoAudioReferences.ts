@@ -254,6 +254,21 @@ export const renderVideoAudioDraft = (project: Project, draft: VideoGenerationDr
     const use = `${audioUse(mode, english)}${reference.notes?.trim() ? ` ${audioLiteral(reference.notes)}` : ''}`;
     return { reference, target, speaker, use, character: targetCharacterId ? project.characters.find((entry) => entry.id === targetCharacterId) : undefined, identity };
   });
+  const promptFormat = draft.source?.promptFormat;
+  if (promptFormat === 'wan3' || promptFormat === 'happywan') {
+    const tag = (number: number) => promptFormat === 'happywan'
+      ? english ? `@Audio${number}` : `@音频${number}`
+      : english ? `Audio ${number}` : `音频 ${number}`;
+    const lines = entries.map(({ reference, target, use }) => (
+      `${tag(reference.slotIndex + 1)}${english ? ': ' : '：'}${target}; ${reference.retainMode}: ${use}`
+    ));
+    const newline = basePrompt.includes('\r\n') ? '\r\n' : '\n';
+    const insertion = { at: basePrompt.length, text: `${newline}${newline}${lines.join(newline)}` };
+    const renderedPrompt = basePrompt + insertion.text;
+    return { ...draft, prompt: renderedPrompt, audioReferences: references,
+      audioReferenceBinding: { version: 1, basePrompt, renderedPrompt, insertions: [insertion] },
+      ...(draft.source ? { source: { ...draft.source, promptFingerprint: sourceContentHash(renderedPrompt) } } : {}) };
+  }
   const newline = basePrompt.includes('\r\n') ? '\r\n' : '\n';
   const insertions: NonNullable<NonNullable<VideoGenerationDraft['audioReferenceBinding']>['insertions']> = [];
   const structural = maskVideoPictureReferenceLiterals(basePrompt);

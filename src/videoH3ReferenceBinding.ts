@@ -791,6 +791,9 @@ export const prepareVideoH3ReferenceDraft = (
   if (draft.origin === 'custom' && draft.promptMode === 'raw') {
     return { draft, warnings: [], characterStates: [] };
   }
+  if (draft.source?.promptFormat === 'wan3' || draft.source?.promptFormat === 'happywan') {
+    return { draft, warnings: draft.h3ReferenceWarnings || [], characterStates: [] };
+  }
   const prepared = prepareVideoH3ReferenceDraftInternal(project, draft, context);
   if (!draft.reuseTaskId && draft.source?.promptFormat === 'seedance') {
     const specification = renderVideoSeedanceSpecification(prepared.draft.prompt, draft.parameters, context.api);

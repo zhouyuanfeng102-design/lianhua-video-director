@@ -80,11 +80,25 @@ export const renderVideoMotionDraft = (_project: Project, draft: VideoGeneration
     || capability.source === 'request-template' && /\{\{(?:videos|video_references)\}\}/u.test(context.api?.requestTemplate || '')) : [];
   if (!references.length) return { ...draft, prompt: basePrompt, videoReferences: [], videoReferenceBinding: undefined };
   const seedance = draft.source?.promptFormat === 'seedance';
+  const modelFormat = draft.source?.promptFormat === 'wan3' || draft.source?.promptFormat === 'happywan'
+    ? draft.source.promptFormat : undefined;
   const numbers = videoMotionReferenceNumbers(references, context);
-  const lines = references.map((reference, index) => `${seedance ? '@' : '<'}Video ${numbers[index]}${seedance ? '' : '>'} → Motion reference only: use the visible action timing, weight transfer and contact response where applicable to the authored actions. Keep the authored action order and counts; do not copy the clip's people, plot, camera edits or music.${reference.notes?.trim() ? ` Reference use: ${reference.notes.trim()}` : ''}`).join('\n');
+  const lines = references.map((reference, index) => {
+    const number = numbers[index];
+    const tag = modelFormat === 'happywan' ? draft.source?.language === 'en' ? `@Video${number}` : `@视频${number}`
+      : modelFormat === 'wan3' ? draft.source?.language === 'en' ? `Video ${number}` : `视频${number}`
+        : `${seedance ? '@' : '<'}Video ${number}${seedance ? '' : '>'}`;
+    const use = modelFormat
+      ? draft.source?.language === 'en'
+        ? 'Use this clip only as a reference for the visible action timing, weight transfer, and contact response. Preserve the authored action order, people, scene, camera, and sound.'
+        : '仅将此视频作为可见动作时序、重心转移和接触反应的参考。保持原稿中的动作顺序、人物、场景、镜头和声音。'
+      : 'Motion reference only: use the visible action timing, weight transfer and contact response where applicable to the authored actions. Keep the authored action order and counts; do not copy the clip\'s people, plot, camera edits or music.';
+    return `${tag} → ${use}${reference.notes?.trim() ? ` ${reference.notes.trim()}` : ''}`;
+  }).join('\n');
   const section = seedance
     ? /^[ \t]*(?:#{1,6}[ \t]+)?(?:参考素材与职责|(?:References?|Reference materials?|Reference assets?) and responsibilities)[ \t]*(?:[:：][ \t]*|(?=\r?$))/imu.exec(basePrompt)
-    : /^(?:subject_definitions|integrated_multimodal_description)[ \t]*:[ \t]*/mu.exec(basePrompt);
+    : modelFormat ? /^(?:素材绑定|参考素材(?:与职责)?|References?|Reference materials?|Reference assets?)[ \t]*[:：]?[ \t]*$/imu.exec(basePrompt)
+      : /^(?:subject_definitions|integrated_multimodal_description)[ \t]*:[ \t]*/mu.exec(basePrompt);
   const at = section ? section.index + section[0].length : basePrompt.length;
   const text = `\n${lines}\n`;
   const prompt = basePrompt.slice(0, at) + text + basePrompt.slice(at);

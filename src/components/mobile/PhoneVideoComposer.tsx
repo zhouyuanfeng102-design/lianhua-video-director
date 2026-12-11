@@ -43,7 +43,7 @@ export function PhoneVideoComposer({
         <button type="button" className="phone-secondary" onClick={onChoosePrompt}>从提示词导演台选择</button>
         {sourceLabel && <p className="phone-source-line">{sourceLabel}{onOpenSource && <button type="button" onClick={onOpenSource}>查看原稿</button>}{onClearSource && <button type="button" onClick={onClearSource}>解除来源关联</button>}</p>}
         <div className="phone-source-selects">
-          <label>格式<select aria-label="本次提示词格式" value={formatValue} disabled={formatDisabled} onChange={(event) => onFormat(event.target.value)}><option value="legacy" disabled>历史稿（保留正文）</option><option value="h3">H3</option><option value="seedance">Seedance</option><option value="ordinary">普通稿</option></select></label>
+          <label>格式<select aria-label="本次提示词格式" value={formatValue} disabled={formatDisabled} onChange={(event) => onFormat(event.target.value)}><option value="legacy" disabled>历史稿（保留正文）</option><option value="h3">MiniMax H3</option><option value="seedance">Seedance</option><option value="wan3">Wan 3.0</option><option value="happywan">HappyWan</option><option value="ordinary">普通稿</option></select></label>
           <label>语言<select aria-label="本次稿件语言" value={languageValue} disabled={languageDisabled} onChange={(event) => onLanguage(event.target.value)}><option value="zh">中文</option><option value="en">英文描述</option></select></label>
         </div>
         <div className="phone-reference-strip">

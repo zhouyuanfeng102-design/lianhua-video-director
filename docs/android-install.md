@@ -1,6 +1,6 @@
 # 安卓安装、更新与备份
 
-本版安装文件为 `莲华视频导演台-6.0.1-安卓版.apk`，发布于 2026 年 12 月 11 日。最低系统为 Android 8.0（API 26）。设备需要兼容现代网页功能的 Android System WebView，系统版本较旧时应先更新厂商提供的 WebView。实际设备验证范围见同版“能力与验证记录”。
+本版安装文件为 `lianhua-video-director-6.0.3-android.apk`，发布于 2026 年 12 月 11 日。最低系统为 Android 8.0（API 26）。设备需要兼容现代网页功能的 Android System WebView，系统版本较旧时应先更新厂商提供的 WebView。实际设备验证范围见同版“能力与验证记录”。
 
 ## 安装与开始使用
 

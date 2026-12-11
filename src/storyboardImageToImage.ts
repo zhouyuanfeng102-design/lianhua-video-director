@@ -105,10 +105,14 @@ const imageExcerpt = (value: string): string => value
   .replace(/^\s*\[Shot\s*\d+\]\s*(?:At \d{2}:\d{2}\.\d{3}[,，\s]*)?/u, '')
   .trim();
 
-const directVisualSource = (storyboard: Storyboard, shot: VideoShot): {
+const directVisualSource = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  promptFormat?: DirectStoryboardImageBuildContext['promptFormat'],
+): {
   body: string; source: 'confirmed-h3' | 'shot-visual';
 } => {
-  const h3 = readStoryboardImageH3Source(storyboard);
+  const h3 = promptFormat && promptFormat !== 'h3' ? undefined : readStoryboardImageH3Source(storyboard);
   const offset = storyboard.shots.findIndex((item) => item.id === shot.id);
   const h3Shot = h3?.shots[offset];
   if (h3Shot) return {
@@ -176,7 +180,7 @@ export const directStoryboardImageSourceFingerprint = (
   storyboard: Storyboard,
   request: Pick<StoryboardImageRequest, 'shotId' | 'referenceAssetIds'>
     & Partial<Pick<StoryboardImageRequest, 'purpose'>> & StoryboardImageFrameMetadata,
-  context: Pick<DirectStoryboardImageBuildContext, 'assets' | 'directPromptConversion' | 'conversionIdentityContext' | 'includeReferenceMetadata'>,
+  context: Pick<DirectStoryboardImageBuildContext, 'assets' | 'directPromptConversion' | 'conversionIdentityContext' | 'includeReferenceMetadata' | 'promptFormat'>,
 ): string => {
   const shot = storyboard.shots.find((item) => item.id === request.shotId);
   const assets = new Map(context.assets.map((asset) => [asset.id, asset]));
@@ -193,7 +197,9 @@ export const directStoryboardImageSourceFingerprint = (
     directPromptConversion: context.directPromptConversion,
     // Only converter-authored prompts depend on their frozen identity evidence.
     ...(hasConversion ? { conversionIdentityContext: context.conversionIdentityContext || '' } : {}),
-    visual: !shot ? null : request.purpose === 'first-frame' ? storyboardOpeningFrameSource(storyboard, shot) : directVisualSource(storyboard, shot),
+    visual: !shot ? null : request.purpose === 'first-frame'
+      ? storyboardOpeningFrameSource(storyboard, shot, context.promptFormat)
+      : directVisualSource(storyboard, shot, context.promptFormat),
     references: request.referenceAssetIds.map((id) => {
       const asset = assets.get(id);
       return asset ? {
@@ -273,14 +279,18 @@ export const buildDirectStoryboardImageBatchRequests = (
   return moments.map(({ shotId, purpose, frame }) => {
     const template = templates.get(shotId)!;
     const shot = storyboard.shots.find((item) => item.id === shotId)!;
-    const opening = purpose === 'first-frame' ? storyboardOpeningFrameSource(storyboard, shot) : '';
+    const opening = purpose === 'first-frame'
+      ? storyboardOpeningFrameSource(storyboard, shot, context.promptFormat)
+      : '';
     const momentLines = purpose === 'first-frame' ? [
       '本张是视频首帧：只表现第一镜的开始边界与入口状态；原稿从动作进行中开始时，只取该起始瞬间。先保留具名世界位置、人物间及人物到固定地标的距离端点、阻隔与可通行间隔，再按起始机位确定实际可见集合。随后后拉才揭示的侧肩、走近才成立的接触与后续入画者，不默认合入首帧，也不能把画外的人移到门边凑同框。原镜完整动作与未来剧情只解释起始空间余量和身份，之后的动作结果、镜尾状态和后续事件尚未发生，不能提前画入首帧。',
     ] : purpose === 'last-frame' ? [
       '本张是视频尾帧：只表现最后一镜结束时的最终可见状态，先承接具名世界位置、距离端点、阻隔与通路，再按结束机位取景；保留原镜人物、衣着、物件和实际可见集合，人物间距只能随既有动作变化，不因机位或裁切改变。不自行续写下一动作或下一事件。',
     ] : frame ? [
       `本张是本段自定义 ${frame.imageFrameCount} 张分镜图片中的第 ${frame.imageFrameIndex} 张，只生成下面已选定的一张独立静帧。`,
-      '已选静帧决定本张具体时刻；先保留具名世界位置、人物间及人物到固定地标的距离端点、阻隔与通路，再按当时机位确定裁切和实际可见集合。原镜完整过程、未来剧情和镜尾结果仅解释连续性及空间余量，不能把后续位移、接触或入画局部提前拼进本张。已确认 H3 的身份、空间、站位、距离、朝向和机位事实仍然有效，不改写视频镜头、时长或对白。',
+      `已选静帧决定本张具体时刻；先保留具名世界位置、人物间及人物到固定地标的距离端点、阻隔与通路，再按当时机位确定裁切和实际可见集合。原镜完整过程、未来剧情和镜尾结果仅解释连续性及空间余量，不能把后续位移、接触或入画局部提前拼进本张。${context.promptFormat && context.promptFormat !== 'h3'
+        ? '已确认的结构化镜头事实仍然有效，不改写视频镜头、时长或对白。'
+        : '已确认 H3 的身份、空间、站位、距离、朝向和机位事实仍然有效，不改写视频镜头、时长或对白。'}`,
       line('已选定的本张静帧', imageExcerpt(frame.imageFrameDescription || '')),
       ...(frame.imageFrameTimeSec === undefined ? [] : [`本段画面时刻：${frame.imageFrameTimeSec} 秒，仅作静帧定位，不渲染时间文字。`]),
     ] : [];

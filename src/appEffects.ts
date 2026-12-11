@@ -23,8 +23,10 @@ import type {
   VideoSequencePlan,
   Workflow,
 } from './types';
+import type { VideoPromptFormat } from './videoGenerationTypes';
 import { sourceContentHash } from './sourceIntegrity';
-import { anchorWithoutWornClothes, continuityLockForOpeningClothing, openingClothingFromPriorStory } from './continuity';
+import { hasCurrentModelPrompt } from './modelPromptOutput';
+import { anchorWithoutWornClothes, appearanceWithoutWornClothes, continuityLockForOpeningClothing, openingClothingFromPriorStory } from './continuity';
 import { characterVoiceIdentityFacts, type CurrentCharacterVoiceFacts } from './characterVoiceFacts';
 import { replaceChapterSourceDocument } from './chapters';
 import { reconcileChapterEntities, type ChapterEntityConflict } from './chapterEntities';
@@ -517,7 +519,11 @@ export const convertStoryboardDraftToFinal = async (
       ...(!segmentRegenerate ? { localStructureDraft: entry.prompt } : {}),
     };
   });
-  const openingClothing = openingClothingFromPriorStory(input.priorStoryContent || '', (input.characters || []).map((character) => character.name));
+  const openingClothing = openingClothingFromPriorStory(
+    input.priorStoryContent || '',
+    (input.characters || []).map((character) => character.name),
+    sourceStoryContent,
+  );
   const openingByName = new Map(openingClothing.map((item) => [item.name, item.opening]));
   const characterIdentityFacts = (input.characters || []).map((character) => ({
     ...characterVoiceIdentityFacts(character),
@@ -535,7 +541,9 @@ export const convertStoryboardDraftToFinal = async (
     race: character.race,
     morphology: character.morphology,
     bodyPlan: character.bodyPlan,
-    appearance: character.appearance,
+    appearance: openingByName.has(character.name)
+      ? appearanceWithoutWornClothes(character.appearance || '')
+      : character.appearance,
     personality: character.personality,
     ...(openingByName.has(character.name)
       ? { openingClothing: openingByName.get(character.name), anchor: anchorWithoutWornClothes(character.anchor || '') }
@@ -1596,16 +1604,19 @@ export const resolveSequenceSegmentPromptAction = (
   storyboards: readonly Storyboard[],
   planId: string,
   context: OfficialH3ProjectContext,
-  format: 'h3' | 'seedance' = 'h3',
+  format: 'h3' | 'seedance' | 'wan3' | 'happywan' = 'h3',
   project?: Project,
 ): SequenceSegmentPromptAction => {
-  if (format === 'seedance') {
+  if (format === 'seedance' || format === 'wan3' || format === 'happywan') {
     // A saved public storyboard is a checkpoint even if its target writer or
     // translation was interrupted. Reuse it without repeating paid planning.
     const storyboard = segment?.status !== 'stale' ? storyboardForSegment(segment, storyboards, planId) : undefined;
     if (!storyboard) return { action: 'generate-storyboard' };
-    if (!project || !hasCurrentSeedancePrompt(project, storyboard)) return { action: 'refresh-official', storyboard };
-    return hasCurrentSeedancePrompt(project, storyboard, 'en')
+    const ready = (language: 'zh' | 'en') => !project ? false
+      : format === 'seedance' ? hasCurrentSeedancePrompt(project, storyboard, language)
+        : hasCurrentModelPrompt(project, storyboard, format, language);
+    if (!ready('zh')) return { action: 'refresh-official', storyboard };
+    return ready('en')
       ? { action: 'complete', storyboard }
       : { action: 'translate-english', storyboard };
   }
@@ -1625,9 +1636,11 @@ export const resolveSequenceSegmentPromptAction = (
 export const sequenceSegmentPromptStatusLabel = (
   segment: Pick<VideoSegment, 'status' | 'failureReason'>,
   action: SequenceSegmentPromptAction['action'],
-  format: 'h3' | 'seedance' = 'h3',
+  format: 'h3' | 'seedance' | 'wan3' | 'happywan' = 'h3',
 ): string => {
-  if (action === 'refresh-official') return format === 'seedance' ? 'Seedance 提示词需刷新' : '提示词需刷新';
+  if (action === 'refresh-official') return format === 'seedance' ? 'Seedance 提示词需刷新'
+    : format === 'wan3' ? 'Wan 3.0 提示词需刷新'
+      : format === 'happywan' ? 'HappyWan 提示词需刷新' : '提示词需刷新';
   if (action === 'translate-english') return '中文已就绪 · 英文待完成';
   if (action === 'complete') return '已完成';
   if (segment.status === 'generating') return '生成中';
@@ -1764,7 +1777,7 @@ export const pendingSequencePromptSegmentIds = (
   plan: Pick<VideoSequencePlan, 'id' | 'segments'>,
   storyboards: readonly Storyboard[],
   contextForStoryboard: (storyboard: Storyboard) => OfficialH3ProjectContext,
-  format: 'h3' | 'seedance' = 'h3',
+  format: 'h3' | 'seedance' | 'wan3' | 'happywan' = 'h3',
   project?: Project,
 ): string[] => [...plan.segments]
   .sort((left, right) => left.index - right.index)
@@ -1838,9 +1851,8 @@ export interface SequencePromptManifestSegment {
   continuityPack?: string;
   status: string;
   promptStatus: 'ready' | 'pending';
-  /** Exact prompt selected for export. Legacy callers prefer current H3;
-   * explicit Seedance callers receive only current Seedance delivery. */
-  promptFormat: 'h3' | 'seedance' | 'canonical' | 'derived' | 'pending';
+  /** Exact prompt selected for export. A selected format never falls back to another target. */
+  promptFormat: 'h3' | 'seedance' | 'wan3' | 'happywan' | 'canonical' | 'derived' | 'pending';
   finalPrompt: string;
   /** Saved canonical source retained explicitly for compatibility/auditing. */
   canonicalPrompt?: string;
@@ -1848,6 +1860,8 @@ export interface SequencePromptManifestSegment {
   officialH3Prompt?: string;
   /** Explicitly selected Seedance delivery; never a canonical fallback. */
   seedancePrompt?: string;
+  /** Explicitly selected Wan 3.0 or HappyWan delivery. */
+  modelPrompt?: string;
   /** Individual local shot prompts retained for lossless derived exports. */
   shotPrompts?: string[];
 }
@@ -1901,10 +1915,15 @@ const savedCurrentOfficialH3Prompt = (board: SequencePromptBoard): string => {
   }
 };
 
+type SequenceExportPromptFormat = Exclude<VideoPromptFormat, 'ordinary'>;
+
+const sequenceExportFormatLabel = (format: SequenceExportPromptFormat): string => format === 'seedance' ? 'Seedance'
+  : format === 'wan3' ? 'Wan 3.0' : format === 'happywan' ? 'HappyWan' : 'H3';
+
 export const buildSequencePromptManifest = (
   plan: VideoSequencePlan,
   storyboards: readonly SequencePromptBoard[],
-  format: 'h3' | 'seedance' = 'h3',
+  format: SequenceExportPromptFormat = 'h3',
   project?: Project,
 ): SequencePromptManifest => {
   const semantic = isSemanticSequencePlan(plan);
@@ -1937,6 +1956,8 @@ export const buildSequencePromptManifest = (
       const officialH3Prompt = resultIsCurrent && board ? savedCurrentOfficialH3Prompt(board) : '';
       const seedancePrompt = resultIsCurrent && board && project && format === 'seedance'
         && hasCurrentSeedancePrompt(project, board as Storyboard) ? board.seedance25Output!.promptZh : '';
+      const modelPrompt = resultIsCurrent && board && project && (format === 'wan3' || format === 'happywan')
+        && hasCurrentModelPrompt(project, board as Storyboard, format) ? board.modelPromptOutputs?.[format]?.promptZh || '' : '';
       const shotPrompts = resultIsCurrent && Array.isArray(board?.shots)
         ? board.shots
             .map((shot) => String(shot.prompt || ''))
@@ -1951,11 +1972,12 @@ export const buildSequencePromptManifest = (
         : resultIsCurrent
           ? composeDerivedLocalPrompt(shotPrompts.map((prompt) => ({ prompt })))
           : '';
-      const finalPrompt = format === 'seedance' ? seedancePrompt : legacySelectedPrompt;
+      const finalPrompt = format === 'seedance' ? seedancePrompt
+        : format === 'wan3' || format === 'happywan' ? modelPrompt : legacySelectedPrompt;
       const promptFormat: SequencePromptManifestSegment['promptFormat'] = !finalPrompt
         ? 'pending'
-        : format === 'seedance'
-          ? 'seedance'
+        : format === 'seedance' || format === 'wan3' || format === 'happywan'
+          ? format
           : officialH3Prompt
             ? 'h3'
             : canonicalPrompt
@@ -1988,6 +2010,7 @@ export const buildSequencePromptManifest = (
         ...(canonicalPrompt ? { canonicalPrompt } : {}),
         ...(officialH3Prompt ? { officialH3Prompt } : {}),
         ...(seedancePrompt ? { seedancePrompt } : {}),
+        ...(modelPrompt ? { modelPrompt } : {}),
         ...(shotPrompts.length ? { shotPrompts } : {}),
       };
     });
@@ -2022,7 +2045,7 @@ export const buildSequencePromptManifest = (
 export const buildSequencePromptText = (
   plan: VideoSequencePlan,
   storyboards: readonly SequencePromptBoard[],
-  format: 'h3' | 'seedance' = 'h3',
+  format: SequenceExportPromptFormat = 'h3',
   project?: Project,
 ): string => {
   const manifest = buildSequencePromptManifest(plan, storyboards, format, project);
@@ -2040,14 +2063,14 @@ export const buildSequencePromptText = (
       `原文指纹：${manifest.plan.sourceContentHash || '缺失'}`,
       '规划使用的完整原文快照：',
       manifest.plan.sourceStoryContent || '',
-      `注：原文、事件和对白归属用于记录分段来源；视频生成使用各段最终 ${format === 'seedance' ? 'Seedance' : 'H3'} 提示词。`,
+      `注：原文、事件和对白归属用于记录分段来源；视频生成使用各段最终 ${sequenceExportFormatLabel(format)} 提示词。`,
     ] : [
       `总分镜 ID：${manifest.plan.masterStoryboardId || '待生成'}`,
       `总提示词状态：${manifest.plan.masterPromptStatus === 'ready' ? '已生成' : '待生成'}`,
       `总分镜镜头数：${manifest.plan.masterShotCount}`,
       '全片总视频提示词：',
       manifest.plan.masterFinalPrompt || '[待生成]',
-      `注：以上为 canonical 全片源稿，仅用于全片来源与兼容，不作为单段 ${format === 'seedance' ? 'Seedance' : 'H3'} 执行稿。`,
+      `注：以上为 canonical 全片源稿，仅用于全片来源与兼容，不作为单段 ${sequenceExportFormatLabel(format)} 执行稿。`,
     ]),
   ];
   const sections = manifest.segments.map((segment) => [
@@ -2070,10 +2093,13 @@ export const buildSequencePromptText = (
     ]),
     `入场状态：${segment.entryState || '无'}`,
     `出场状态：${segment.exitState || '无'}`,
-    `提示词格式：${segment.promptFormat === 'h3' ? 'H3 官方交付稿' : segment.promptFormat === 'seedance' ? 'Seedance 交付稿' : segment.promptFormat === 'canonical' ? 'canonical 源稿' : segment.promptFormat === 'derived' ? '派生镜头稿' : '待生成'}`,
+    `提示词格式：${segment.promptFormat === 'h3' ? 'H3 官方交付稿' : segment.promptFormat === 'seedance' ? 'Seedance 交付稿'
+      : segment.promptFormat === 'wan3' ? 'Wan 3.0 交付稿' : segment.promptFormat === 'happywan' ? 'HappyWan 交付稿'
+        : segment.promptFormat === 'canonical' ? 'canonical 源稿' : segment.promptFormat === 'derived' ? '派生镜头稿' : '待生成'}`,
     '最终提示词：',
     segment.finalPrompt || '[待生成]',
-    ...(segment.canonicalPrompt && (segment.promptFormat === 'h3' || segment.promptFormat === 'seedance')
+    ...(segment.canonicalPrompt && (segment.promptFormat === 'h3' || segment.promptFormat === 'seedance'
+      || segment.promptFormat === 'wan3' || segment.promptFormat === 'happywan')
       ? ['canonical 源稿（兼容保留）：', segment.canonicalPrompt]
       : []),
     ...(segment.shotPrompts?.length

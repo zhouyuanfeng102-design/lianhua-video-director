@@ -5,7 +5,9 @@ import { parseMasterTimelinePrompt } from './masterTimeline';
 import { hasCurrentOfficialH3Prompt } from './officialPrompt';
 import { sourceContentHash } from './sourceIntegrity';
 import { hasCurrentSeedancePrompt } from './seedanceSource';
+import { hasCurrentModelPrompt } from './modelPromptOutput';
 import type { H3IdentityBindings, Project, PromptCharacterParticipation, SequencePromptHandoffStamp, Storyboard, VideoSegment, VideoSequencePlan } from './types';
+import type { VideoPromptFormat } from './videoGenerationTypes';
 import {
   normalizeSequencePromptHandoffStamp,
   SEQUENCE_PROMPT_HANDOFF_VERSION,
@@ -52,12 +54,15 @@ export interface SequencePromptOpeningTiming {
   readonly firstShotTimingInstruction: string;
 }
 
+type SequencePromptFormat = Exclude<VideoPromptFormat, 'ordinary'>;
+type ModelPromptFormat = Extract<SequencePromptFormat, 'wan3' | 'happywan'>;
+
 /** All fields are text/plan evidence for the AI. A tail window is a range in
  * the preceding PROMPT, never a claim that a video or frame already exists. */
 export interface SequencePromptHandoffContext {
   version: typeof SEQUENCE_PROMPT_HANDOFF_VERSION;
   /** Missing on historical H3 evidence; Seedance retains its own provenance. */
-  promptFormat?: 'seedance';
+  promptFormat?: Exclude<SequencePromptFormat, 'h3'>;
   projectId: string;
   planId: string;
   segmentId: string;
@@ -69,7 +74,7 @@ export interface SequencePromptHandoffContext {
   previousStoryboardId: string;
   previousDurationSec: number;
   previousSegmentContent: string;
-  previousPromptKind: 'official-h3' | 'canonical' | 'seedance';
+  previousPromptKind: 'official-h3' | 'canonical' | 'seedance' | 'model-prompt';
   /** Literal read-only provenance, not a new-segment replay instruction. */
   readonly previousFinalPrompt: string;
   /** The complete last shot is context for its terminal state, not a replay. */
@@ -106,6 +111,26 @@ const currentSeedance = (project: HandoffProject, board: Storyboard): boolean =>
   ['assets', 'characters', 'locations', 'props', 'scenes'].every((key) => Array.isArray(project[key as keyof Project]))
   && hasCurrentSeedancePrompt(project as Project, board)
 );
+
+const currentModelPrompt = (
+  project: HandoffProject, board: Storyboard, format: ModelPromptFormat,
+): boolean => ['assets', 'characters', 'locations', 'props', 'scenes'].every((key) => Array.isArray(project[key as keyof Project]))
+  && hasCurrentModelPrompt(project as Project, board, format);
+
+const handoffFor = (board: Storyboard, format: SequencePromptFormat): SequencePromptHandoffStamp | undefined => (
+  format === 'seedance' ? board.seedance25Output?.sequencePromptHandoff
+    : format === 'wan3' || format === 'happywan' ? board.modelPromptOutputs?.[format]?.sequencePromptHandoff
+      : board.sequencePromptHandoff
+);
+
+const withHandoff = (
+  board: Storyboard, format: SequencePromptFormat, handoff: SequencePromptHandoffStamp,
+): Storyboard => format === 'seedance' && board.seedance25Output
+  ? { ...board, seedance25Output: { ...board.seedance25Output, sequencePromptHandoff: handoff } }
+  : (format === 'wan3' || format === 'happywan') && board.modelPromptOutputs?.[format]
+    ? { ...board, modelPromptOutputs: { ...board.modelPromptOutputs,
+      [format]: { ...board.modelPromptOutputs[format]!, sequencePromptHandoff: handoff } } }
+    : { ...board, sequencePromptHandoff: handoff };
 
 const text = (value: unknown): string => typeof value === 'string' ? value : '';
 // Normalize line endings only. Never remove words, tags or dialogue to make a
@@ -212,7 +237,7 @@ const lastPromptShot = (
 ): SequencePromptHandoffContext['previousLastShot'] => {
   // Seedance has no mandatory local shot syntax. Its full AI-authored prose
   // remains authoritative; do not manufacture a final shot from canonical.
-  if (kind === 'seedance') return undefined;
+  if (kind === 'seedance' || kind === 'model-prompt') return undefined;
   if (kind === 'canonical') {
     try {
       const shots = parseMasterTimelinePrompt(prompt, durationSec);
@@ -257,7 +282,7 @@ const locateSegment = (
 
 const preparedStamp = (context: SequencePromptHandoffContext): SequencePromptHandoffStamp => ({
   version: SEQUENCE_PROMPT_HANDOFF_VERSION,
-  ...(context.promptFormat === 'seedance' ? { promptFormat: 'seedance' as const } : {}),
+  ...(context.promptFormat ? { promptFormat: context.promptFormat } : {}),
   projectId: context.projectId,
   planId: context.planId,
   segmentId: context.segmentId,
@@ -272,7 +297,7 @@ const preparedStamp = (context: SequencePromptHandoffContext): SequencePromptHan
 
 export const buildSequencePromptHandoff = (
   project: HandoffProject, planId: string, segmentId: string,
-  format: 'h3' | 'seedance' = 'h3',
+  format: SequencePromptFormat = 'h3',
   previousPrompt: 'required' | 'when-available' = 'required',
 ): SequencePromptHandoffBuildResult => {
   const { plan, segment, previous, issue } = locateSegment(project, planId, segmentId);
@@ -304,6 +329,13 @@ export const buildSequencePromptHandoff = (
     }
     previousPromptKind = 'seedance';
     previousFinalPrompt = board.seedance25Output!.promptZh;
+  } else if (format === 'wan3' || format === 'happywan') {
+    const output = board.modelPromptOutputs?.[format];
+    if (!output?.promptZh?.trim() || !currentModelPrompt(project, board, format)) {
+      return unavailable(`第 ${previous.index} 段的中文${format === 'wan3' ? 'Wan 3.0' : 'HappyWan'}稿已失效或尚未完整保存，请先更新该段提示词。`);
+    }
+    previousPromptKind = 'model-prompt';
+    previousFinalPrompt = output.promptZh;
   } else if (text(board.officialPromptZh).trim()) {
     if (!hasCurrentOfficialH3Prompt(board)) {
       return unavailable(`第 ${previous.index} 段的中文H3稿已失效或尚未完整保存，请先更新该段提示词。`);
@@ -322,7 +354,7 @@ export const buildSequencePromptHandoff = (
   const previousTailWindow = { startSec: Math.max(0, previous.durationSec - 2), endSec: previous.durationSec };
   const evidence: Omit<SequencePromptHandoffContext, 'sourceFingerprint'> = {
     version: SEQUENCE_PROMPT_HANDOFF_VERSION,
-    ...(format === 'seedance' ? { promptFormat: 'seedance' as const } : {}),
+    ...(format !== 'h3' ? { promptFormat: format } : {}),
     projectId: project.id,
     planId: plan.id,
     segmentId: segment.id,
@@ -369,7 +401,8 @@ export const buildSequencePromptHandoff = (
       firstShotTimingInstruction: 'previousTailWindow的上段末1–2秒只供读取、理解末端动作，previousLastShot整镜也只作只读证据，不是下段复播时长。仅在既有首镜正文内标清“本段0.00–0.50秒：接续上段末端动作；从0.50秒起：立即推进本段新动作或对白”，首镜剩余时间不得继续重演上段。若动作确需微调，由AI明确实际短重合的结束时刻并同步新内容起点，最晚0.80秒即推进本段；0.80秒是上限，不是默认复播时长，更不是整个首镜。不能复制上段完整末镜、已说完对白或其他旧事件，不新增镜头或At切点，短重合计入既定段长，不把15秒变成15.5秒。原文明确换场或跳时则保留原转场，不虚构连续动作，也不借此回放上段。',
     },
     previousPromptFingerprint: promptHash(previousFinalPrompt),
-    ...(format === 'seedance' ? { previousTargetSourceFingerprint: board.seedance25Output!.sourceFingerprint } : {}),
+    ...(format === 'seedance' ? { previousTargetSourceFingerprint: board.seedance25Output!.sourceFingerprint }
+      : format === 'wan3' || format === 'happywan' ? { previousTargetSourceFingerprint: board.modelPromptOutputs?.[format]?.sourceFingerprint || '' } : {}),
   };
   const context = { ...evidence, sourceFingerprint: sourceContentHash(JSON.stringify(evidence)) };
   return { context, stamp: preparedStamp(context) };
@@ -381,7 +414,7 @@ export const SEQUENCE_PROMPT_HANDOFF_ZERO_TIMING_VERSION = 'sequence-prompt-open
  * Construct H3 authoring evidence separately so old stamps keep their meaning. */
 export function sequencePromptHandoffEvidence(context: SequencePromptHandoffContext) {
   const { firstShotTimingInstruction: _legacyProse, ...openingTiming } = context.openingTiming;
-  if (context.promptFormat === 'seedance') return { ...context, openingTiming };
+  if (context.promptFormat) return { ...context, openingTiming };
   const { previousLastShot, previousFinalPrompt } = context;
   // A token in a full-reference last shot may belong to a different person in
   // the current segment. Only the explicit identities accompany that excerpt.
@@ -414,7 +447,7 @@ export function sequencePromptHandoffEvidence(context: SequencePromptHandoffCont
   };
 }
 
-const resultFingerprint = (board: Storyboard, format: 'h3' | 'seedance' = 'h3'): string => sourceContentHash(JSON.stringify({
+const resultFingerprint = (board: Storyboard, format: SequencePromptFormat = 'h3'): string => sourceContentHash(JSON.stringify({
   id: board.id,
   planId: board.sequencePlanId,
   segmentId: board.segmentId,
@@ -425,6 +458,9 @@ const resultFingerprint = (board: Storyboard, format: 'h3' | 'seedance' = 'h3'):
   ...(format === 'seedance' ? {
     seedancePromptZh: promptText(board.seedance25Output?.promptZh),
     seedanceSourceFingerprint: board.seedance25Output?.sourceFingerprint || '',
+  } : format === 'wan3' || format === 'happywan' ? {
+    modelPromptZh: promptText(board.modelPromptOutputs?.[format]?.promptZh),
+    modelSourceFingerprint: board.modelPromptOutputs?.[format]?.sourceFingerprint || '',
   } : { officialPromptZh: promptText(board.officialPromptZh) }),
 }));
 
@@ -455,8 +491,8 @@ export const retargetSequenceStoryboards = (
   return indexed.map((board) => {
     if (board.sequencePlanId !== plan.id || !board.segmentId || byId.get(board.segmentId)?.storyboardId !== board.id) return board;
     let next = board;
-    for (const format of ['h3', 'seedance'] as const) {
-      const saved = format === 'seedance' ? next.seedance25Output?.sequencePromptHandoff : next.sequencePromptHandoff;
+    for (const format of ['h3', 'seedance', 'wan3', 'happywan'] as const) {
+      const saved = handoffFor(next, format);
       if (!saved?.resultFingerprint || !saved.sourceFingerprint) continue;
       const build = buildSequencePromptHandoff(located, next.sequencePlanId!, next.segmentId!, format);
       if (!build.context || !build.stamp
@@ -474,9 +510,7 @@ export const retargetSequenceStoryboards = (
       if (restoredHash !== saved.sourceFingerprint) continue;
       if (saved.resultFingerprint !== resultFingerprint({ ...next, segmentIndex: saved.segmentIndex }, format)) continue;
       const sealed = { ...build.stamp, storyboardId: next.id, resultFingerprint: resultFingerprint(next, format) };
-      next = format === 'seedance' && next.seedance25Output
-        ? { ...next, seedance25Output: { ...next.seedance25Output, sequencePromptHandoff: sealed } }
-        : { ...next, sequencePromptHandoff: sealed };
+      next = withHandoff(next, format, sealed);
     }
     return next;
   });
@@ -490,7 +524,9 @@ export const sealSequencePromptHandoff = (
   });
   if (!sealed || sealed.planId !== board.sequencePlanId || sealed.segmentId !== board.segmentId
     || sealed.segmentIndex !== board.segmentIndex || !text(board.finalPrompt).trim()
-    || (stamp.promptFormat === 'seedance' && !text(board.seedance25Output?.promptZh).trim())) {
+    || (stamp.promptFormat === 'seedance' && !text(board.seedance25Output?.promptZh).trim())
+    || (stamp.promptFormat === 'wan3' && !text(board.modelPromptOutputs?.wan3?.promptZh).trim())
+    || (stamp.promptFormat === 'happywan' && !text(board.modelPromptOutputs?.happywan?.promptZh).trim())) {
     throw new Error('文本衔接来源与当前分段不一致，不能保存为已对齐。');
   }
   return sealed;
@@ -504,9 +540,7 @@ export const stampSequencePromptHandoff = (
     throw new Error('上段文本衔接资料已变化，本次结果不能标记为已对齐。');
   }
   const stamp = sealSequencePromptHandoff(board, preparedStamp(context));
-  return context.promptFormat === 'seedance'
-    ? { ...board, seedance25Output: { ...board.seedance25Output!, sequencePromptHandoff: stamp } }
-    : { ...board, sequencePromptHandoff: stamp };
+  return withHandoff(board, context.promptFormat || 'h3', stamp);
 };
 
 export interface SequencePromptHandoffStatus {
@@ -518,7 +552,7 @@ export interface SequencePromptHandoffStatus {
 
 export const getSequencePromptHandoffStatus = (
   board: Storyboard, project: HandoffProject,
-  format: 'h3' | 'seedance' = 'h3',
+  format: SequencePromptFormat = 'h3',
 ): SequencePromptHandoffStatus => {
   if (!board.sequencePlanId && !board.segmentId) return { kind: 'not-sequence', label: '独立提示词' };
   if (!board.sequencePlanId || !board.segmentId) return { kind: 'unavailable', label: '分段关联不完整', issue: '当前提示词缺少完整的分段关联。' };
@@ -529,11 +563,12 @@ export const getSequencePromptHandoffStatus = (
   }
   if (!location.previous) return { kind: 'first', label: '首段，无需上段衔接' };
   const previousSegmentIndex = location.previous.index;
-  const rawStamp = format === 'seedance' ? board.seedance25Output?.sequencePromptHandoff : board.sequencePromptHandoff;
+  const rawStamp = handoffFor(board, format);
   if (!rawStamp) return { kind: 'legacy', label: '尚未按上段末镜对齐', previousSegmentIndex };
   const stamp = normalizeSequencePromptHandoffStamp(rawStamp);
   const build = buildSequencePromptHandoff(project, board.sequencePlanId, board.segmentId, format);
   if (!stamp || (stamp.promptFormat || 'h3') !== format || (format === 'seedance' && !currentSeedance(project, board))
+    || ((format === 'wan3' || format === 'happywan') && !currentModelPrompt(project, board, format))
     || !build.stamp || stamp.projectId !== project.id || stamp.planId !== board.sequencePlanId || stamp.segmentId !== board.segmentId
     || stamp.segmentIndex !== board.segmentIndex || stamp.storyboardId !== board.id
     || stamp.previousSegmentId !== build.stamp.previousSegmentId
@@ -548,7 +583,7 @@ export const getSequencePromptHandoffStatus = (
   return { kind: 'current', label: `已按第 ${previousSegmentIndex} 段末镜完成文本衔接`, previousSegmentIndex };
 };
 
-export const isSequencePromptHandoffCurrent = (board: Storyboard, project: HandoffProject, format: 'h3' | 'seedance' = 'h3'): boolean => (
+export const isSequencePromptHandoffCurrent = (board: Storyboard, project: HandoffProject, format: SequencePromptFormat = 'h3'): boolean => (
   ['not-sequence', 'first', 'current'].includes(getSequencePromptHandoffStatus(board, project, format).kind)
 );
 
@@ -559,14 +594,13 @@ const lastShotKey = (shot: NonNullable<SequencePromptHandoffContext['previousLas
 /** Opening-only edits change the full previous prompt hash. A follower that
  * was already aligned stays aligned when that previous last shot is unchanged. */
 export const resealFollowingHandoffIfPreviousTailUnchanged = <T extends HandoffProject>(
-  before: T, after: T, repairedBoardId: string, format: 'h3' | 'seedance' = 'h3',
+  before: T, after: T, repairedBoardId: string, format: SequencePromptFormat = 'h3',
 ): T => {
-  if (format !== 'h3') return after;
   let storyboards = after.storyboards;
   let changed = false;
   for (const board of after.storyboards) {
     if (board.id === repairedBoardId || !board.sequencePlanId || !board.segmentId
-      || board.sequencePromptHandoff?.previousStoryboardId !== repairedBoardId) continue;
+      || handoffFor(board, format)?.previousStoryboardId !== repairedBoardId) continue;
     const beforeBoard = before.storyboards.find((item) => item.id === board.id);
     if (!beforeBoard || getSequencePromptHandoffStatus(beforeBoard, before, format).kind !== 'current') continue;
     const previousBuild = buildSequencePromptHandoff(before, board.sequencePlanId, board.segmentId, format);

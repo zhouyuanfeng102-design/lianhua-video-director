@@ -15,6 +15,24 @@ export interface UpdateLogEntry {
  */
 export const updateLogEntries = [
   {
+    version: "6.0.3",
+    releasedAt: "2026-12-11",
+    title: "人物身份按剧情里已经成立的衣着写",
+    highlights: [
+      "前面剧情已经脱光、本段没有再穿上时，人物身份写全身赤裸。资料里的常驻服装不再写回这一镜。",
+      "剧情写明没脱、仍穿着或衣服还在身上时，继续用资料服装。已保存的成片和提示词不改。重新生成本段后，新提示词才会变。",
+    ],
+  },
+  {
+    version: "6.0.2",
+    releasedAt: "2026-12-11",
+    title: "增加 Wan 3.0 与 HappyWan 提示词",
+    highlights: [
+      "目标格式可选四种，默认 MiniMax H3。Wan 3.0 与 HappyWan 分别生成和保存中英文稿。",
+      "可在结果中查看、复制或送到视频导演台。长剧情分段、衔接、选图和项目恢复沿用所选格式。",
+    ],
+  },
+  {
     version: "6.0.1",
     releasedAt: "2026-12-10",
     title: "体内射精从龟头尿道口写出",

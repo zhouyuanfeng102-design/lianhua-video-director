@@ -383,6 +383,8 @@ export interface StoryboardRevision {
   targetOutput?: TargetOutput;
   /** Seedance 2.5 official natural-language output, kept separate from H3. */
   seedance25Output?: Seedance25Output;
+  /** Wan 3.0 and HappyWan natural-language deliveries, independent of H3 and Seedance. */
+  modelPromptOutputs?: Partial<Record<ModelPromptFormat, ModelPromptOutput>>;
   /** Saved shot-count authority; absent in legacy revisions. */
   shotMode?: ShotMode;
   shotCount?: number;
@@ -501,6 +503,25 @@ export interface Seedance25Output {
   referenceManifest: Array<Record<string, unknown>>;
   warnings: string[];
   generatedAt: number;
+  englishSourceFingerprint?: string;
+  englishError?: string;
+  sequencePromptHandoff?: SequencePromptHandoffStamp;
+}
+
+export type ModelPromptFormat = 'wan3' | 'happywan';
+
+/** Persisted bilingual delivery for a model-native natural-language prompt. */
+export interface ModelPromptOutput {
+  targetId: ModelPromptFormat;
+  promptZh: string;
+  promptEn?: string;
+  durationSec: number;
+  sourceFingerprint: string;
+  boardSourceFingerprint?: string;
+  referenceManifest: Array<Record<string, unknown>>;
+  warnings: string[];
+  generatedAt: number;
+  entityId: string;
   englishSourceFingerprint?: string;
   englishError?: string;
   sequencePromptHandoff?: SequencePromptHandoffStamp;
@@ -918,7 +939,7 @@ export interface VideoSegment {
 
 export interface VideoSequencePlan {
   /** Output preference only; absent on older plans means H3. */
-  generationPromptFormat?: 'h3' | 'seedance';
+  generationPromptFormat?: 'h3' | 'seedance' | 'wan3' | 'happywan';
   storyReferenceContext?: StoryReferenceContext;
   storyReferenceFingerprint?: string;
   id: string;
@@ -972,7 +993,7 @@ export interface VideoSequencePlan {
  * sealed with its own storyboard identity and result fingerprint. */
 export interface SequencePromptHandoffStamp {
   /** Legacy stamps without this field describe the H3/canonical path. */
-  promptFormat?: 'seedance';
+  promptFormat?: 'seedance' | 'wan3' | 'happywan';
   version: 'sequence-prompt-handoff-v1';
   projectId: string;
   planId: string;
@@ -1078,6 +1099,8 @@ export interface Storyboard {
   targetOutput?: TargetOutput;
   /** On-demand Seedance 2.5 bilingual delivery, never overwrites H3 output. */
   seedance25Output?: Seedance25Output;
+  /** On-demand Wan 3.0 and HappyWan deliveries, independent of other formats. */
+  modelPromptOutputs?: Partial<Record<ModelPromptFormat, ModelPromptOutput>>;
   firstFrameAssetId?: string;
   lastFrameAssetId?: string;
   audioLedger?: AudioCue[];

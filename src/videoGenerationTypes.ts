@@ -77,7 +77,7 @@ export type VideoGenerationBackend = 'api' | 'comfyui';
 /** UI source; cloud workflows reuse the authenticated API task transport. */
 export type VideoGenerationSource = VideoGenerationBackend | 'runninghub' | 'runninghub-web';
 /** Authored delivery format, independent of the configured video connection. */
-export type VideoPromptFormat = 'h3' | 'seedance' | 'ordinary';
+export type VideoPromptFormat = 'h3' | 'seedance' | 'wan3' | 'happywan' | 'ordinary';
 export interface VideoPromptSource {
   chapterId?: string;
   storyboardId?: string;

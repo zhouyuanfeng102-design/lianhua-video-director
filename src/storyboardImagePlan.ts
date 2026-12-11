@@ -1,4 +1,5 @@
 import type { Storyboard } from './types';
+import type { VideoPromptFormat } from './videoGenerationTypes';
 import { readStoryboardImageH3Source } from './storyboardImageH3Source';
 import { readStoryboardImagePlanJson } from './storyboardImagePlanJson';
 import { adoptedVideoExpressionForBoard, ADOPTED_VIDEO_EXPRESSION_RULE } from './videoCreativeDirection';
@@ -19,6 +20,7 @@ export interface StoryboardImageFramePlan {
 export interface StoryboardImageFramePlanOptions {
   storyboard: Readonly<Storyboard>;
   count: number;
+  promptFormat?: VideoPromptFormat;
   /** The caller supplies the current configured text API, including cancellation. */
   request: (systemPrompt: string, userPrompt: string) => Promise<string>;
   signal?: AbortSignal;
@@ -109,7 +111,9 @@ export const requestStoryboardImageFramePlan = async (
 
   // A current H3 body owns its staging. Do not send old canonical/shot prose
   // alongside it as a second competing source for the image planner.
-  const confirmedH3 = readStoryboardImageH3Source(options.storyboard);
+  const confirmedH3 = options.promptFormat && options.promptFormat !== 'h3'
+    ? undefined
+    : readStoryboardImageH3Source(options.storyboard);
   const source = JSON.parse(JSON.stringify({
     storyboardId: options.storyboard.id,
     sourceStoryTitle: options.storyboard.sourceStoryTitle,

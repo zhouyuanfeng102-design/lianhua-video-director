@@ -21,7 +21,7 @@ export const normalizeSequencePromptHandoffStamp = (value: unknown): SequencePro
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
   if (raw.version !== SEQUENCE_PROMPT_HANDOFF_VERSION
-    || (raw.promptFormat !== undefined && raw.promptFormat !== 'seedance')
+    || (raw.promptFormat !== undefined && !['seedance', 'wan3', 'happywan'].includes(String(raw.promptFormat)))
     || !idValue(raw.projectId) || !idValue(raw.planId) || !idValue(raw.segmentId) || !idValue(raw.storyboardId)
     || !idValue(raw.previousSegmentId) || !idValue(raw.previousStoryboardId)
     || raw.segmentId === raw.previousSegmentId || raw.storyboardId === raw.previousStoryboardId
@@ -32,7 +32,8 @@ export const normalizeSequencePromptHandoffStamp = (value: unknown): SequencePro
     || !hashValue(raw.resultFingerprint)) return undefined;
   return {
     version: SEQUENCE_PROMPT_HANDOFF_VERSION,
-    ...(raw.promptFormat === 'seedance' ? { promptFormat: 'seedance' as const } : {}),
+    ...(raw.promptFormat === 'seedance' || raw.promptFormat === 'wan3' || raw.promptFormat === 'happywan'
+      ? { promptFormat: raw.promptFormat } : {}),
     projectId: raw.projectId,
     planId: raw.planId,
     segmentId: raw.segmentId,

@@ -222,6 +222,7 @@ import {
   type SeedanceOutputSaveIdentity,
 } from "./seedancePrompt";
 import { assertCurrentSeedancePrompt, buildOfficialSeedanceInput, hasCurrentSeedancePrompt } from "./seedanceSource";
+import { getModelPromptSourceFingerprint, hasCurrentModelPrompt, modelPromptBoardSourceFingerprint, type ModelPromptPromptInput } from "./modelPromptOutput";
 import { createPromptDirectorReadCache, type PromptDirectorReadCache } from "./promptDirectorReadCache";
 import { getVideoPromptInstructionLeak } from "./videoPromptInstructionLeak";
 import {
@@ -636,6 +637,7 @@ import { storyboardRequestApiIdentity, storyboardRequestSourceIdentity } from ".
 
 type NavGroup = "创作工作区" | "视觉资产" | "系统工具";
 type ProductionMode = "single" | "sequence";
+type GenerationPromptFormat = Exclude<VideoPromptFormat, "ordinary">;
 type DirectorPromptSelection = { storyboardId: string; language: "zh" | "en"; promptFormat: VideoPromptFormat };
 type SequenceStage = "plan" | "direct";
 type PlanningBusyState = false | "estimating" | "generating-master" | "segmenting";
@@ -646,6 +648,31 @@ type RuleCenterTab =
   | "styles"
   | "image-rules"
   | "image-presets";
+
+const normalizeGenerationPromptFormat = (value: unknown): GenerationPromptFormat => (
+  value === "seedance" || value === "wan3" || value === "happywan" ? value : "h3"
+);
+
+const promptFormatLabel = (format: VideoPromptFormat): string => (
+  format === "seedance" ? "Seedance"
+    : format === "wan3" ? "Wan 3.0"
+      : format === "happywan" ? "HappyWan"
+        : format === "ordinary" ? "普通原稿" : "MiniMax H3"
+);
+
+const modelPromptInputForStoryboard = (
+  project: Project,
+  board: Storyboard,
+  format: Extract<GenerationPromptFormat, "wan3" | "happywan">,
+): ModelPromptPromptInput => {
+  const source = buildOfficialSeedanceInput(project, board);
+  return {
+    ...source,
+    targetId: format,
+    boardSourceFingerprint: modelPromptBoardSourceFingerprint(project, board),
+    entityId: board.id,
+  };
+};
 
 /** Bind only the owning request snapshot; background work must not follow the active project. */
 const textApiForProject = (
@@ -2068,6 +2095,7 @@ export default function App() {
     const project = stateRef.current.project;
     return {
       projectName: project.name,
+      promptFormat: generationPromptFormatRef.current,
       characters: project.characters.filter((character) => !character.dossier?.archivedIntoCharacterId),
       locations: project.locations,
       props: project.props,
@@ -2312,13 +2340,13 @@ export default function App() {
     initialDirectorSettingsSnapshot.shotCount || state.settings.defaultShotCount,
   );
   const [pace, setPace] = useState<Pace>(initialDirectorSettingsSnapshot.pace || "standard");
-  const [generationPromptFormat, setGenerationPromptFormatState] = useState<'h3' | 'seedance'>(() => {
+  const [generationPromptFormat, setGenerationPromptFormatState] = useState<GenerationPromptFormat>(() => {
     const saved = chapterWorkspace(state.project).directorControls?.generationPromptFormat;
-    return (initialSequencePlan?.generationPromptFormat || saved) === 'seedance' ? 'seedance' : 'h3';
+    return normalizeGenerationPromptFormat(initialSequencePlan?.generationPromptFormat || saved);
   });
   const generationPromptFormatRef = useRef(generationPromptFormat);
   generationPromptFormatRef.current = generationPromptFormat;
-  const setGenerationPromptFormat = (format: 'h3' | 'seedance') => {
+  const setGenerationPromptFormat = (format: GenerationPromptFormat) => {
     if (busy || sequenceBatchRunning || planningBusy || sequencePromptRefreshRef.current || hasActiveStoryboardBuild()) return;
     generationPromptFormatRef.current = format;
     setGenerationPromptFormatState(format);
@@ -2987,7 +3015,7 @@ export default function App() {
     setShotMode(loadedDirectorSnapshot.shotMode || controls.shotMode);
     setShotCount(loadedDirectorSnapshot.shotCount || controls.shotCount);
     setPace(loadedDirectorSnapshot.pace || controls.pace);
-    setGenerationPromptFormatState((loadedPlan?.generationPromptFormat || savedControls?.generationPromptFormat) === 'seedance' ? 'seedance' : 'h3');
+    setGenerationPromptFormatState(normalizeGenerationPromptFormat(loadedPlan?.generationPromptFormat || savedControls?.generationPromptFormat));
     setAspectRatio(loadedDirectorSnapshot.aspectRatio || controls.aspectRatio);
     setResolution(loadedDirectorSnapshot.resolution || controls.resolution);
     setAudioMode(loadedDirectorSnapshot.audioMode || controls.audioMode);
@@ -4054,7 +4082,7 @@ export default function App() {
     setConfirmedSequencePlanFingerprint(plan.reviewConfirmedFingerprint || "");
     setAcceptedSequencePlanMismatchFingerprint("");
     setAcknowledgedCompressedPlanFingerprint(plan.compressedRiskAcknowledgedFingerprint || "");
-    setGenerationPromptFormatState(plan.generationPromptFormat === 'seedance' ? 'seedance' : 'h3');
+    setGenerationPromptFormatState(normalizeGenerationPromptFormat(plan.generationPromptFormat));
     // A saved segment can be 6s in a legacy plan whose selected duration was
     // 15s. Restore the user's plan-level choice, never the viewed clip length.
     setPlanningSegmentDurationPreset(durationPresetForSeconds(plan.segmentDurationSec));
@@ -7390,10 +7418,16 @@ export default function App() {
         chapterWorkspace(stateRef.current.project).directorControls?.activeSingleStoryboardId);
       if (saved && !saved.sourceStale && hasCurrentTextApiConversion(saved)
         && saved.promptGenerationSourceFingerprint === canonicalGenerationFingerprint
-        && (requestPromptFormat === 'seedance' || !saved.officialPromptZh || saved.officialPromptEnError)) {
+        && (requestPromptFormat !== 'h3' || !saved.officialPromptZh || saved.officialPromptEnError)) {
         const context = officialH3ContextForStoryboard(stateRef.current.project, saved);
-        const chineseReady = requestPromptFormat === 'seedance' ? hasCurrentSeedancePrompt(stateRef.current.project, saved) : hasCurrentOfficialH3Prompt(saved, context);
-        const englishReady = requestPromptFormat === 'seedance' ? hasCurrentSeedancePrompt(stateRef.current.project, saved, 'en') : hasCurrentOfficialH3EnglishPrompt(saved, context);
+        const chineseReady = requestPromptFormat === 'seedance' ? hasCurrentSeedancePrompt(stateRef.current.project, saved)
+          : requestPromptFormat === 'wan3' || requestPromptFormat === 'happywan'
+            ? hasCurrentModelPrompt(stateRef.current.project, saved, requestPromptFormat)
+            : hasCurrentOfficialH3Prompt(saved, context);
+        const englishReady = requestPromptFormat === 'seedance' ? hasCurrentSeedancePrompt(stateRef.current.project, saved, 'en')
+          : requestPromptFormat === 'wan3' || requestPromptFormat === 'happywan'
+            ? hasCurrentModelPrompt(stateRef.current.project, saved, requestPromptFormat, 'en')
+            : hasCurrentOfficialH3EnglishPrompt(saved, context);
         return refreshDerivedTargetPrompt(saved, chineseReady && !englishReady ? 'translate-english' : chineseReady ? 'action-retiming' : 'regenerate', undefined, undefined, requestPromptFormat);
       }
     }
@@ -8137,6 +8171,20 @@ export default function App() {
             : semanticContext?.contentOverridden ? undefined : semanticContext?.segment.semanticSource?.sceneStaging)),
         shots,
         finalPrompt: "",
+        officialPromptZh: existingSegmentBoard?.officialPromptZh,
+        officialPromptEn: existingSegmentBoard?.officialPromptEn,
+        officialPromptSource: existingSegmentBoard?.officialPromptSource,
+        officialPromptEnSource: existingSegmentBoard?.officialPromptEnSource,
+        officialPromptEnError: existingSegmentBoard?.officialPromptEnError,
+        h3IdentityBindings: existingSegmentBoard?.h3IdentityBindings,
+        h3IdentityBindingsEn: existingSegmentBoard?.h3IdentityBindingsEn,
+        h3DeliveryWarnings: existingSegmentBoard?.h3DeliveryWarnings,
+        h3DeliveryWarningsEn: existingSegmentBoard?.h3DeliveryWarningsEn,
+        h3CharacterParticipation: existingSegmentBoard?.h3CharacterParticipation,
+        seedance25Output: existingSegmentBoard?.seedance25Output,
+        modelPromptOutputs: existingSegmentBoard?.modelPromptOutputs
+          ? structuredClone(existingSegmentBoard.modelPromptOutputs) : undefined,
+        sequencePromptHandoff: existingSegmentBoard?.sequencePromptHandoff,
         createdAt: existingSegmentBoard?.createdAt || t,
         updatedAt: t,
         sequencePlanId: override?.sequencePlanId,
@@ -8255,11 +8303,24 @@ export default function App() {
             if (JSON.stringify(live) !== requestExistingSegmentBoardSnapshot) return current;
           }
           if (current.project.id !== requestProjectId) return current;
-          if (requestPromptFormat === 'seedance' && requireTargetPrompt) {
-            runtimeFailureStage = 'seedance-source-consistency';
-            try { assertCurrentSeedancePrompt(current.project, complete); }
-            catch (error) { runtimeFailureDetail = error; throw error; }
-            runtimeFailureStage = 'storyboard-commit';
+          if (requireTargetPrompt) {
+            if (requestPromptFormat === 'seedance') {
+              runtimeFailureStage = 'seedance-source-consistency';
+              try { assertCurrentSeedancePrompt(current.project, complete); }
+              catch (error) { runtimeFailureDetail = error; throw error; }
+              runtimeFailureStage = 'storyboard-commit';
+            } else if (requestPromptFormat === 'wan3' || requestPromptFormat === 'happywan') {
+              runtimeFailureStage = `${requestPromptFormat}-source-consistency`;
+              try {
+                if (!hasCurrentModelPrompt(current.project, complete, requestPromptFormat)) {
+                  throw new Error(`${requestPromptFormat === 'wan3' ? 'Wan 3.0' : 'HappyWan'}提示词来源已变化，本次结果未覆盖已有内容。`);
+                }
+              } catch (error) {
+                runtimeFailureDetail = error;
+                throw error;
+              }
+              runtimeFailureStage = 'storyboard-commit';
+            }
           }
           let sequencePlans = current.project.sequencePlans;
           if (segmentForGeneration && override) {
@@ -8367,7 +8428,8 @@ export default function App() {
           // segment. The render snapshot predates that link; use the guarded
           // current project so writing and saved-source validation agree.
           buildSeedanceInput: (board) => buildOfficialSeedanceInput(stateRef.current.project, board),
-          onQualifiedCanonical: requestPromptFormat !== 'seedance' || fullTimeline && override?.deferCommit ? undefined : async (qualified) => {
+          buildModelPromptInput: (board, format) => modelPromptInputForStoryboard(stateRef.current.project, board, format),
+          onQualifiedCanonical: requestPromptFormat === 'h3' || fullTimeline && override?.deferCommit ? undefined : async (qualified) => {
             const saved = { ...qualified, ...(!segmentForGeneration ? { promptGenerationSourceFingerprint: canonicalGenerationFingerprint } : {}) };
             if (!commitQualifiedBoard(saved)) throw new Error("当前项目或本段已变化，公共分镜未覆盖已有内容。");
             chineseCheckpoint = structuredClone(saved);
@@ -8413,8 +8475,15 @@ export default function App() {
           onStage: (stage) => {
             runtimeFailureStage = requestPromptFormat === 'seedance' && stage !== 'convert'
               ? stage === 'translate' ? 'seedance-english-prompt' : 'seedance-chinese-prompt'
-              : stage === "translate" ? "storyboard-translate" : "storyboard-convert";
-            if (stage === "review" && isGenerationRequestCurrent()) notify(requestPromptFormat === 'seedance' ? "公共分镜已保存，正在编写 Seedance 中文提示词。" : "正在调用同一 API 校验并修复中文提示词的说话人、口型、逐镜方位与连续性。");
+              : requestPromptFormat === 'wan3' || requestPromptFormat === 'happywan'
+                ? stage === 'translate' ? `${requestPromptFormat}-english-prompt` : `${requestPromptFormat}-chinese-prompt`
+                : stage === "translate" ? "storyboard-translate" : "storyboard-convert";
+            if (stage === "review" && isGenerationRequestCurrent()) notify(
+              requestPromptFormat === 'seedance' ? "公共分镜已保存，正在编写 Seedance 中文提示词。"
+                : requestPromptFormat === 'wan3' ? "公共分镜已保存，正在编写 Wan 3.0 中文提示词。"
+                  : requestPromptFormat === 'happywan' ? "公共分镜已保存，正在编写 HappyWan 中文提示词。"
+                    : "正在调用同一 API 校验并修复中文提示词的说话人、口型、逐镜方位与连续性。",
+            );
           },
           request: async (systemPrompt, userPrompt, stage, transport) => {
             runtimeFailureDetail = undefined;
@@ -8459,9 +8528,14 @@ export default function App() {
             ...(segmentForGeneration ? { activeSegmentId: segmentForGeneration.id } : {}) },
         }, requestChapterId) }));
       }
-      const targetEnglishError = requestPromptFormat === 'seedance' ? complete.seedance25Output?.englishError : complete.officialPromptEnError;
+      const targetEnglishError = requestPromptFormat === 'seedance' ? complete.seedance25Output?.englishError
+        : requestPromptFormat === 'wan3' || requestPromptFormat === 'happywan'
+          ? complete.modelPromptOutputs?.[requestPromptFormat]?.englishError
+          : complete.officialPromptEnError;
       if (targetEnglishError) {
-        reportRuntimeError(requestPromptFormat === 'seedance' ? 'seedance-english-prompt' : 'storyboard-translate', runtimeFailureDetail || targetEnglishError);
+        reportRuntimeError(requestPromptFormat === 'seedance' ? 'seedance-english-prompt'
+          : requestPromptFormat === 'wan3' || requestPromptFormat === 'happywan'
+            ? `${requestPromptFormat}-english-prompt` : 'storyboard-translate', runtimeFailureDetail || targetEnglishError);
         notify(`中文已完成并保存；英文待重试：${targetEnglishError}。可点击“仅重试英文”继续。`, "error");
       } else notify(
         segmentForGeneration && override
@@ -8797,7 +8871,7 @@ export default function App() {
     mode: "regenerate" | "translate-english" | "continuity-repair" | "dialogue-repair" | "action-retiming" = "regenerate",
     plan?: VideoSequencePlan,
     segment?: VideoSegment,
-    format: 'h3' | 'seedance' = 'seedance',
+    format: GenerationPromptFormat = 'seedance',
   ): Promise<Storyboard | undefined> => {
     if (sequencePromptRefreshRef.current || busy || hasActiveStoryboardBuild()) return undefined;
     const snapshot = stateRef.current;
@@ -8811,17 +8885,24 @@ export default function App() {
     const apiIdentity = sourceContentHash(JSON.stringify(snapshot.settings.textApi));
     const batchIdentity = sequenceBatchIdentityRef.current;
     const requestFormat = generationPromptFormatRef.current;
-    const label = format === 'seedance' ? 'Seedance' : 'H3';
+    const label = format === 'seedance' ? 'Seedance' : format === 'wan3' ? 'Wan 3.0'
+      : format === 'happywan' ? 'HappyWan' : 'H3';
     let runtimeFailureStage = mode === 'translate-english'
-      ? format === 'seedance' ? 'seedance-english-prompt' : 'sequence-english-prompt'
-      : format === 'seedance' ? 'seedance-chinese-prompt' : 'sequence-official-prompt-refresh';
+      ? format === 'seedance' ? 'seedance-english-prompt'
+        : format === 'wan3' || format === 'happywan' ? `${format}-english-prompt` : 'sequence-english-prompt'
+      : format === 'seedance' ? 'seedance-chinese-prompt'
+        : format === 'wan3' || format === 'happywan' ? `${format}-chinese-prompt` : 'sequence-official-prompt-refresh';
     let runtimeFailureDetail: unknown;
     const errorContext = { projectId, projectName: snapshot.project.name, provider: snapshot.settings.textApi.provider,
       model: snapshot.settings.textApi.model, endpoint: snapshot.settings.textApi.baseUrl };
     const evidenceFingerprint = (project: Project, board: Storyboard) => format === 'seedance'
       ? getOfficialSeedanceSourceFingerprint(buildOfficialSeedanceInput(project, board))
-      : buildOfficialH3SourceFingerprint(board, officialH3ContextForStoryboard(project, board));
-    const savedHandoff = format === 'seedance' ? sourceBoard.seedance25Output?.sequencePromptHandoff : sourceBoard.sequencePromptHandoff;
+      : format === 'wan3' || format === 'happywan'
+        ? getModelPromptSourceFingerprint(modelPromptInputForStoryboard(project, board, format))
+        : buildOfficialH3SourceFingerprint(board, officialH3ContextForStoryboard(project, board));
+    const savedHandoff = format === 'seedance' ? sourceBoard.seedance25Output?.sequencePromptHandoff
+      : format === 'wan3' || format === 'happywan' ? sourceBoard.modelPromptOutputs?.[format]?.sequencePromptHandoff
+        : sourceBoard.sequencePromptHandoff;
     const selectedStyle = activeStyle || defaultStylePresets[0];
     const generationBoard: Storyboard = {
       ...sourceBoard,
@@ -8849,7 +8930,7 @@ export default function App() {
       if (handoff?.issue && plan && segment) reportSequenceHandoffFailure(plan.id, segment, handoff.issue);
       notify(handoff?.issue || "首段无需修复上段衔接。", "error"); return undefined;
     }
-    if (mode === 'translate-english' && plan && (format === 'seedance' ? sourceBoard.seedance25Output?.sequencePromptHandoff : sourceBoard.sequencePromptHandoff)
+    if (mode === 'translate-english' && plan && savedHandoff
       && getSequencePromptHandoffStatus(sourceBoard, snapshot.project, format).kind !== 'current') {
       notify(`上段末态或本段中文已变化，请先修复${label}衔接，再补英文。`, "error"); return undefined;
     }
@@ -8893,9 +8974,23 @@ export default function App() {
           catch (error) { runtimeFailureDetail = error; throw error; }
           runtimeFailureStage = previousStage;
         }
+        if ((format === 'wan3' || format === 'happywan') && requireTargetPrompt
+          && !hasCurrentModelPrompt(current.project, qualified, format)) {
+          throw new Error(`${label}提示词来源已变化，本次结果未覆盖已有内容。`);
+        }
         const now = Date.now();
-        let saved = { ...qualified, ...(format === 'h3' && sourceBoard.seedance25Output ? { seedance25Output: sourceBoard.seedance25Output } : {}), updatedAt: now };
-        if (!versionSaved && mode !== 'translate-english' && (format === 'seedance' ? sourceBoard.seedance25Output : sourceBoard.officialPromptZh)) {
+        let saved: Storyboard = {
+          ...qualified,
+          ...(sourceBoard.seedance25Output && format !== 'seedance' ? { seedance25Output: sourceBoard.seedance25Output } : {}),
+          ...(sourceBoard.modelPromptOutputs || qualified.modelPromptOutputs ? {
+            modelPromptOutputs: { ...sourceBoard.modelPromptOutputs, ...qualified.modelPromptOutputs },
+          } : {}),
+          updatedAt: now,
+        };
+        const savedTargetExists = format === 'seedance' ? Boolean(sourceBoard.seedance25Output?.promptZh)
+          : format === 'wan3' || format === 'happywan' ? Boolean(sourceBoard.modelPromptOutputs?.[format]?.promptZh)
+            : Boolean(sourceBoard.officialPromptZh);
+        if (!versionSaved && mode !== 'translate-english' && savedTargetExists) {
           const history = sourceBoard.revisions || [];
           saved = { ...saved, revisions: [...history, createStoryboardRevision(sourceBoard, history,
             { reason: mode === 'action-retiming' ? 'pre-action-retiming' : format === 'seedance' ? 'pre-seedance-regenerate' : 'pre-regenerate',
@@ -8935,6 +9030,7 @@ export default function App() {
         executionContext: videoPromptExecutionForStoryboard(snapshot.project, snapshot.settings, generationBoard),
         ...(mode === 'regenerate' ? { voiceFactScope: 'source-grounded-new-draft' as const } : {}),
         buildSeedanceInput: (board) => buildOfficialSeedanceInput(stateRef.current.project, board),
+        buildModelPromptInput: (board, targetFormat) => modelPromptInputForStoryboard(stateRef.current.project, board, targetFormat),
         context: officialH3ContextForStoryboard(snapshot.project, generationBoard),
         sequenceHandoff: handoff?.context,
         priorStoryContent: plan && segment ? priorSegmentStoryText(plan.segments, segment.index) : undefined,
@@ -8950,8 +9046,10 @@ export default function App() {
         onQualifiedCanonical: commit, onQualifiedChinese: (qualified) => commit(qualified, true),
         onStage: (stage) => {
           runtimeFailureStage = stage === 'translate'
-            ? format === 'seedance' ? 'seedance-english-prompt' : 'sequence-english-prompt'
-            : format === 'seedance' ? 'seedance-chinese-prompt' : 'sequence-official-prompt-refresh';
+            ? format === 'seedance' ? 'seedance-english-prompt'
+              : format === 'wan3' || format === 'happywan' ? `${format}-english-prompt` : 'sequence-english-prompt'
+            : format === 'seedance' ? 'seedance-chinese-prompt'
+              : format === 'wan3' || format === 'happywan' ? `${format}-chinese-prompt` : 'sequence-official-prompt-refresh';
           if (isCurrent()) notify(stage === 'translate' ? `${label}中文已保存，正在生成英文。`
             : mode === 'action-retiming' ? '正在重排当前段动作节奏，保留全部动作、次数、对白和段长。'
               : stage === 'convert' ? '正在修复当前段公共分镜衔接。' : `正在编写${label}中文提示词。`);
@@ -8971,7 +9069,9 @@ export default function App() {
       if (!isCurrent()) return undefined;
       await commit(result, true);
       const saved = stateRef.current.project.storyboards.find((entry) => entry.id === result.id);
-      const englishError = format === 'seedance' ? result.seedance25Output?.englishError : result.officialPromptEnError;
+      const englishError = format === 'seedance' ? result.seedance25Output?.englishError
+        : format === 'wan3' || format === 'happywan' ? result.modelPromptOutputs?.[format]?.englishError
+          : result.officialPromptEnError;
       if (englishError) reportRuntimeError(runtimeFailureStage, runtimeFailureDetail || englishError, errorContext);
       notify(englishError ? `${label}中文已保存，英文待单独重试。` : `${label}中英文提示词已保存。`, englishError ? 'error' : 'normal');
       return saved;
@@ -8996,9 +9096,9 @@ export default function App() {
     sourceBoard: Storyboard,
     sourceContext: OfficialH3ProjectContext,
     mode: "regenerate" | "translate-english" | "continuity-repair" | "dialogue-repair" = "regenerate",
-    format: 'h3' | 'seedance' = generationPromptFormatRef.current,
+    format: GenerationPromptFormat = generationPromptFormatRef.current,
   ): Promise<boolean> => {
-    if (format === 'seedance' || mode === 'regenerate' && !sourceBoard.officialPromptZh && hasCurrentTextApiConversion(sourceBoard))
+    if (format !== 'h3' || mode === 'regenerate' && !sourceBoard.officialPromptZh && hasCurrentTextApiConversion(sourceBoard))
       return Boolean(await refreshDerivedTargetPrompt(sourceBoard, mode, plan, segment, format));
     if (sequencePromptRefreshRef.current || busy || hasActiveStoryboardBuild()) return false;
     const snapshot = stateRef.current;
@@ -9304,7 +9404,7 @@ export default function App() {
     await refreshSequenceSegmentOfficialPrompt(plan, segment, board, officialH3ContextForStoryboard(project, board), "regenerate");
   };
 
-  const regenerateTargetStoryboardPrompt = async (boardId: string, format: 'h3' | 'seedance'): Promise<void> => {
+  const regenerateTargetStoryboardPrompt = async (boardId: string, format: GenerationPromptFormat): Promise<void> => {
     const project = stateRef.current.project;
     const board = project.storyboards.find((entry) => entry.id === boardId);
     if (!board) return;
@@ -9656,9 +9756,12 @@ export default function App() {
     const orderedSegments = [...sourcePlan.segments].sort((left, right) => left.index - right.index);
     const firstPendingIndex = orderedSegments.find((segment) => {
       const board = pendingProject.storyboards.find((entry) => entry.id === segment.storyboardId);
+      const handoff = format === 'seedance' ? board?.seedance25Output?.sequencePromptHandoff
+        : format === 'wan3' || format === 'happywan' ? board?.modelPromptOutputs?.[format]?.sequencePromptHandoff
+          : board?.sequencePromptHandoff;
       return !segment.locked && (canonicalPendingIds.has(segment.id) || promptPendingIds.has(segment.id)
-        || Boolean(board && (format === 'seedance' ? board.seedance25Output?.sequencePromptHandoff : board.sequencePromptHandoff)
-          && getSequencePromptHandoffStatus(board, pendingProject, format).kind !== "current"));
+        || Boolean(handoff)
+          && Boolean(board && getSequencePromptHandoffStatus(board, pendingProject, format).kind !== "current"));
     })?.index;
     // Include the suffix so a changed parent's freshly generated ending can
     // invalidate an initially current child before that child is processed.
@@ -9691,13 +9794,17 @@ export default function App() {
     let lastProcessedSegmentId = "";
 
     const canContinueAfterChinese = (board: Storyboard | undefined, segment: VideoSegment): boolean => {
-      if (format !== 'seedance') return true;
+      if (format !== 'seedance' && format !== 'wan3' && format !== 'happywan') return true;
       try {
         if (!board) throw new Error(`第 ${segment.index} 段保存后找不到关联分镜，已停止后续段。`);
-        assertCurrentSeedancePrompt(stateRef.current.project, board);
+        if (format === 'seedance') {
+          assertCurrentSeedancePrompt(stateRef.current.project, board);
+        } else if (!hasCurrentModelPrompt(stateRef.current.project, board, format)) {
+          throw new Error(`${format === 'wan3' ? 'Wan 3.0' : 'HappyWan'}提示词来源已变化，本段结果未能继续用于后续分段。`);
+        }
         return true;
       } catch (error) {
-        reportRuntimeError('seedance-source-consistency', error);
+        reportRuntimeError(format === 'seedance' ? 'seedance-source-consistency' : `${format}-source-consistency`, error);
         const reason = formatUserFacingError(error);
         updateSequenceSegmentRuntimeStatus(requestedIdentity, segment.id, 'failed', reason);
         notify(reason, 'error');
@@ -9730,8 +9837,12 @@ export default function App() {
         const needsHandoffRepair = Boolean(liveBoard && liveSegment.index > 1
           && (repairOnly || (livePromptAction.action === "complete" || livePromptAction.action === "translate-english")
             && getSequencePromptHandoffStatus(liveBoard, liveProject, format).kind !== "current"));
-        if (repairOnly && (!liveBoard || !(format === 'seedance' ? hasCurrentSeedancePrompt(liveProject, liveBoard) : hasCurrentOfficialH3Prompt(liveBoard, livePromptContext)))) {
-          notify(`第 ${liveSegment.index} 段没有可复用的有效中文${format === 'seedance' ? 'Seedance' : 'H3'}稿，请先生成本段提示词；本次只修衔接，不补造分镜，后续未调用。`, "error");
+        if (repairOnly && (!liveBoard || !(format === 'seedance' ? hasCurrentSeedancePrompt(liveProject, liveBoard)
+          : format === 'wan3' || format === 'happywan' ? hasCurrentModelPrompt(liveProject, liveBoard, format)
+            : hasCurrentOfficialH3Prompt(liveBoard, livePromptContext)))) {
+          const formatLabel = format === 'seedance' ? 'Seedance' : format === 'wan3' ? 'Wan 3.0'
+            : format === 'happywan' ? 'HappyWan' : 'H3';
+          notify(`第 ${liveSegment.index} 段没有可复用的有效中文${formatLabel}稿，请先生成本段提示词；本次只修衔接，不补造分镜，后续未调用。`, "error");
           break;
         }
         if (liveSegment.locked || livePromptAction.action === "complete" && !needsHandoffRepair) {
@@ -9843,7 +9954,9 @@ export default function App() {
           );
         } else if (hasRealCompletedBoard && completedBoard
           && (format === 'seedance' ? hasCurrentSeedancePrompt(stateRef.current.project, completedBoard, 'en')
-            : hasCurrentOfficialH3EnglishPrompt(completedBoard, officialH3ContextForStoryboard(stateRef.current.project, completedBoard)))) {
+            : format === 'wan3' || format === 'happywan'
+              ? hasCurrentModelPrompt(stateRef.current.project, completedBoard, format, 'en')
+              : hasCurrentOfficialH3EnglishPrompt(completedBoard, officialH3ContextForStoryboard(stateRef.current.project, completedBoard)))) {
           successCount += 1;
         }
         processedCount += 1;
@@ -9915,7 +10028,8 @@ export default function App() {
     const currentPlan = project.sequencePlans.find((item) => item.id === plan.id);
     if (!currentPlan) { notify("分段计划已不存在，请重新选择。", "error"); return; }
     const exported = buildSelectedSequencePromptText(project, currentPlan, { promptFormat: format, language });
-    const formatLabel = format === "seedance" ? "Seedance" : format === "ordinary" ? "普通稿" : "H3";
+    const formatLabel = format === "seedance" ? "Seedance" : format === "wan3" ? "Wan 3.0"
+      : format === "happywan" ? "HappyWan" : format === "ordinary" ? "普通稿" : "H3";
     const languageLabel = language === "en" ? "English" : "中文";
     downloadText(
       `${safeFileName(currentPlan.title || currentPlan.sourceStoryTitle, "全片分段提示词")}-${formatLabel}-${languageLabel}.txt`,
@@ -10188,6 +10302,7 @@ export default function App() {
   const appContext = {
     promptDirectorReads,
     directorStoryboard,
+     directorPromptSelection,
     selectDirectorMode,
     setDirectorPromptSelection,
     openPromptSource,
@@ -11494,6 +11609,7 @@ type BackgroundStateDispatch = (
 interface AppContext {
   promptDirectorReads: PromptDirectorReadCache;
   directorStoryboard: Storyboard | undefined;
+  directorPromptSelection?: DirectorPromptSelection;
   selectDirectorMode: (mode: ProductionMode) => void;
   setDirectorPromptSelection: React.Dispatch<React.SetStateAction<DirectorPromptSelection | undefined>>;
   openPromptSource: (storyboardId: string, source?: VideoPromptSource) => void;
@@ -11644,8 +11760,8 @@ interface AppContext {
   sequenceBatchProgress: SequenceBatchProgress;
   cancelSequenceGeneration: (announce?: boolean) => void;
   generateCurrentSequenceSegment: () => Promise<void>;
-  generationPromptFormat: 'h3' | 'seedance';
-  setGenerationPromptFormat: (format: 'h3' | 'seedance') => void;
+  generationPromptFormat: GenerationPromptFormat;
+  setGenerationPromptFormat: (format: GenerationPromptFormat) => void;
   regenerateCurrentSequenceSegmentPrompt: () => Promise<void>;
   generateAllSequenceSegments: (plan: VideoSequencePlan) => Promise<void>;
   repairCurrentSequencePromptContinuity: () => Promise<void>;
@@ -11736,7 +11852,7 @@ interface AppContext {
     override?: StoryboardGenerationOverride,
   ) => Promise<Storyboard | undefined>;
   regenerateStoryboardEnglish: (boardId: string) => Promise<void>;
-  regenerateTargetStoryboardPrompt: (boardId: string, format: 'h3' | 'seedance') => Promise<void>;
+  regenerateTargetStoryboardPrompt: (boardId: string, format: GenerationPromptFormat) => Promise<void>;
   assetSearch: string;
   setAssetSearch: React.Dispatch<React.SetStateAction<string>>;
   ruleTab: RuleCenterTab;
@@ -12639,7 +12755,7 @@ function SequenceFilmstrip({
   activeSegmentId: string;
   selectedSegmentIds?: readonly string[];
   onSelect: (segmentId: string) => void;
-  generationPromptFormat?: "h3" | "seedance";
+  generationPromptFormat?: GenerationPromptFormat;
 }) {
   const targetFormat = generationPromptFormat || plan?.generationPromptFormat || "h3";
   const storyboardsById = useMemo(() => {
@@ -12759,7 +12875,9 @@ function SequencePlannerPanel(ctx: AppContext) {
     const live = new Set(spanSegmentKey ? spanSegmentKey.split("\0") : []);
     setSpanSelectedIds((current) => current.filter((id) => live.has(id)));
   }, [spanSegmentKey]);
-  const generationPromptFormatLabel = generationPromptFormat === "seedance" ? "Seedance" : "MiniMax H3";
+  const generationPromptFormatLabel = generationPromptFormat === "seedance" ? "Seedance"
+    : generationPromptFormat === "wan3" ? "Wan 3.0"
+      : generationPromptFormat === "happywan" ? "HappyWan" : "MiniMax H3";
   const fitLabels: Record<string, string> = {
     comfortable: "宽松",
     balanced: "均衡",
@@ -13766,13 +13884,17 @@ function imagePreparationProject(state: AppState, projectId: string) {
   return state.project.id === projectId ? state.project : state.projects.find((project) => project.id === projectId);
 }
 
-function imagePreparationContext(project: AppState["project"]): StoryboardImageBuildContext {
+function imagePreparationContext(
+  project: AppState["project"],
+  promptFormat?: VideoPromptFormat,
+): StoryboardImageBuildContext {
   return {
     projectName: project.name,
     characters: project.characters.filter((character) => !character.dossier?.archivedIntoCharacterId),
     locations: project.locations, props: project.props, scenes: project.scenes,
     assets: project.assets.map((asset) => ({ ...asset, tags: [...asset.tags] })),
     generationTaskNames: project.generationTasks.filter(isImageGenerationTask).map((task) => task.name),
+    promptFormat,
   };
 }
 
@@ -13993,7 +14115,7 @@ function DirectorView(ctx: AppContext) {
     reportRuntimeError,
     handleCopyPrompt,
   } = ctx;
-  const generationPromptFormatLabel = generationPromptFormat === "seedance" ? "Seedance" : "MiniMax H3";
+  const generationPromptFormatLabel = promptFormatLabel(generationPromptFormat);
   const editingSequenceSegmentDuration = productionMode === "sequence" && sequenceSettingsOpen;
   const visibleDurationPreset = editingSequenceSegmentDuration
     ? planningSegmentDurationPreset
@@ -14277,6 +14399,24 @@ function DirectorView(ctx: AppContext) {
     : undefined;
   const seedanceOutputFresh = Boolean(directorResultStoryboard && ctx.promptDirectorReads.seedanceReady(directorResultStoryboard));
   const seedanceEnglishPromptValid = Boolean(directorResultStoryboard && ctx.promptDirectorReads.seedanceReady(directorResultStoryboard, "en"));
+  const modelPromptFormat = directorPromptFormat === "wan3" || directorPromptFormat === "happywan"
+    ? directorPromptFormat : undefined;
+  const modelPromptOutput = modelPromptFormat && directorResultStoryboard
+    ? directorResultStoryboard.modelPromptOutputs?.[modelPromptFormat] : undefined;
+  const modelPromptFresh = Boolean(
+    modelPromptFormat && directorResultStoryboard
+    && ctx.promptDirectorReads.modelPromptReady(directorResultStoryboard, modelPromptFormat),
+  );
+  const modelPromptEnglishValid = Boolean(
+    modelPromptFormat && directorResultStoryboard
+    && ctx.promptDirectorReads.modelPromptReady(directorResultStoryboard, modelPromptFormat, "en"),
+  );
+  const modelPromptText = modelPromptFresh ? modelPromptOutput?.promptZh || "" : "";
+  const modelPromptEnglishText = modelPromptEnglishValid ? modelPromptOutput?.promptEn || "" : "";
+  const selectedResultPromptAvailable = directorPromptFormat === "h3" ? Boolean(validOfficialPrompt)
+    : directorPromptFormat === "ordinary" ? Boolean(directorResultStoryboard?.finalPrompt)
+      : directorPromptFormat === "seedance" ? seedanceOutputFresh
+        : modelPromptFresh;
   const translateSeedancePrompt = async (sourcePrompt: string, isCurrent: () => boolean): Promise<string> => {
     const textApi = textApiForProject(state.settings.textApi, state.project, { board: directorResultStoryboard, stage: "seedance-english-prompt" });
     return translateSeedancePromptToEnglish({
@@ -14435,16 +14575,19 @@ function DirectorView(ctx: AppContext) {
   }, [state.project.id, directorLookChapterId, activeSequencePlan?.id, activeSequenceSegment?.id, directorResultStoryboard?.id, generationPromptFormat]);
   useEffect(() => {
     const englishAvailable = directorPromptFormat === "seedance" ? seedanceEnglishPromptValid
-      : directorPromptFormat === "ordinary" ? validOrdinaryEnglishPrompt : validEnglishPrompt;
+      : directorPromptFormat === "ordinary" ? validOrdinaryEnglishPrompt
+        : modelPromptFormat ? modelPromptEnglishValid : validEnglishPrompt;
     if (!englishAvailable) setPromptLanguage("zh");
-  }, [directorResultStoryboard?.id, directorPromptFormat, validEnglishPrompt, validOrdinaryEnglishPrompt, seedanceEnglishPromptValid]);
+  }, [directorResultStoryboard?.id, directorPromptFormat, validEnglishPrompt, validOrdinaryEnglishPrompt, seedanceEnglishPromptValid, modelPromptFormat, modelPromptEnglishValid]);
   useEffect(() => {
     if (!ctx.promptSourceRequest || ctx.promptSourceRequest.storyboardId !== directorResultStoryboard?.id) return;
     setDirectorPane("result");
     const format = ctx.promptSourceRequest.promptFormat || "h3";
     setDirectorPromptFormat(format);
     const englishAvailable = format === "seedance" ? seedanceEnglishPromptValid
-      : format === "ordinary" ? validOrdinaryEnglishPrompt : validEnglishPrompt;
+      : format === "ordinary" ? validOrdinaryEnglishPrompt
+        : format === "wan3" || format === "happywan"
+          ? modelPromptEnglishValid : validEnglishPrompt;
     setPromptLanguage(ctx.promptSourceRequest.language === "en" && englishAvailable ? "en" : "zh");
   }, [ctx.promptSourceRequest?.id, directorResultStoryboard?.id]);
   const converter =
@@ -14838,7 +14981,7 @@ function DirectorView(ctx: AppContext) {
     };
     let imageBatchStage = "image-preparation";
     try {
-      const initialProjectContext = imagePreparationContext(state.project);
+      const initialProjectContext = imagePreparationContext(state.project, directorPromptFormat);
       preparationTasks = reserveStoryboardImagePreparationTasks({
         requests: buildStoryboardImageRequests(sourceBoard, mode, initialProjectContext),
         count: requestedImageCount, batchId, createdAt, storyboard: sourceBoard,
@@ -14865,7 +15008,7 @@ function DirectorView(ctx: AppContext) {
                 sourceBoard.finalPrompt,
               ].filter(Boolean).join("\n\n"),
               knownCharacterNames: projectContext.characters.map((character) => character.name),
-              shots: buildStoryboardVisibleCharacterAnalysisShots(sourceBoard),
+               shots: buildStoryboardVisibleCharacterAnalysisShots(sourceBoard, directorPromptFormat),
             });
           },
           requestIdentityDetails: async (names) => {
@@ -14892,7 +15035,7 @@ function DirectorView(ctx: AppContext) {
         });
         assertImagePlanningCurrent();
         const ownerProject = imagePreparationProject(getCurrentState(), requestedProjectId)!;
-        const liveProjectContext = imagePreparationContext(ownerProject);
+        const liveProjectContext = imagePreparationContext(ownerProject, directorPromptFormat);
         const preparedCharactersByName = new Map(
           preparedIdentity.context.characters.map((character) => [character.name.trim(), character]),
         );
@@ -14980,6 +15123,7 @@ function DirectorView(ctx: AppContext) {
         const frames = await requestStoryboardImageFramePlan({
           storyboard: imagePlanningStoryboard,
           count: requestedImageCount,
+          promptFormat: directorPromptFormat,
           isCurrent: imagePlanningIsCurrent,
           onRepair: (detail, progress) => {
             if (imagePlanningIsCurrent()) notify(`AI 正在修复 ${requestedImageCount} 张图片的规划结构（${progress?.attempt ?? 1}/${progress?.maxAttempts ?? 3}）：${getSafeErrorDiagnostics(detail).message} 尚未提交生图。`);
@@ -15547,9 +15691,13 @@ function DirectorView(ctx: AppContext) {
       ? <H3PromptDisplay language={promptLanguage === "en" && validEnglishPrompt ? "en" : "zh"} prompt={promptLanguage === "en" && validEnglishPrompt ? validEnglishPrompt : validOfficialPrompt} />
       : directorPromptFormat === "ordinary"
         ? <pre>{promptLanguage === "en" && validOrdinaryEnglishPrompt ? validOrdinaryEnglishPrompt : board?.finalPrompt || ""}</pre>
-        : seedanceOutputFresh && seedanceOutput
-          ? <pre>{promptLanguage === "en" && seedanceEnglishPromptValid && seedanceOutput.promptEn ? seedanceOutput.promptEn : seedanceOutput.promptZh}</pre>
-          : <p>{seedanceOutput ? "Seedance 官方稿已过期" : "Seedance 2.5 官方稿尚未生成"}</p>;
+        : directorPromptFormat === "seedance"
+          ? seedanceOutputFresh && seedanceOutput
+            ? <pre>{promptLanguage === "en" && seedanceEnglishPromptValid && seedanceOutput.promptEn ? seedanceOutput.promptEn : seedanceOutput.promptZh}</pre>
+            : <p>{seedanceOutput ? "Seedance 官方稿已过期" : "Seedance 官方稿尚未生成"}</p>
+          : modelPromptFresh && modelPromptOutput
+            ? <pre>{promptLanguage === "en" && modelPromptEnglishText ? modelPromptEnglishText : modelPromptText}</pre>
+            : <p>{modelPromptOutput ? `${promptFormatLabel(directorPromptFormat)}稿已过期` : `尚未生成${promptFormatLabel(directorPromptFormat)}稿`}</p>;
     const generateDisabled = busy || sequenceBatchRunning || sequenceSettingsOpen || (productionMode === "sequence" && (!activeSequenceSegment || !activeSequencePlanReadyForGeneration));
     const generateLabel = busy ? `${generationPromptFormatLabel}中英文生成中…`
       : productionMode === "sequence" && sequenceSettingsOpen ? "请先确认全片导演参数"
@@ -15563,12 +15711,27 @@ function DirectorView(ctx: AppContext) {
     return <PhoneDirectorStage
       shots={board?.shots || []}
       prompt={promptText}
-      format={<div className="phone-chip-row">
-        <button type="button" aria-pressed={directorPromptFormat === "h3"} onClick={() => setDirectorPromptFormat("h3")}>MiniMax H3</button>
-        <button type="button" aria-pressed={directorPromptFormat === "seedance"} onClick={() => setDirectorPromptFormat("seedance")}>Seedance 2.5</button>
-        <button type="button" aria-pressed={directorPromptFormat === "ordinary"} onClick={() => setDirectorPromptFormat("ordinary")}>普通原稿</button>
-        <button type="button" aria-pressed={promptLanguage === "zh"} onClick={() => setPromptLanguage("zh")}>中文</button>
-        <button type="button" aria-pressed={promptLanguage === "en"} onClick={() => setPromptLanguage("en")}>English</button>
+       format={<div className="phone-chip-row">
+         <span className="faint small-text">查看格式</span>
+         <button type="button" aria-pressed={directorPromptFormat === "h3"} onClick={() => setDirectorPromptFormat("h3")}>MiniMax H3</button>
+         <button type="button" aria-pressed={directorPromptFormat === "seedance"} onClick={() => setDirectorPromptFormat("seedance")}>Seedance</button>
+         <button type="button" aria-pressed={directorPromptFormat === "wan3"} onClick={() => setDirectorPromptFormat("wan3")}>Wan 3.0</button>
+         <button type="button" aria-pressed={directorPromptFormat === "happywan"} onClick={() => setDirectorPromptFormat("happywan")}>HappyWan</button>
+         <button type="button" aria-pressed={directorPromptFormat === "ordinary"} onClick={() => setDirectorPromptFormat("ordinary")}>普通原稿</button>
+         <span className="faint small-text">生成目标</span>
+         <button type="button" aria-pressed={generationPromptFormat === "h3"} onClick={() => setGenerationPromptFormat("h3")}>MiniMax H3</button>
+         <button type="button" aria-pressed={generationPromptFormat === "seedance"} onClick={() => setGenerationPromptFormat("seedance")}>Seedance</button>
+         <button type="button" aria-pressed={generationPromptFormat === "wan3"} onClick={() => setGenerationPromptFormat("wan3")}>Wan 3.0</button>
+         <button type="button" aria-pressed={generationPromptFormat === "happywan"} onClick={() => setGenerationPromptFormat("happywan")}>HappyWan</button>
+         <button type="button" aria-pressed={promptLanguage === "zh"} onClick={() => setPromptLanguage("zh")}>中文</button>
+         <button
+           type="button"
+           aria-pressed={promptLanguage === "en"}
+           disabled={directorPromptFormat === "seedance" ? !seedanceEnglishPromptValid
+             : directorPromptFormat === "ordinary" ? !validOrdinaryEnglishPrompt
+               : modelPromptFormat ? !modelPromptEnglishValid : !validEnglishPrompt}
+           onClick={() => setPromptLanguage("en")}
+         >English</button>
       </div>}
       onCamera={(shotId, camera) => { if (!board) return; ctx.updateStoryboard(board.id, (current) => ({ ...current, shots: current.shots.map((shot) => shot.id === shotId ? { ...shot, camera } : shot) })); }}
       moreSettings={<div className="phone-more-panel">
@@ -15601,6 +15764,14 @@ function DirectorView(ctx: AppContext) {
               className={`segment ${generationPromptFormat === "h3" ? "active" : ""}`}
               disabled={busy || sequenceBatchRunning || seedancePromptBusy}
               onClick={() => setGenerationPromptFormat("h3")}>MiniMax H3</button>
+            <button type="button" aria-pressed={generationPromptFormat === "wan3"}
+              className={`segment ${generationPromptFormat === "wan3" ? "active" : ""}`}
+              disabled={busy || sequenceBatchRunning || seedancePromptBusy}
+              onClick={() => setGenerationPromptFormat("wan3")}>Wan 3.0</button>
+            <button type="button" aria-pressed={generationPromptFormat === "happywan"}
+              className={`segment ${generationPromptFormat === "happywan" ? "active" : ""}`}
+              disabled={busy || sequenceBatchRunning || seedancePromptBusy}
+              onClick={() => setGenerationPromptFormat("happywan")}>HappyWan</button>
           </div>
           <span className="faint small-text" title={`生成${generationPromptFormatLabel}中英文稿；已保存的其他格式可在结果中查看。`}>生成中英文稿；旧稿在结果中查看。</span>
         </div>
@@ -16426,8 +16597,7 @@ function DirectorView(ctx: AppContext) {
                   <button className={`segment ${directorPane === "result" ? "active" : ""}`} onClick={() => setDirectorPane("result")}>提示词结果</button>
                   <button className={`segment ${directorPane === "references" ? "active violet" : ""}`} onClick={() => setDirectorPane("references")}>分镜生图参考图{directorResultStoryboard?.imageToImage?.referenceAssetIds.length ? `（${directorResultStoryboard.imageToImage.referenceAssetIds.length}）` : ""}</button>
                 </div>
-                {(productionMode === "sequence" && activeSequencePlan || directorPane === "result" && directorResultStoryboard && (directorPromptFormat === "h3" ? validOfficialPrompt
-                  : directorPromptFormat === "ordinary" ? directorResultStoryboard.finalPrompt : seedanceOutputFresh)) && (
+                 {(productionMode === "sequence" && activeSequencePlan || directorPane === "result" && directorResultStoryboard && selectedResultPromptAvailable) && (
                   <div className="director-result-bridge">
                     {(productionMode === "sequence" && activeSequencePlan || directorPane === "result" && directorResultStoryboard && directorPromptFormat === "h3" && validOfficialPrompt) &&
                       <DirectorPromptMoreMenu key={`${state.project.id}:${activeSequencePlan?.id || ""}:${directorResultStoryboard?.id || ""}:${directorPane}:${directorPromptFormat}:${promptLanguage}`}
@@ -16448,8 +16618,7 @@ function DirectorView(ctx: AppContext) {
                             onClick: () => exportSequencePromptsAsText(activeSequencePlan, directorPromptFormat, promptLanguage),
                           }] : []),
                         ]} />}
-                    {directorPane === "result" && directorResultStoryboard && (directorPromptFormat === "h3" ? validOfficialPrompt
-                      : directorPromptFormat === "ordinary" ? directorResultStoryboard.finalPrompt : seedanceOutputFresh) &&
+                     {directorPane === "result" && directorResultStoryboard && selectedResultPromptAvailable &&
                       <Button small icon={<Film size={14} />} onClick={() => ctx.openVideoDirector({ storyboardId: directorResultStoryboard.id, language: promptLanguage, promptFormat: directorPromptFormat })}>送到视频导演台</Button>}
                   </div>
                 )}
@@ -16512,7 +16681,7 @@ function DirectorView(ctx: AppContext) {
                     )}
                     <div className="card-title director-result-head" style={{ marginTop: 0 }}>
                       <div className="director-result-metadata">
-                        <h2>{directorPromptFormat === "seedance" ? "Seedance 2.5 官方格式" : directorPromptFormat === "ordinary" ? "普通原稿" : "MiniMax H3 官方格式"}</h2>
+                        <h2>{directorPromptFormat === "h3" ? "MiniMax H3 官方格式" : `${promptFormatLabel(directorPromptFormat)}提示词`}</h2>
                         <p>
                         {directorResultStoryboard.durationSec} 秒 ·{" "}
                           {directorResultStoryboard.shots.length} 镜 ·{" "}
@@ -16523,14 +16692,14 @@ function DirectorView(ctx: AppContext) {
                           }
                         </p>
                         <span className="faint director-result-target-label" title={`目标生成：${generationPromptFormatLabel}。格式标签只切换已保存稿件。`}>目标：{generationPromptFormatLabel}</span>
-                        {directorPromptFormat !== "seedance" ? <span className="faint director-result-language-note" title="English只改变画面等描述语言；对白保留剧情原语言，只有剧情明确要求时才使用英文对白。">英文翻译描述，保留原对白</span> : (
-                          <span className="faint director-result-language-note" title="Seedance 中文和英文稿独立保存；英文只翻译画面、动作和声音描述，对白保留剧情原语言；时长沿用导演台设置，无有效值时按30秒。">中英文独立保存，保留原对白</span>
-                        )}
+                        <span className="faint director-result-language-note" title="英文只翻译画面、动作和声音描述，对白保留剧情原语言。中英文稿独立保存。">中英文独立保存，保留原对白</span>
                       </div>
                       <div className="row result-language-tools">
                         <div className="segmented" role="group" aria-label="官方提示词格式">
                           <button type="button" aria-pressed={directorPromptFormat === "h3"} className={`segment ${directorPromptFormat === "h3" ? "active" : ""}`} onClick={() => { setDirectorPromptFormat("h3"); if (!validEnglishPrompt) setPromptLanguage("zh"); }}>MiniMax H3</button>
-                          <button type="button" aria-pressed={directorPromptFormat === "seedance"} className={`segment ${directorPromptFormat === "seedance" ? "active violet" : ""}`} onClick={() => { setDirectorPromptFormat("seedance"); if (!seedanceEnglishPromptValid) setPromptLanguage("zh"); }}>Seedance 2.5</button>
+                          <button type="button" aria-pressed={directorPromptFormat === "seedance"} className={`segment ${directorPromptFormat === "seedance" ? "active violet" : ""}`} onClick={() => { setDirectorPromptFormat("seedance"); if (!seedanceEnglishPromptValid) setPromptLanguage("zh"); }}>Seedance</button>
+                          <button type="button" aria-pressed={directorPromptFormat === "wan3"} className={`segment ${directorPromptFormat === "wan3" ? "active" : ""}`} onClick={() => { setDirectorPromptFormat("wan3"); if (!modelPromptEnglishValid) setPromptLanguage("zh"); }}>Wan 3.0</button>
+                          <button type="button" aria-pressed={directorPromptFormat === "happywan"} className={`segment ${directorPromptFormat === "happywan" ? "active" : ""}`} onClick={() => { setDirectorPromptFormat("happywan"); if (!modelPromptEnglishValid) setPromptLanguage("zh"); }}>HappyWan</button>
                           <button type="button" aria-pressed={directorPromptFormat === "ordinary"} className={`segment ${directorPromptFormat === "ordinary" ? "active" : ""}`} onClick={() => { setDirectorPromptFormat("ordinary"); if (!validOrdinaryEnglishPrompt) setPromptLanguage("zh"); }}>普通原稿</button>
                         </div>
                         {directorPromptFormat === "h3" && <div
@@ -16581,6 +16750,30 @@ function DirectorView(ctx: AppContext) {
                             English
                           </button>
                         </div>}
+                        {(directorPromptFormat === "wan3" || directorPromptFormat === "happywan") && <div
+                          className="result-language-switch"
+                          role="group"
+                          aria-label={`${promptFormatLabel(directorPromptFormat)}提示词语言`}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={promptLanguage === "zh"}
+                            className={`result-language-card zh ${promptLanguage === "zh" ? "active" : ""}`}
+                            onClick={() => setPromptLanguage("zh")}
+                          >
+                            中文
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={promptLanguage === "en"}
+                            className={`result-language-card en ${promptLanguage === "en" ? "active" : ""}`}
+                            disabled={!modelPromptEnglishValid}
+                            title={modelPromptEnglishValid ? "查看英文描述；对白保持剧情指定的语言" : "英文稿尚未完成或对应来源已变化。"}
+                            onClick={() => setPromptLanguage("en")}
+                          >
+                            English
+                          </button>
+                        </div>}
                         {directorPromptFormat === "ordinary" && <div className="result-language-switch" role="group" aria-label="普通原稿语言">
                           <button type="button" aria-pressed={promptLanguage === "zh"} className={`result-language-card zh ${promptLanguage === "zh" ? "active" : ""}`} onClick={() => setPromptLanguage("zh")}>中文</button>
                           <button type="button" aria-pressed={promptLanguage === "en"} className={`result-language-card en ${promptLanguage === "en" ? "active" : ""}`} disabled={!validOrdinaryEnglishPrompt} onClick={() => setPromptLanguage("en")}>English</button>
@@ -16588,7 +16781,11 @@ function DirectorView(ctx: AppContext) {
                         <Button
                           small
                           icon={<Copy size={14} />}
-                          disabled={directorPromptFormat === "seedance" && (!seedanceOutputFresh || !seedanceOutput?.promptZh)}
+                          disabled={directorPromptFormat === "seedance"
+                            ? (!seedanceOutputFresh || !seedanceOutput?.promptZh)
+                            : (directorPromptFormat === "wan3" || directorPromptFormat === "happywan")
+                              ? (!modelPromptFresh || !modelPromptText)
+                              : false}
                           onClick={() =>
                             handleCopyPrompt(
                               directorPromptFormat === "seedance"
@@ -16597,7 +16794,9 @@ function DirectorView(ctx: AppContext) {
                                   : seedanceOutput?.promptZh || ""
                                 : directorPromptFormat === "ordinary"
                                   ? promptLanguage === "en" && validOrdinaryEnglishPrompt ? validOrdinaryEnglishPrompt : directorResultStoryboard.finalPrompt
-                                  : promptLanguage === "en" && validEnglishPrompt ? validEnglishPrompt : validOfficialPrompt,
+                                  : directorPromptFormat === "wan3" || directorPromptFormat === "happywan"
+                                    ? promptLanguage === "en" && modelPromptEnglishText ? modelPromptEnglishText : modelPromptText
+                                    : promptLanguage === "en" && validEnglishPrompt ? validEnglishPrompt : validOfficialPrompt,
                             )
                           }
                         >
@@ -16632,14 +16831,25 @@ function DirectorView(ctx: AppContext) {
                         prompt={promptLanguage === "en" && validEnglishPrompt ? validEnglishPrompt : validOfficialPrompt}
                       /> : directorPromptFormat === "ordinary" ? (
                         <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{promptLanguage === "en" && validOrdinaryEnglishPrompt ? validOrdinaryEnglishPrompt : directorResultStoryboard.finalPrompt}</pre>
-                      ) : seedanceOutputFresh && seedanceOutput ? (
+                      ) : directorPromptFormat === "seedance" && seedanceOutputFresh && seedanceOutput ? (
                         <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{promptLanguage === "en" && seedanceEnglishPromptValid && seedanceOutput.promptEn ? seedanceOutput.promptEn : seedanceOutput.promptZh}</pre>
+                      ) : (directorPromptFormat === "wan3" || directorPromptFormat === "happywan") && modelPromptFresh && modelPromptOutput ? (
+                        <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{promptLanguage === "en" && modelPromptEnglishText ? modelPromptEnglishText : modelPromptText}</pre>
                       ) : (
                         <div className="prompt-validation" style={{ margin: 0 }}>
-                          <strong>{seedanceChineseIssue ? "Seedance 原保存稿含转换规则" : seedanceOutput ? "Seedance 官方稿已过期" : "Seedance 2.5 官方稿尚未生成"}</strong>
-                          <div style={{ marginTop: 6 }}>{seedanceChineseIssue ? "原保存稿混入了转换器要求，请重新生成 Seedance 官方稿；沿用当前剧情、分镜和对白，原保存稿可在下方查看。" : seedanceOutput ? "当前剧情、分镜、参考素材或 Seedance 生成策略已变化；旧稿保留，主动重新生成可应用新策略。" : "调用文本 AI 编写 Seedance 中文，先保存中文再翻译英文，沿用已确认剧情、分镜和时间轴。"}</div>
+                          <strong>{directorPromptFormat === "seedance"
+                            ? seedanceChineseIssue ? "Seedance 原保存稿含转换规则" : seedanceOutput ? "Seedance 官方稿已过期" : "Seedance 官方稿尚未生成"
+                            : modelPromptOutput ? `${promptFormatLabel(directorPromptFormat)}稿已过期` : `尚未生成${promptFormatLabel(directorPromptFormat)}稿`}</strong>
+                          <div style={{ marginTop: 6 }}>{directorPromptFormat === "seedance"
+                            ? seedanceChineseIssue ? "原保存稿混入了转换器要求，请重新生成 Seedance 官方稿。" : seedanceOutput ? "当前剧情、分镜、参考素材或 Seedance 生成策略已变化，旧稿保留。" : "调用文本 AI 编写 Seedance 中文，先保存中文再翻译英文。"
+                            : `调用文本 AI 编写${promptFormatLabel(directorPromptFormat)}中文，先保存中文再生成英文。`}</div>
                           {seedancePromptError && <div className="sequence-segment-error-text" style={{ marginTop: 6 }}>{formatUserFacingError(seedancePromptError)}</div>}
-                          <Button small variant="primary" disabled={seedancePromptBusy || busy || sequenceBatchRunning} onClick={() => void generateSeedanceOfficialPrompt()}>{seedancePromptBusy ? "生成中…" : "生成 Seedance 2.5 官方稿"}</Button>
+                          <Button small variant="primary" disabled={busy || sequenceBatchRunning || (directorPromptFormat === "seedance" && seedancePromptBusy)} onClick={() => {
+                            if (directorPromptFormat === "seedance") void generateSeedanceOfficialPrompt();
+                            else if (directorPromptFormat === "wan3" || directorPromptFormat === "happywan") {
+                              void ctx.regenerateTargetStoryboardPrompt(directorResultStoryboard.id, directorPromptFormat);
+                            }
+                          }}>{directorPromptFormat === "seedance" ? (seedancePromptBusy ? "生成中…" : "生成 Seedance 官方稿") : `生成${promptFormatLabel(directorPromptFormat)}稿`}</Button>
                         </div>
                       )}
                     </div>
@@ -20778,7 +20988,9 @@ function ImageWorkbenchView(ctx: AppContext) {
     }
     const sourceSnapshot = authoredStoryboardImageSourceFingerprint(sourceBoard);
     const requestedShotIds = [...selectedStoryboardShotIds];
-    let projectContext = imagePreparationContext(state.project);
+    const promptFormat = ctx.directorPromptSelection?.storyboardId === sourceBoard.id
+      ? ctx.directorPromptSelection.promptFormat : ctx.generationPromptFormat;
+    let projectContext = imagePreparationContext(state.project, promptFormat);
     const buildSelectedRequests = landscapeMode
       ? buildSelectedStoryboardLandscapeImageRequests
       : buildSelectedStoryboardImageRequests;
@@ -20828,7 +21040,7 @@ function ImageWorkbenchView(ctx: AppContext) {
             sourceBoard.finalPrompt,
           ].filter(Boolean).join("\n\n"),
           knownCharacterNames: projectContext.characters.map((character) => character.name),
-          shots: buildStoryboardVisibleCharacterAnalysisShots(sourceBoard),
+          shots: buildStoryboardVisibleCharacterAnalysisShots(sourceBoard, promptFormat),
         });
         assertImagePlanningCurrent();
         projectContext = {

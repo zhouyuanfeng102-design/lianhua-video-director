@@ -36,6 +36,7 @@ import { buildStoryboardImageBaseName, createStoryboardImageNameAllocator } from
 import type { StoryboardImageFramePlan } from './storyboardImagePlan';
 import type { ResolvedImageOutputSize } from './imageOutputSize';
 import type { ImageResolutionPlan } from './imageResolution';
+import type { VideoPromptFormat } from './videoGenerationTypes';
 import {
   hasExplicitClothingStateChange,
   resolveNsfwShotContinuityBoundaries,
@@ -132,7 +133,16 @@ export interface StoryboardImageBuildContext {
   /** Batch-level text-AI decision of who is physically visible in each shot.
    * An empty array is authoritative for a pure environment/object shot. */
   visibleCharacterNamesByShotId?: Readonly<Record<string, readonly string[]>>;
+  /** Prevent H3-specific authored text from overriding another selected model's shot facts. */
+  promptFormat?: VideoPromptFormat;
 }
+
+const storyboardImageH3Source = (
+  storyboard: Storyboard,
+  promptFormat?: VideoPromptFormat,
+) => promptFormat && promptFormat !== 'h3'
+  ? undefined
+  : readStoryboardImageH3Source(storyboard);
 
 export interface StoryboardImageBatchLease {
   key: string;
@@ -340,9 +350,13 @@ const finalPromptShotSegments = (value: unknown): FinalPromptShotSegment[] => {
   }));
 };
 
-const authoritativeShotDescription = (storyboard: Storyboard, shot: VideoShot): string => {
+const authoritativeShotDescription = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  promptFormat?: VideoPromptFormat,
+): string => {
   const shotOffset = storyboard.shots.findIndex((item) => item.id === shot.id);
-  const officialShot = readStoryboardImageH3Source(storyboard)?.shots[shotOffset];
+  const officialShot = storyboardImageH3Source(storyboard, promptFormat)?.shots[shotOffset];
   if (officialShot) return officialShot;
   const segments = finalPromptShotSegments(storyboard.finalPrompt);
   const matchingTimes = segments.find((segment) => (
@@ -358,6 +372,7 @@ const authoritativeShotDescription = (storyboard: Storyboard, shot: VideoShot): 
 
 export const buildStoryboardVisibleCharacterAnalysisShots = (
   storyboard: Storyboard,
+  promptFormat?: VideoPromptFormat,
 ): Array<{
   id: string;
   index: number;
@@ -366,7 +381,7 @@ export const buildStoryboardVisibleCharacterAnalysisShots = (
   result: string;
   description: string;
 }> => {
-  const subjectDefinitions = readStoryboardImageH3Source(storyboard)?.subjectDefinitions;
+  const subjectDefinitions = storyboardImageH3Source(storyboard, promptFormat)?.subjectDefinitions;
   return storyboard.shots.map((shot) => ({
     id: shot.id,
     index: shot.index,
@@ -374,7 +389,7 @@ export const buildStoryboardVisibleCharacterAnalysisShots = (
     action: shot.action,
     result: shot.result,
     description: [
-      authoritativeShotDescription(storyboard, shot),
+      authoritativeShotDescription(storyboard, shot, promptFormat),
       line('最终 H3 主体标签对应（仅供姓名解析，不表示这些人全部入画）', subjectDefinitions),
     ].filter(Boolean).join('\n'),
   }));
@@ -406,9 +421,13 @@ const openingClause = (value: string): string => beforeFrameChange(value)
 
 /** New H3 deliveries store the exact still. Older deliveries stored the
  * subject's opening pose separately from the source shot's camera and cast. */
-export const storyboardOpeningFrameSource = (storyboard: Storyboard, shot: VideoShot): string => {
+export const storyboardOpeningFrameSource = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  promptFormat?: VideoPromptFormat,
+): string => {
   const offset = storyboard.shots.findIndex((entry) => entry.id === shot.id);
-  const official = readStoryboardImageH3Source(storyboard)?.shots[offset];
+  const official = storyboardImageH3Source(storyboard, promptFormat)?.shots[offset];
   if (official) {
     const performance = storyboard.h3IdentityBindings?.performance?.shots.find((entry) => entry.shotIndex === shot.index);
     if (performance?.openingFrame?.trim()) return performance.openingFrame.trim();
@@ -431,8 +450,8 @@ export const storyboardOpeningFrameSource = (storyboard: Storyboard, shot: Video
       line('本镜画外人物', [...new Set(offscreen.map((entry) => entry.name))].join('、'))]
       .filter(Boolean).join('\n');
   }
-  const space = structuredVisibleSpace(storyboard, shot) || shot.space;
-  const camera = authoritativeShotDescription(storyboard, shot).match(/(?:^|[；;\n])\s*镜头\s*[：:]\s*([^；;\n]*)/u)?.[1];
+  const space = structuredVisibleSpace(storyboard, shot, promptFormat) || shot.space;
+  const camera = authoritativeShotDescription(storyboard, shot, promptFormat).match(/(?:^|[；;\n])\s*镜头\s*[：:]\s*([^；;\n]*)/u)?.[1];
   return [line('切入空间', beforeFrameChange(space || shot.subject)), line('切入机位与可见范围', openingClause(camera || shot.camera)),
     line('起始光线', shot.lighting)].filter(Boolean).join('\n');
 };
@@ -458,8 +477,8 @@ const shotPromptLines = (shot: VideoShot, total: number): string[] => [
   `镜头位置：第 ${shot.index} 镜，共 ${total} 镜。`,
   line('本镜剧情目的', shot.purpose),
   line('画面主体与站位', shot.subject),
-  line('结构化镜头空间关系（H3未明确处的补充依据）', shot.space),
-  line('结构化镜头人物朝向与运动方向（H3未明确处的补充依据）', shot.direction),
+  line('结构化镜头空间关系', shot.space),
+  line('结构化镜头人物朝向与运动方向', shot.direction),
   line('人物动作', shot.action),
   line('镜头景别、机位与运动', shot.camera),
   line('光线与环境气氛', shot.lighting),
@@ -783,23 +802,32 @@ const normalizedCharacterName = (value: unknown): string => {
 const currentShotCharacterEvidence = (
   storyboard: Storyboard,
   shot: VideoShot,
+  promptFormat?: VideoPromptFormat,
 ): string => cleanText([
   shot.subject,
   shot.action,
   shot.result,
-  authoritativeShotDescription(storyboard, shot),
+  authoritativeShotDescription(storyboard, shot, promptFormat),
 ].filter(Boolean).join('\n'));
 
-const structuredVisibleSpace = (storyboard: Storyboard, shot: VideoShot): string | null => {
-  const description = authoritativeShotDescription(storyboard, shot);
+const structuredVisibleSpace = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  promptFormat?: VideoPromptFormat,
+): string | null => {
+  const description = authoritativeShotDescription(storyboard, shot, promptFormat);
   const match = description.match(
     /(?:^|[；;\n])\s*空间\s*[：:]\s*([\s\S]*?)(?=(?:[；;\n]\s*(?:光影|镜头|台词|音效|风格|画面|负面)\s*[：:])|$)/u,
   );
   return match ? cleanText(match[1]) : null;
 };
 
-const taggedSubjectCharacterNames = (storyboard: Storyboard, shot: VideoShot): string[] => {
-  const authoritativeDescription = authoritativeShotDescription(storyboard, shot);
+const taggedSubjectCharacterNames = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  promptFormat?: VideoPromptFormat,
+): string[] => {
+  const authoritativeDescription = authoritativeShotDescription(storyboard, shot, promptFormat);
   const structuredSubject = authoritativeDescription.match(
     /(?:^|[；;\n】])\s*主体\s*[：:]\s*([\s\S]*?)(?=(?:[；;\n]\s*(?:空间|光影|镜头|台词|音效|风格|画面|负面)\s*[：:])|$)/u,
   )?.[1] || '';
@@ -833,13 +861,14 @@ const characterAppearsInCurrentShot = (
   storyboard: Storyboard,
   shot: VideoShot,
   name: string,
+  promptFormat?: VideoPromptFormat,
 ): boolean => {
   const normalizedName = normalizedCharacterName(name);
   if (!normalizedName) return false;
   const subject = cleanText(shot.subject);
-  const evidence = currentShotCharacterEvidence(storyboard, shot);
+  const evidence = currentShotCharacterEvidence(storyboard, shot, promptFormat);
   if (entityNameAppears(normalizedName, subject)) return true;
-  const visibleSpace = structuredVisibleSpace(storyboard, shot);
+  const visibleSpace = structuredVisibleSpace(storyboard, shot, promptFormat);
   if (visibleSpace != null) {
     return visibleSpace.includes(`@${normalizedName}`);
   }
@@ -861,7 +890,7 @@ const visibleCharactersForShot = (
     return context.characters.filter((character) => visibleNames.has(normalizedCharacterName(character.name)));
   }
   return context.characters.filter((character) => (
-    characterAppearsInCurrentShot(storyboard, shot, character.name)
+    characterAppearsInCurrentShot(storyboard, shot, character.name, context.promptFormat)
   ));
 };
 
@@ -944,13 +973,13 @@ export const planStoryboardImageIdentityEnrichment = (
       aiResolvedNames.forEach((name) => addVisible(name, shot.id));
       return;
     }
-    taggedSubjectCharacterNames(storyboard, shot).forEach((name) => addVisible(name, shot.id));
+    taggedSubjectCharacterNames(storyboard, shot, context.promptFormat).forEach((name) => addVisible(name, shot.id));
     context.characters.forEach((character) => {
-      if (characterAppearsInCurrentShot(storyboard, shot, character.name)) {
+      if (characterAppearsInCurrentShot(storyboard, shot, character.name, context.promptFormat)) {
         addVisible(character.name, shot.id);
       }
     });
-    if (characterAppearsInCurrentShot(storyboard, shot, DEFAULT_FIRST_PERSON_SUBJECT)) {
+    if (characterAppearsInCurrentShot(storyboard, shot, DEFAULT_FIRST_PERSON_SUBJECT, context.promptFormat)) {
       addVisible(DEFAULT_FIRST_PERSON_SUBJECT, shot.id);
     }
   });
@@ -1347,7 +1376,7 @@ const storyboardImageContinuityContext = (
     shot.action,
     shot.result,
     shot.prompt,
-    authoritativeShotDescription(storyboard, shot),
+    authoritativeShotDescription(storyboard, shot, context.promptFormat),
   ].filter(Boolean).join('\n'));
   const characters = visibleCharactersForShot(storyboard, shot, context)
     .sort((left, right) => right.name.length - left.name.length);
@@ -1369,7 +1398,7 @@ const storyboardImageContinuityContext = (
     ? customFrame.imageFrameDescription
     : purpose === 'first-frame'
       ? [shot.subject, storyboard.continuityIn].filter(Boolean).join('\n')
-      : [shot.purpose, shot.subject, shot.action, shot.result, authoritativeShotDescription(storyboard, shot)].filter(Boolean).join('\n'));
+      : [shot.purpose, shot.subject, shot.action, shot.result, authoritativeShotDescription(storyboard, shot, context.promptFormat)].filter(Boolean).join('\n'));
   const referencedProps = props.filter((item) => (
     entityNameAppears(item.name, currentPropEvidence)
     || characters.some((character) => entityNameAppears(item.name, character.signatureProps))
@@ -1584,7 +1613,7 @@ export const buildStoryboardImageAssetVisualAnchor = (
     ].filter(Boolean).join('\n');
   }
   const shotOffset = storyboard.shots.findIndex((item) => item.id === shot.id);
-  const officialSource = readStoryboardImageH3Source(storyboard);
+  const officialSource = storyboardImageH3Source(storyboard, context.promptFormat);
   const officialShot = officialSource?.shots[shotOffset];
   const currentBoundary = resolveNsfwShotContinuityBoundaries(storyboard.shots)[shotOffset];
   const currentNsfwState = request.imageFrameIndex
@@ -1664,14 +1693,14 @@ export const buildStoryboardImageAssetVisualAnchor = (
       line('最终 H3 主体标签对应', officialSource?.subjectDefinitions),
     ] : []),
     line('AI 选定的本张静帧', request.imageFrameDescription),
-    ...(purpose === 'first-frame' ? [line('切入画面', storyboardOpeningFrameSource(storyboard, shot)),
+    ...(purpose === 'first-frame' ? [line('切入画面', storyboardOpeningFrameSource(storyboard, shot, context.promptFormat)),
       '下列身份资料仅供切入画面中已可见的人物使用。'] : []),
     ...characterLines,
     ...(purpose === 'first-frame' || (purpose === 'last-frame' && officialShot) ? [] : [
       line('本镜画面主体与站位', shot.subject),
-      line('结构化镜头空间关系（H3未明确处的补充依据）', shot.space),
-      line('结构化镜头人物朝向与运动方向（H3未明确处的补充依据）', shot.direction),
-      line('结构化镜头机位（H3未明确处的补充依据）', shot.camera),
+      line('结构化镜头空间关系', shot.space),
+      line('结构化镜头人物朝向与运动方向', shot.direction),
+      line('结构化镜头机位', shot.camera),
       line('本镜可见动作', request.imageFrameIndex ? '' : shot.action),
       line('本镜可见结果', request.imageFrameIndex ? '' : shot.result),
     ]),
@@ -1696,12 +1725,14 @@ const buildRequest = (
   const total = storyboard.shots.length;
   const shotOffset = storyboard.shots.findIndex((item) => item.id === shot.id);
   const previousShot = shotOffset > 0 ? storyboard.shots[shotOffset - 1] : undefined;
-  const officialSource = readStoryboardImageH3Source(storyboard);
+  const officialSource = storyboardImageH3Source(storyboard, context?.promptFormat);
   const officialShot = officialSource?.shots[shotOffset];
-  const authoritativeDescription = authoritativeShotDescription(storyboard, shot);
+  const authoritativeDescription = authoritativeShotDescription(storyboard, shot, context?.promptFormat);
   const continuityContext = storyboardImageContinuityContext(storyboard, shot, purpose, context, customFrame);
   const imageVariant = imageVariantForStoryboardPurpose(purpose);
-  const openingFrame = purpose === 'first-frame' ? storyboardOpeningFrameSource(storyboard, shot) : '';
+  const openingFrame = purpose === 'first-frame'
+    ? storyboardOpeningFrameSource(storyboard, shot, context?.promptFormat)
+    : '';
   const purposeLines = purpose === 'first-frame'
     ? [
         '帧位要求：这是视频首帧，定格在第一镜开始边界的入口状态；首镜后续动作尚未发生。',
@@ -1769,11 +1800,11 @@ const buildRequest = (
         line('最终 H3 整体视觉前言', officialSource?.visualPreamble),
       ] : []),
       ...(previousShot ? [
-        line('上一镜权威画面原文（只承接末状态与空间，不重复上一镜动作）', authoritativeShotDescription(storyboard, previousShot)),
+        line('上一镜权威画面原文（只承接末状态与空间，不重复上一镜动作）', authoritativeShotDescription(storyboard, previousShot, context?.promptFormat)),
         ...(purpose === 'last-frame' && officialShot ? [] : [
-          line('上一镜结构化空间（最终 H3 未明确处的补充）', previousShot.space),
-          line('上一镜结构化朝向（最终 H3 未明确处的补充）', previousShot.direction),
-          line('上一镜结构化机位（最终 H3 未明确处的补充）', previousShot.camera),
+          line('上一镜结构化空间', previousShot.space),
+          line('上一镜结构化朝向', previousShot.direction),
+          line('上一镜结构化机位', previousShot.camera),
         ]),
       ] : []),
       ...continuityContext.lines,

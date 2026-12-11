@@ -2,6 +2,7 @@ import type { AppSettings, Project, ReferenceAsset, ReferenceRole, Storyboard, S
 import type { VideoGenerationDraft, VideoGenerationRuntime, VideoImageReference, VideoPromptFormat } from './videoGenerationTypes';
 import { sourceContentHash } from './sourceIntegrity';
 import { hasCurrentSeedancePrompt } from './seedanceSource';
+import { hasCurrentModelPrompt } from './modelPromptOutput';
 import { addVideoReference, moveVideoReference, removeVideoReference, videoReferenceSelection, videoReferenceSlotIndex } from './videoReferenceSlots';
 import { hasCurrentOfficialH3EnglishPrompt, hasCurrentOfficialH3Prompt, isOfficialH3TargetId, officialH3MissingReferenceNotice } from './officialPrompt';
 import { officialH3ContextForStoryboard } from './officialH3Context';
@@ -126,7 +127,9 @@ export interface VideoPromptChoice {
   sourceFingerprint?: string;
 }
 
-export const videoPromptFormatLabel = (format?: VideoPromptFormat): string => format === 'seedance' ? 'Seedance' : format === 'h3' ? 'H3' : format === 'ordinary' ? '普通稿' : '历史稿';
+export const videoPromptFormatLabel = (format?: VideoPromptFormat): string => format === 'seedance' ? 'Seedance'
+  : format === 'h3' ? 'MiniMax H3' : format === 'wan3' ? 'Wan 3.0'
+    : format === 'happywan' ? 'HappyWan' : format === 'ordinary' ? '普通稿' : '历史稿';
 
 /** New selections use H3 regardless of the model recorded on older boards. */
 export const defaultVideoPromptFormat = (_project: Project, _storyboardId?: string): VideoPromptFormat => 'h3';
@@ -170,6 +173,11 @@ export const videoPromptChoices = (project: Project, chapterId?: string, promptF
     const revision = board.revisions?.find((item) => item.id === board.activeRevisionId);
     const h3 = promptFormat === 'h3' || !promptFormat && isOfficialH3TargetId(board.targetModelId);
     const seedance = promptFormat === 'seedance';
+    const modelFormat = promptFormat === 'wan3' || promptFormat === 'happywan' ? promptFormat : undefined;
+    const modelOutput = modelFormat ? board.modelPromptOutputs?.[modelFormat] : undefined;
+    const modelOutputFresh = Boolean(modelOutput && modelFormat && hasCurrentModelPrompt(project, board, modelFormat));
+    const modelOutputEnglishFresh = Boolean(modelOutput && modelFormat
+      && hasCurrentModelPrompt(project, board, modelFormat, 'en'));
     const context = officialH3ContextForStoryboard(project, board);
     const currentH3 = h3 && hasCurrentOfficialH3Prompt(board, context);
     // An H3 board is only selectable when its saved official delivery is
@@ -177,18 +185,21 @@ export const videoPromptChoices = (project: Project, chapterId?: string, promptF
     // six-field/canonical source text through an H3 workflow, where it is not
     // a valid H3 artifact.  Manual text entry and historical task snapshots
     // do not use this picker and remain untouched.
-    const zh = seedance ? hasCurrentSeedancePrompt(project, board) ? board.seedance25Output?.promptZh : undefined
+    const zh = promptFormat === 'wan3' || promptFormat === 'happywan' ? modelOutputFresh ? modelOutput?.promptZh : undefined
+      : seedance ? hasCurrentSeedancePrompt(project, board) ? board.seedance25Output?.promptZh : undefined
       : h3 ? currentH3 ? board.officialPromptZh : undefined
         : promptFormat === 'ordinary' ? board.finalPrompt : board.officialPromptZh || board.finalPrompt;
     const matchesSource = (source: string | undefined, candidate: string | undefined, fingerprint?: string): candidate is string => Boolean(
       source?.trim() && candidate?.trim() && (!fingerprint || fingerprint === source),
     );
-    const en = seedance ? hasCurrentSeedancePrompt(project, board, 'en') ? board.seedance25Output?.promptEn : undefined
+    const en = promptFormat === 'wan3' || promptFormat === 'happywan' ? modelOutputEnglishFresh && modelOutput?.promptEn ? modelOutput.promptEn : undefined
+      : seedance ? hasCurrentSeedancePrompt(project, board, 'en') ? board.seedance25Output?.promptEn : undefined
       : h3 ? hasCurrentOfficialH3EnglishPrompt(board, context) ? board.officialPromptEn : undefined
       : promptFormat === 'ordinary' ? matchesSource(board.finalPrompt, board.englishPrompt, board.englishPromptSource) ? board.englishPrompt : undefined
       : matchesSource(board.officialPromptZh, board.officialPromptEn, board.officialPromptEnSource) ? board.officialPromptEn
         : matchesSource(board.finalPrompt, board.englishPrompt, board.englishPromptSource) && matchesSource(zh, board.englishPrompt) ? board.englishPrompt : undefined;
-    const version = `${revision?.label || (revision?.revision ? `版本 ${revision.revision}` : '当前版本')}${h3 && !currentH3 ? ' · 结构化原稿（H3 交付稿需更新）' : ''}`;
+    const version = `${revision?.label || (revision?.revision ? `版本 ${revision.revision}` : '当前版本')}${h3 && !currentH3 ? ' · 结构化原稿（H3 交付稿需更新）' : ''}`
+      + ((promptFormat === 'wan3' || promptFormat === 'happywan') && modelOutput && !modelOutputFresh ? ' · 已过期' : '');
     return ([['zh', zh], ['en', en]] as const).filter(([, prompt]) => Boolean(prompt?.trim())).map(([language, prompt]) => ({
       id: promptFormat ? `${board.id}:${promptFormat}:${language}` : `${board.id}:${language}`,
       storyboardId: board.id,
@@ -200,7 +211,8 @@ export const videoPromptChoices = (project: Project, chapterId?: string, promptF
       segmentIndex: board.segmentIndex,
       version,
       chapterId: chapterIdForStoryboard(project, board),
-      ...(promptFormat ? { promptFormat, sourceFingerprint: seedance ? board.seedance25Output?.sourceFingerprint : sourceContentHash(prompt!) } : {}),
+      ...(promptFormat ? { promptFormat, sourceFingerprint: seedance ? board.seedance25Output?.sourceFingerprint
+        : promptFormat === 'wan3' || promptFormat === 'happywan' ? modelOutput?.sourceFingerprint : sourceContentHash(prompt!) } : {}),
     }));
   })
 );
@@ -434,13 +446,17 @@ export const applyVideoPromptChoice = (
   };
   next.h3ReferenceBinding = videoH3BindingForPrompt(project, next);
   if (!includeReferences || preserveManualSelection) return next;
-  const useSceneDefaults = settings && !draft.reuseTaskId && (choice.promptFormat === 'h3'
+  const useSceneDefaults = settings && !draft.reuseTaskId && (choice.promptFormat === 'h3' || choice.promptFormat === 'wan3' || choice.promptFormat === 'happywan'
     || !choice.promptFormat && (Boolean(next.h3ReferenceBinding) || isOfficialH3TargetId(board.targetModelId)
       && choice.prompt === (choice.language === 'en' ? board.officialPromptEn : board.officialPromptZh)));
   const sceneGroups = useSceneDefaults ? buildVideoSceneReferenceGroups(project, board) : [];
   const sceneAssetIds = new Set(sceneGroups.flatMap((group) => group.assetIds));
-  const manifestReferenceIds = choice.promptFormat === 'seedance'
-    ? (board.seedance25Output?.referenceManifest || []).flatMap((entry) => typeof entry.id === 'string' ? [entry.id] : []) : [];
+  const manifest = choice.promptFormat === 'seedance' ? board.seedance25Output?.referenceManifest
+    : choice.promptFormat === 'wan3' || choice.promptFormat === 'happywan'
+      ? board.modelPromptOutputs?.[choice.promptFormat]?.referenceManifest : undefined;
+  const manifestEntries = Array.isArray(manifest) ? manifest : [];
+  const manifestReferenceIds = manifestEntries.flatMap((entry) => entry && typeof entry === 'object'
+    && 'id' in entry && typeof entry.id === 'string' ? [entry.id] : []);
   const explicitReferenceIds = new Set([
     ...manifestReferenceIds,
     ...(board.globalReferenceAssetIds || []),
