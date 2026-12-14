@@ -299,9 +299,9 @@ export async function discoverGenericVideoApi(
     const fallback = standardPatch(config);
     const versioned = new URL(genericVideoApiEndpoints({ ...config, baseUrl: genericVideoApiBaseUrl(config), endpoint: '', statusEndpointTemplate: '' }).models);
     const metadata = parseVideoApiModelMetadata(body);
-    const standard = { ...config, ...fallback };
+    const standard = {...config,...fallback };
     if (isReelBoxVideoApi(standard)) {
-      fallback.parameterCapabilities = { ...metadata, scope: videoApiCapabilityScope(standard), source: 'models', fetchedAt: Date.now(), sourceUrl: versioned.toString() };
+      fallback.parameterCapabilities = {...metadata, scope: videoApiCapabilityScope(standard), source: 'models', fetchedAt: Date.now(), sourceUrl: versioned.toString() };
       return { models, patch: fallback, source: 'standard', warnings: [], message: `已获取 ${models.length} 个模型，并补齐视频接口配置。` };
     }
     const unversionedPath = base.pathname.replace(/\/(?:v\d+(?:beta|alpha)?)(?:\/(?:videos|models))?\/?$/iu, '').replace(/\/+$/u, '');
@@ -356,7 +356,7 @@ export async function refreshGenericVideoParameterCapabilities(
     if (options.signal?.aborted) controller.abort();
     if (isReelBoxVideoApi(config)) {
       const presetsUrl = new URL('/api/v1/presets', genericVideoApiEndpoints(config).submit);
-      const catalog = await getDiscoveryJson(presetsUrl, { ...config, authHeader: 'Authorization', authScheme: 'Bearer' }, controller.signal, 15_000);
+      const catalog = await getDiscoveryJson(presetsUrl, {...config, authHeader: 'Authorization', authScheme: 'Bearer' }, controller.signal, 15_000);
       if (!record(catalog) || !Array.isArray(catalog.presets)) throw new Error('未读取到服务商档位目录，请检查 API 地址、密钥与网络。');
       const models: VideoApiParameterCapabilities['models'] = Object.create(null);
       for (const preset of catalog.presets.slice(0, 512)) {

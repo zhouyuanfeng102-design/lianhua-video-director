@@ -8,12 +8,15 @@ import {
   alignSequenceSegmentsToMasterShotBoundaries, assertAiSequenceSegmentShotCoverage,
   linkSegmentStoryboard, lockSequenceSegment, mergeSequenceSegments,
   reconcileSequenceSegmentsToShotProvenance, reorderSequenceSegment, restoreSequenceSegmentSourceContent,
-  sequencePlanReviewFingerprint, splitSequenceSegment, updateSequenceSegment, validateAndNormalizeSequencePlan,
+  assertGeneratableSequenceStructure, confirmSemanticCustomDurationReview, resizeSemanticSequenceSegment,
+  semanticCustomDurationReviewFingerprint, sequencePlanReviewFingerprint, splitSequenceSegment, updateSequenceSegment, validateAndNormalizeSequencePlan,
 } from '../src/sequencePlan';
+import { buildSequencePromptHandoff } from '../src/sequencePromptHandoff';
 import {
-  materializeSemanticSequencePlan, semanticSequenceCharacters, semanticSequenceSourceFingerprint, semanticSegmentStoryContent,
+  materializeSemanticSequencePlan, parseSemanticSequenceResponse, semanticSegmentSourceContext, semanticSequenceCharacters, semanticSequenceSourceFingerprint, semanticSegmentStoryContent,
   type SemanticSequencePlanningInput, type SemanticSequenceResponse,
 } from '../src/semanticSequencePlan';
+import { assertSequenceSegmentDurationContract } from '../src/sequenceDurationContract';
 import {
   sequencePlanMasterConfirmationIssue, sequencePlanMasterDirectorSettingsIssue,
   sequencePlanMasterStoryboardIssue, validateSequencePlan,
@@ -465,6 +468,111 @@ test('saving and reopening semantic plans does not rewrite submitted paid tasks'
   state.project.generationTasks = [task];
   const restored = normalizeState(JSON.parse(serializeStateForStorage(state).serialized));
   assert.deepEqual(restored.project.generationTasks.find((item) => item.id === task.id), task);
+});
+
+test('one semantic segment can take a custom duration without rewriting saved prompts', () => {
+  const plan = makePlan();
+  const board0 = makeBoard(plan, 0);
+  const board1 = makeBoard(plan, 1);
+  board0.segmentIndex = plan.segments[0].index;
+  board1.segmentIndex = plan.segments[1].index;
+  plan.segments[0].storyboardId = board0.id;
+  plan.segments[0].status = 'ready';
+  plan.segments[1].storyboardId = board1.id;
+  plan.segments[1].status = 'ready';
+  const prompt0 = board0.finalPrompt;
+  const prompt1 = board1.finalPrompt;
+  const content0 = plan.segments[0].content;
+  const content1 = plan.segments[1].content;
+  const resized = resizeSemanticSequenceSegment(plan, plan.segments[0].id, 20.5);
+  assert.equal(resized.segmentDurationSec, 15);
+  assert.equal(resized.requestedTotalDurationSec, undefined);
+  assert.equal(resized.segments[0].durationSec, 20.5);
+  assert.equal(resized.segments[0].globalStartSec, 0);
+  assert.equal(resized.segments[0].globalEndSec, 20.5);
+  assert.equal(resized.segments[0].status, 'stale');
+  assert.equal(resized.segments[0].storyboardId, board0.id);
+  assert.equal(resized.segments[0].content, content0);
+  assert.deepEqual(resized.segments[0].semanticSource, plan.segments[0].semanticSource);
+  assert.equal(resized.segments[1].durationSec, 15);
+  assert.equal(resized.segments[1].globalStartSec, 20.5);
+  assert.equal(resized.segments[1].globalEndSec, 35.5);
+  assert.equal(resized.segments[1].status, 'ready');
+  assert.equal(resized.segments[1].content, content1);
+  assert.equal(resized.totalDurationSec, 35.5);
+  assert.equal(board0.finalPrompt, prompt0);
+  assert.equal(board1.finalPrompt, prompt1);
+  assert.deepEqual(validateSequencePlan(resized), []);
+  const repaired = repairSequencePlanResults(resized, [board0, board1]);
+  assert.equal(repaired.segments[0].status, 'stale');
+  assert.equal(repaired.segments[0].storyboardId, board0.id);
+  assert.equal(repaired.segments[1].status, 'ready');
+  const handoff = buildSequencePromptHandoff(stateFor(resized, [board0, board1]).project, resized.id, resized.segments[1].id);
+  assert.match(handoff.issue || '', /第 1 段/);
+  assert.equal(board1.finalPrompt, prompt1);
+  const edited = updateSequenceSegment(resized, resized.segments[1].id, { summary: '摘要仍可改' });
+  assert.equal(edited.segments[0].durationSec, 20.5);
+  assert.equal(edited.segments[1].globalStartSec, 20.5);
+  assert.equal(edited.segments[1].summary, '摘要仍可改');
+  assert.equal(edited.totalDurationSec, 35.5);
+  assert.throws(() => updateSequenceSegment(resized, resized.segments[0].id, { durationSec: 5 }), /15 秒/);
+  assert.throws(() => resizeSemanticSequenceSegment(plan, plan.segments[0].id, 12.3), /0\.5/);
+  assert.throws(() => resizeSemanticSequenceSegment(plan, plan.segments[0].id, 301), /300/);
+  const untouched = makePlan();
+  const same = resizeSemanticSequenceSegment(untouched, untouched.segments[0].id, 15);
+  assert.equal(same.segments[0].durationSec, 15);
+  assert.equal(same.segments[0].status, 'planned');
+  assert.equal(same.totalDurationSec, 30);
+  assert.throws(() => parseSemanticSequenceResponse(JSON.stringify({
+    reason: response.reason,
+    fitStatus: response.fitStatus,
+    segments: response.segments.map((segment, index) => index === 0 ? {...segment, durationSec: 10 } : segment),
+  }), input), /固定窗口/);
+  const overflow = structuredClone(plan);
+  overflow.segments = Array.from({ length: 13 }, (_, index) => ({
+   ...structuredClone(plan.segments[0]),
+    id: `overflow-${index + 1}`,
+    index: index + 1,
+    durationSec: 300,
+    globalStartSec: index * 300,
+    globalEndSec: (index + 1) * 300,
+  }));
+  overflow.totalDurationSec = 3900;
+  assert.match(validateSequencePlan(overflow).join('\n'), /3600/);
+  const uniform = makePlan();
+  assert.deepEqual(validateSequencePlan(uniform), []);
+});
+
+test('changing one segment to 30 seconds stays confirmed and generatable', () => {
+  const plan = makePlan();
+  const confirmed = sequencePlanReviewFingerprint(plan);
+  plan.reviewConfirmedFingerprint = confirmed;
+  const resized = resizeSemanticSequenceSegment(plan, plan.segments[0].id, 30);
+  assert.equal(resized.segments[0].durationSec, 30);
+  assert.equal(resized.segments[1].durationSec, 15);
+  assert.equal(resized.segments[1].globalStartSec, 30);
+  assert.equal(resized.reviewConfirmedFingerprint, confirmed);
+  assert.equal(semanticCustomDurationReviewFingerprint(resized), confirmed);
+  assert.notEqual(sequencePlanReviewFingerprint(resized), confirmed);
+  assert.throws(() => assertSequenceSegmentDurationContract(resized.segments, resized.totalDurationSec, resized.segmentDurationSec));
+  assert.doesNotThrow(() => assertGeneratableSequenceStructure(resized));
+  const context = semanticSegmentSourceContext(resized, resized.segments[0]);
+  assert.equal(context.segmentDurationSec, 30);
+  assert.equal(context.globalStartSec, 0);
+  const following = semanticSegmentSourceContext(resized, resized.segments[1]);
+  assert.equal(following.segmentDurationSec, 15);
+  assert.equal(following.globalStartSec, 30);
+  const healed = confirmSemanticCustomDurationReview(resized);
+  assert.equal(healed.reviewConfirmedFingerprint, sequencePlanReviewFingerprint(healed));
+  assert.equal(healed.segments[0].durationSec, 30);
+  const restored = normalizeState(JSON.parse(serializeStateForStorage(stateFor(resized)).serialized));
+  const restoredPlan = restored.project.sequencePlans[0];
+  assert.equal(restoredPlan.segments[0].durationSec, 30);
+  assert.equal(restoredPlan.reviewConfirmedFingerprint, sequencePlanReviewFingerprint(restoredPlan));
+  const rewritten = updateSequenceSegment(resized, resized.segments[1].id, { summary: '正文边界已改' });
+  rewritten.reviewConfirmedFingerprint = confirmed;
+  assert.equal(confirmSemanticCustomDurationReview(rewritten).reviewConfirmedFingerprint, confirmed);
+  assert.notEqual(sequencePlanReviewFingerprint(rewritten), confirmed);
 });
 
 test('semantic export identifies original-story evidence and never claims a pending full master', () => {

@@ -18,20 +18,20 @@ assert.equal(restoreComfyVideoWorkflowId(config, 'removed'), current.id, 'an edi
 assert.equal(restoreComfyVideoWorkflowId(config, ''), current.id, 'a saved empty form inherits the explicitly current connection');
 assert.equal(resolveComfyVideoWorkflow(config), current, 'an unspecified destination resolves to the current workflow');
 
-const unselected = { ...config, activeWorkflowId: null };
+const unselected = {...config, activeWorkflowId: null };
 assert.equal(resolveComfyVideoWorkflow(unselected), undefined, 'explicitly clearing the current selection must not choose the first workflow');
 assert.equal(restoreComfyVideoWorkflowId(unselected, 'removed'), 'removed', 'with no current destination a deleted ID remains visible as missing');
 assert.equal(restoreComfyVideoWorkflowId(unselected, ''), undefined, 'an explicitly unselected connection stays unselected');
 
-const invalidCurrent = { ...config, activeWorkflowId: 'removed-current' };
+const invalidCurrent = {...config, activeWorkflowId: 'removed-current' };
 assert.equal(resolveComfyVideoWorkflow(invalidCurrent), undefined, 'an invalid current destination never falls through to the first workflow');
 assert.equal(restoreComfyVideoWorkflowId(invalidCurrent, 'removed'), 'removed');
 
-const legacy = { ...config, activeWorkflowId: undefined };
+const legacy = {...config, activeWorkflowId: undefined };
 assert.equal(resolveComfyVideoWorkflow(legacy), first, 'only pre-selection legacy settings inherit the first workflow');
 assert.equal(restoreComfyVideoWorkflowId(legacy), first.id, 'legacy form recovery records the actual selected ID');
 assert.equal(resolveComfyVideoWorkflow(legacy, 'removed'), undefined);
 assert.equal(restoreComfyVideoWorkflowId(undefined, 'removed'), 'removed');
 assert.equal(restoreComfyVideoWorkflowId(undefined), undefined);
-assert.equal(resolveComfyVideoWorkflow({ ...legacy, workflows: [] }), undefined);
+assert.equal(resolveComfyVideoWorkflow({...legacy, workflows: [] }), undefined);
 console.log('ComfyUI workflow selection: explicit, stale, cleared and legacy cases passed.');

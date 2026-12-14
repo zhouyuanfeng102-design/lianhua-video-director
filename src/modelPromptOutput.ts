@@ -44,8 +44,8 @@ const stableValue = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(stableValue);
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined && item !== '')
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, item]) => [key, stableValue(item)]));
+   .sort(([left], [right]) => left.localeCompare(right))
+   .map(([key, item]) => [key, stableValue(item)]));
 };
 
 export const getModelPromptSourceFingerprint = (input: ModelPromptPromptInput): string => (
@@ -69,11 +69,11 @@ export const getModelPromptSourceFingerprint = (input: ModelPromptPromptInput): 
 );
 
 const referencedAssetIds = (board: Storyboard): string[] => [
-  ...board.shots.flatMap((shot) => shot.referenceAssetIds || []),
-  ...(board.globalReferenceAssetIds || []),
+ ...board.shots.flatMap((shot) => shot.referenceAssetIds || []),
+ ...(board.globalReferenceAssetIds || []),
   board.firstFrameAssetId || '',
   board.lastFrameAssetId || '',
-  ...(board.audioLedger || []).map((cue) => cue.sourceAssetId || ''),
+ ...(board.audioLedger || []).map((cue) => cue.sourceAssetId || ''),
 ].filter(Boolean);
 
 const sourceAssetFacts = (assets: readonly ReferenceAsset[], board: Storyboard) => {
@@ -156,11 +156,11 @@ const buildModelReferenceManifest = (
       token: tokenName,
       responsibility: clean(reference.responsibility || reference.visualAnchor || reference.description)
         || '保持该参考素材的指定人物、动作、场景或声音职责',
-      ...(clean(reference.source || reference.sourceUrl) ? { source: clean(reference.source || reference.sourceUrl) } : {}),
-      ...(typeof reference.durationSec === 'number' ? { durationSec: reference.durationSec } : {}),
-      ...(typeof reference.width === 'number' ? { width: reference.width } : {}),
-      ...(typeof reference.height === 'number' ? { height: reference.height } : {}),
-      ...(clean(reference.aspectRatio) ? { aspectRatio: clean(reference.aspectRatio) } : {}),
+     ...(clean(reference.source || reference.sourceUrl) ? { source: clean(reference.source || reference.sourceUrl) } : {}),
+     ...(typeof reference.durationSec === 'number' ? { durationSec: reference.durationSec } : {}),
+     ...(typeof reference.width === 'number' ? { width: reference.width } : {}),
+     ...(typeof reference.height === 'number' ? { height: reference.height } : {}),
+     ...(clean(reference.aspectRatio) ? { aspectRatio: clean(reference.aspectRatio) } : {}),
       targetBindings: reference.targetBindings || [],
       label: `${name} · ${clean(reference.referenceRole || reference.role)}`,
     };
@@ -191,7 +191,7 @@ const promptSystem = (
     `你是${name}视频提示词编写器。`,
     STORY_CAUSALITY_RULE,
     '正文只根据本次给出的已确认剧情、人物、镜头、对白、声音、参考素材与创作设定撰写。完整保留事件因果、行动者、对象、先后、并行动作、人物身份和原对白。不要借理解材料新增剧情、镜头、台词、动作或配乐。',
-    ...formatRules,
+   ...formatRules,
     '画面描述、声音说明和镜头语言用中文。对白按原台词的语言和文字保留，不要翻译对白。最终只返回可直接提交给目标视频模型的提示词正文，不要解释、免责声明或代码围栏。',
     hasReferences ? '素材引用标记和素材绑定职责必须与 referenceManifest 完全相符。' : '本次未提供外部参考素材，不要凭空创建参考标记。',
     nsfw ? MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE : '',
@@ -214,10 +214,10 @@ const buildWriterEvidence = (
   input: ModelPromptPromptInput,
   referenceManifest: readonly ReferenceManifestEntry[],
 ): Record<string, unknown> => {
-  const { creativeDirection: _planningPreferences, ...sourceEvidence } = { ...(input.sourceEvidence || {}) };
+  const { creativeDirection: _planningPreferences,...sourceEvidence } = {...(input.sourceEvidence || {}) };
   const sequenceContext = sourceEvidence.sequenceSegmentContext;
   if (sequenceContext && typeof sequenceContext === 'object' && !Array.isArray(sequenceContext)) {
-    const { creativeDirection: _segmentPreferences, ...adoptedContext } = sequenceContext as Record<string, unknown>;
+    const { creativeDirection: _segmentPreferences,...adoptedContext } = sequenceContext as Record<string, unknown>;
     sourceEvidence.sequenceSegmentContext = orderSemanticPromptContext(adoptedContext);
   }
   return orderTextPromptData({
@@ -228,7 +228,7 @@ const buildWriterEvidence = (
       audioMode: input.audioMode,
     },
     canonicalTimeline: input.canonicalPrompt,
-    ...(input.existingPrompt ? { existingModelPrompt: input.existingPrompt } : {}),
+   ...(input.existingPrompt ? { existingModelPrompt: input.existingPrompt } : {}),
     references: input.references || [],
     referenceManifest,
     subjectDefinitions: input.subjectDefinitions || [],
@@ -266,7 +266,7 @@ export const generateModelPromptChinese = async ({
   const sourceFingerprint = getModelPromptSourceFingerprint(input);
   const evidence = buildWriterEvidence(input, referenceManifest);
   const nsfw = hasNsfwDetailSignal(input.nsfwDetail ? 'NSFW' : '',
-    input.canonicalPrompt, JSON.stringify(input.sourceEvidence || ''), ...(input.constraints || []));
+    input.canonicalPrompt, JSON.stringify(input.sourceEvidence || ''),...(input.constraints || []));
   const response = await request([
     promptSystem(input.targetId, nsfw, referenceManifest.length > 0),
     ADOPTED_VIDEO_EXPRESSION_RULE,
@@ -280,11 +280,11 @@ export const generateModelPromptChinese = async ({
   return {
     targetId: input.targetId,
     promptZh: response.replace(/^\uFEFF/u, '').replace(/^\s*```(?:text|markdown)?\s*\r?\n/u, '')
-      .replace(/\r?\n\s*```\s*$/u, '').trim(),
+     .replace(/\r?\n\s*```\s*$/u, '').trim(),
     durationSec: input.durationSec,
     sourceFingerprint,
-    ...(input.boardSourceFingerprint ? { boardSourceFingerprint: input.boardSourceFingerprint } : {}),
-    referenceManifest: referenceManifest.map((item) => ({ ...item })),
+   ...(input.boardSourceFingerprint ? { boardSourceFingerprint: input.boardSourceFingerprint } : {}),
+    referenceManifest: referenceManifest.map((item) => ({...item })),
     warnings: [],
     generatedAt: Date.now(),
     entityId: input.entityId || '',
@@ -305,7 +305,7 @@ export const translateModelPromptToEnglish = async ({
     `<sourcePrompt>\n${sourcePrompt}\n</sourcePrompt>\nTranslate the authored prompt into English under the system rules.`, 'translate');
   assertCurrent(isCurrent);
   return response.replace(/^\uFEFF/u, '').replace(/^\s*```(?:text|markdown)?\s*\r?\n/u, '')
-    .replace(/\r?\n\s*```\s*$/u, '').trim();
+   .replace(/\r?\n\s*```\s*$/u, '').trim();
 };
 
 export const translateModelPromptEnglish = async ({
@@ -325,7 +325,7 @@ export const generateModelBilingualOutput = async ({
   onEnglish: (output: ModelPromptOutput) => boolean | Promise<boolean>;
 }): Promise<ModelPromptOutput> => {
   const chinese = await generateModelPromptChinese({ input, request, isCurrent });
-  const checkpoint = { ...chinese, englishError: '' };
+  const checkpoint = {...chinese, englishError: '' };
   if (!await onChinese(checkpoint)) assertCurrent(() => false);
   assertCurrent(isCurrent);
   let output: ModelPromptOutput;
@@ -336,11 +336,11 @@ export const generateModelBilingualOutput = async ({
       request,
       isCurrent,
     });
-    output = { ...checkpoint, promptEn, englishSourceFingerprint: chinese.sourceFingerprint };
+    output = {...checkpoint, promptEn, englishSourceFingerprint: chinese.sourceFingerprint };
   } catch (error) {
     assertCurrent(isCurrent);
     if (error instanceof Error && error.name === 'AbortError') throw error;
-    output = { ...checkpoint, englishError: error instanceof Error ? error.message : '英文模型提示词翻译失败。' };
+    output = {...checkpoint, englishError: error instanceof Error ? error.message : '英文模型提示词翻译失败。' };
   }
   if (!await onEnglish(output)) assertCurrent(() => false);
   return output;

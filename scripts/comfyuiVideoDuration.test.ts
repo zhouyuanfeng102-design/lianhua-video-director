@@ -59,7 +59,7 @@ assert.equal(inferComfyVideoDurationBinding(source, new Set(['250', '265'])), un
 assert.deepEqual(inferComfyVideoDurationBinding(source, new Set(Object.keys(source))),
   { nodeId: '259', inputName: 'value' });
 
-const conflicting = { ...h3(), ...h3('other-seconds', 'other-formula', 'other-video') };
+const conflicting = {...h3(),...h3('other-seconds', 'other-formula', 'other-video') };
 assert.equal(inferComfyVideoDurationBinding(conflicting), undefined, 'different proven controls need an explicit mapping');
 const shared = h3();
 shared.other = { class_type: 'MiniMaxH3ImageToVideo', inputs: { length: ['250', 1] } };
@@ -68,14 +68,14 @@ assert.deepEqual(inferComfyVideoDurationBinding(shared), { nodeId: '259', inputN
 
 const existing = { seed: { nodeId: 'sampler', inputName: 'seed' } };
 const inferred = inferComfyVideoDurationBinding(source);
-assert.deepEqual(mergeComfyVideoDurationBinding(existing, inferred), { ...existing, duration: { nodeId: '259', inputName: 'value' } });
+assert.deepEqual(mergeComfyVideoDurationBinding(existing, inferred), {...existing, duration: { nodeId: '259', inputName: 'value' } });
 assert.equal(Object.prototype.hasOwnProperty.call(existing, 'duration'), false, 'old saved maps stay untouched');
-const explicit = { ...existing, duration: { nodeId: 'manual', inputName: 'seconds' } };
+const explicit = {...existing, duration: { nodeId: 'manual', inputName: 'seconds' } };
 assert.equal(mergeComfyVideoDurationBinding(explicit, inferred), explicit, 'an explicit saved duration wins');
 assert.equal(mergeComfyVideoDurationBinding(existing, undefined), existing);
 
 const executable = {
-  ...h3(),
+ ...h3(),
   text: { class_type: 'Text', inputs: { text: 'synthetic prompt' } },
   out: { class_type: 'VHS_VideoCombine', inputs: { images: ['265', 0], frame_rate: 24, format: 'video/h264-mp4' } },
 };

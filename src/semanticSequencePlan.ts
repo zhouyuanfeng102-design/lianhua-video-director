@@ -224,6 +224,24 @@ const segmentDurationIssues = (value: unknown): string[] => (
     ? ['单段时长 D 必须为 1–300 秒且最多两位小数'] : []
 );
 
+/** A user-chosen segment length. Planning D may stay on its original grid. */
+export const customSegmentDurationIssues = (value: unknown): string[] => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return ['本段秒数必须是 1–300 秒，步进 0.5 秒'];
+  const steps = Math.round(value * 2);
+  if (Math.abs(value * 2 - steps) > 1e-8 || steps < 2 || steps > MAX_PLANNED_SEQUENCE_SEGMENT_DURATION_SEC * 2) {
+    return ['本段秒数必须是 1–300 秒，步进 0.5 秒'];
+  }
+  return [];
+};
+
+export const requireCustomSegmentDuration = (value: number): number => {
+  const issues = customSegmentDurationIssues(value);
+  if (issues.length) throw new Error(issues[0]);
+  return stepsToSeconds(Math.round(value * 2));
+};
+
+const stepsToSeconds = (steps: number): number => steps / 2;
+
 const requestedTotalDurationIssues = (total: unknown, segmentDurationSec: number): string[] => {
   if (typeof total !== 'number' || !Number.isFinite(total) || total < 1 || total > 3600
     || Math.abs(total * 100 - Math.round(total * 100)) > 0.00001) {
@@ -351,13 +369,12 @@ const readPlannedSegment = (item: unknown, index: number, story?: string): Seman
   if (!(item.content as string).trim()) throw new SemanticSequenceTechnicalError([`第 ${index + 1} 段缺少 content 正文`]);
   const texts = copyStrings(item, SEGMENT_TEXT_FIELDS) as Omit<SemanticSequenceResponseSegment, 'semanticSource'>;
   const semanticSource = readSemanticSource(item.semanticSource, `第 ${index + 1} 段`, story?.length, story);
-  return { ...texts, content: spliceDialogueMarkers(texts.content, semanticSource.dialogues), semanticSource };
+  return {...texts, content: spliceDialogueMarkers(texts.content, semanticSource.dialogues), semanticSource };
 };
 
-/** A merge or small-split answer. Evidence must be copied from the excerpts already on the selected segments. */
+/** A merge or small-split answer. Excerpt text is kept as returned; a different quote does not discard the span. */
 export const parseSemanticSpanRewrite = (
   raw: string,
-  allowedEvidence: readonly string[],
   expectedCount: 1 | 2,
 ): SemanticSequenceResponseSegment[] => {
   const value = parseJsonObject(raw);
@@ -365,13 +382,7 @@ export const parseSemanticSpanRewrite = (
   if (!Array.isArray(value.segments) || value.segments.length !== expectedCount) {
     throw new SemanticSequenceTechnicalError([`segments 必须正好是 ${expectedCount} 段`]);
   }
-  const allowed = new Set(allowedEvidence);
-  return value.segments.map((item, index) => {
-    const segment = readPlannedSegment(item, index);
-    const unknown = segment.semanticSource.sourceEvidence.filter((evidence) => !allowed.has(evidence.text));
-    if (unknown.length) throw new SemanticSequenceTechnicalError([`第 ${index + 1} 段原文摘录不在选中段已有摘录中`]);
-    return segment;
-  });
+  return value.segments.map((item, index) => readPlannedSegment(item, index));
 };
 
 const readSemanticSource = (value: unknown, label: string, sourceLength?: number, story?: string): SemanticSegmentSource => {
@@ -633,14 +644,14 @@ export const materializeSemanticSequencePlan = (
     id: options.planId, title: snapshot.title, sourceStoryTitle: snapshot.title, sourceStoryContent: snapshot.story,
     sourceContentHash: sourceContentHash(snapshot.story), planningMode: 'semantic-segments', planningStage: 'segmented',
     durationMode: snapshot.durationMode ?? 'ai-estimated',
-    ...(publishedRequestedTotalDurationSec !== undefined ? { requestedTotalDurationSec: publishedRequestedTotalDurationSec } : {}),
+   ...(publishedRequestedTotalDurationSec !== undefined ? { requestedTotalDurationSec: publishedRequestedTotalDurationSec } : {}),
     totalDurationSec, segmentDurationSec: snapshot.segmentDurationSec,
     segmentationMode: 'natural', segmentationSource: 'ai', segmentationReason: parsed.reason, estimateReason: parsed.reason,
     fitStatus: parsed.fitStatus,
     semanticPlanningSnapshot: {
       version: 1, directorSettingsFingerprint: snapshot.directorSettingsFingerprint,
       ...(snapshot.durationMode !== undefined ? { durationMode: snapshot.durationMode } : {}),
-      ...(publishedRequestedTotalDurationSec !== undefined ? { requestedTotalDurationSec: publishedRequestedTotalDurationSec } : {}),
+     ...(publishedRequestedTotalDurationSec !== undefined ? { requestedTotalDurationSec: publishedRequestedTotalDurationSec } : {}),
       creativeDirection: snapshot.creativeDirection, pacing: snapshot.pacing,
       characterContinuity: copyCharacters(snapshot.characterContinuity),
       ...(snapshot.originalSourceContext ? { originalSourceContext: normalizeStoryVisualConversionSnapshot(snapshot.originalSourceContext)! } : {}),
@@ -715,20 +726,57 @@ export const validateSemanticSequencePlan = (plan: VideoSequencePlan): string[] 
     catch (error) { issues.push(...(error instanceof SemanticSequenceTechnicalError ? error.issues : ['语义分段输入快照无效'])); }
   }
   if (!Array.isArray(plan.segments) || !plan.segments.length || plan.segments.length > 900) issues.push('语义分段数量必须为 1–900');
-  const totalUnits = Math.round(plan.segmentDurationSec * 100) * (Array.isArray(plan.segments) ? plan.segments.length : 0);
-  if (!Number.isFinite(plan.totalDurationSec) || plan.totalDurationSec !== totalUnits / 100 || totalUnits > 360000) issues.push('语义分段总时长必须等于 D × N，且不超过 3600 秒');
-  if (plan.durationMode === 'fixed' && Math.round(plan.requestedTotalDurationSec! * 100) !== totalUnits) issues.push('固定模式发布计划的总时长必须等于实际 D × N');
+  const segments = Array.isArray(plan.segments) ? plan.segments : [];
+  const durationVaries = segments.some((segment) => (
+    !!segment && typeof segment.durationSec === 'number' && segment.durationSec !== plan.segmentDurationSec
+  ));
+  const plannedUnits = Math.round(plan.segmentDurationSec * 100) * segments.length;
+  if (!durationVaries) {
+    if (!Number.isFinite(plan.totalDurationSec) || plan.totalDurationSec !== plannedUnits / 100 || plannedUnits > 360000) issues.push('语义分段总时长必须等于 D × N，且不超过 3600 秒');
+    if (plan.durationMode === 'fixed' && Math.round(plan.requestedTotalDurationSec! * 100) !== plannedUnits) issues.push('固定模式分段数量必须准确等于 T ÷ D');
+  } else {
+    const sumUnits = segments.reduce((sum, segment) => (
+      sum + (segment && typeof segment.durationSec === 'number' && Number.isFinite(segment.durationSec) ? Math.round(segment.durationSec * 100) : 0)
+    ), 0);
+    if (!Number.isFinite(plan.totalDurationSec) || Math.round(plan.totalDurationSec * 100) !== sumUnits || sumUnits <= 0 || sumUnits > 360000) {
+      issues.push('语义分段总时长必须等于各段之和，且不超过 3600 秒');
+    }
+    if (plan.durationMode === 'fixed' && Math.round(plan.requestedTotalDurationSec! * 100) !== plannedUnits) issues.push('固定模式分段数量必须准确等于 T ÷ D');
+  }
   if (issues.length) return [...new Set(issues)];
-  const windows = requestedSegmentDurationWindows(plan.totalDurationSec, plan.segmentDurationSec);
   const ids = new Set<string>();
-  for (const [index, segment] of plan.segments.entries()) {
-    if (!segment || typeof segment.id !== 'string' || !segment.id.trim() || ids.has(segment.id)) { issues.push(`第 ${index + 1} 段 ID 缺失或重复`); continue; }
-    ids.add(segment.id);
-    for (const key of ['index', 'durationSec', 'globalStartSec', 'globalEndSec'] as const) if (segment[key] !== windows[index][key]) issues.push(`第 ${index + 1} 段 ${key} 与固定 D 窗口不符`);
+  const pushSegmentBodyIssues = (segment: VideoSequencePlan['segments'][number], index: number): void => {
     if (SEGMENT_TEXT_FIELDS.some((field) => typeof segment[field] !== 'string') || !segment.content.trim()) issues.push(`第 ${index + 1} 段正文字段不完整`);
     if (!stringList(segment.sourceSceneIds) || !stringList(segment.sourceBeatIds)) issues.push(`第 ${index + 1} 段来源 ID 列表无效`);
     try { readSemanticSource(segment.semanticSource, `第 ${index + 1} 段`, plan.sourceStoryContent.length); }
     catch (error) { issues.push(...(error instanceof SemanticSequenceTechnicalError ? error.issues : ['语义来源字段无效'])); }
+  };
+  if (!durationVaries) {
+    const windows = requestedSegmentDurationWindows(plan.totalDurationSec, plan.segmentDurationSec);
+    for (const [index, segment] of plan.segments.entries()) {
+      if (!segment || typeof segment.id !== 'string' || !segment.id.trim() || ids.has(segment.id)) { issues.push(`第 ${index + 1} 段 ID 缺失或重复`); continue; }
+      ids.add(segment.id);
+      for (const key of ['index', 'durationSec', 'globalStartSec', 'globalEndSec'] as const) if (segment[key] !== windows[index][key]) issues.push(`第 ${index + 1} 段 ${key} 与固定 D 窗口不符`);
+      pushSegmentBodyIssues(segment, index);
+    }
+    return issues;
+  }
+  let cursorUnits = 0;
+  for (const [index, segment] of plan.segments.entries()) {
+    if (!segment || typeof segment.id !== 'string' || !segment.id.trim() || ids.has(segment.id)) { issues.push(`第 ${index + 1} 段 ID 缺失或重复`); continue; }
+    ids.add(segment.id);
+    if (segment.index !== index + 1) issues.push(`第 ${index + 1} 段 index 与顺序不符`);
+    const durationUnits = typeof segment.durationSec === 'number' && Number.isFinite(segment.durationSec) ? Math.round(segment.durationSec * 100) : Number.NaN;
+    const startUnits = typeof segment.globalStartSec === 'number' && Number.isFinite(segment.globalStartSec) ? Math.round(segment.globalStartSec * 100) : Number.NaN;
+    const endUnits = typeof segment.globalEndSec === 'number' && Number.isFinite(segment.globalEndSec) ? Math.round(segment.globalEndSec * 100) : Number.NaN;
+    if (!Number.isFinite(durationUnits) || !Number.isFinite(startUnits) || !Number.isFinite(endUnits)
+      || startUnits !== cursorUnits || endUnits !== cursorUnits + durationUnits) {
+      issues.push(`第 ${index + 1} 段全局时间必须按本段秒数首尾相接`);
+    } else cursorUnits += durationUnits;
+    if (segment.durationSec !== plan.segmentDurationSec) {
+      for (const issue of customSegmentDurationIssues(segment.durationSec)) issues.push(`第 ${index + 1} 段${issue}`);
+    }
+    pushSegmentBodyIssues(segment, index);
   }
   return issues;
 };
@@ -795,7 +843,10 @@ export interface SemanticSegmentSourceContext {
   sourceContentHash: string;
   segmentIndex: number;
   segmentCount: number;
+  /** This segment's own delivery window, which can differ from the plan grid. */
   segmentDurationSec: number;
+  /** Film clock of this segment's first frame, when the caller knows it. */
+  globalStartSec?: number;
   segment: SemanticSequenceResponseSegment;
   /** Complete request-only source; segment.content remains the saved AI prose. */
   generationStoryContent: string;
@@ -834,7 +885,8 @@ export const semanticSegmentSourceContext = (plan: VideoSequencePlan, segment: V
   return {
     kind: 'semantic-segment-source-v1', sourceStoryTitle: plan.sourceStoryTitle,
     sourceContentHash: plan.sourceContentHash ?? sourceContentHash(plan.sourceStoryContent),
-    segmentIndex: segment.index, segmentCount: plan.segments.length, segmentDurationSec: plan.segmentDurationSec,
+    segmentIndex: segment.index, segmentCount: plan.segments.length,
+    segmentDurationSec: segment.durationSec, globalStartSec: segment.globalStartSec,
     segment: { ...(copyStrings(segment as unknown as Record<string, unknown>, SEGMENT_TEXT_FIELDS) as Omit<SemanticSequenceResponseSegment, 'semanticSource'>),
       semanticSource: readSemanticSource(segment.semanticSource, '当前片段', plan.sourceStoryContent.length) },
     generationStoryContent: semanticSegmentStoryContent(segment),

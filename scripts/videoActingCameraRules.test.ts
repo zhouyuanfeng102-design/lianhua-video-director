@@ -109,7 +109,7 @@ assert.match(VIDEO_NATURAL_PERFORMANCE_RULE, /完整身份不强制露脸/u);
 assert.match(VIDEO_INTERACTION_RULES, new RegExp(HEAD_ON_CHEST_RULE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u'));
 assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /head stays on the chest that faces them/u);
 assert.match(HEAD_ON_CHEST_RULE, /胸口、腹部和髋指向同一方向/u);
-assert.match(HEAD_ON_CHEST_RULE, /他的髋留在她两腿之间的那块空处/u);
+assert.match(HEAD_ON_CHEST_RULE, /他的髋留在她骨盆这一高度、两腿之间的那块空处/u);
 assert.match(HEAD_ON_CHEST_RULE, /每人的眼睛落在这一句听者的眼睛上/u);
 assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /Each shin runs from that knee to that foot/u);
 assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /The hollow of the knee remains toward the near surface/u);
@@ -127,7 +127,7 @@ assert.match(VIDEO_INTERACTION_TRANSLATION_RULE, /his chest and eyes face that p
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /拍正面和嘴清楚可见不表示脸转向镜头/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /She keeps stepping toward the destination\. Her chest and the foot she steps with face that destination\. The camera moves backward in front of her at her pace\. Her face stays toward the person ahead/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /They remain in one file along the path\. The leader remains ahead, his chest and stepping foot facing the destination\. The next person remains behind that leader, chest toward that leader's back\. A later side view or a view of a face changes only the camera\. The order along the path stays the same/u);
-assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /他的髋留在她两腿之间的那块空处/u);
+assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /他的髋留在她骨盆这一高度、两腿之间的那块空处/u);
 assert.doesNotMatch(VIDEO_SPATIAL_CONTINUITY_RULE, /Her knees stay bent and open toward him/u);
 assert.match(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9, /Her knees stay bent and open toward him/u);
 assert.match(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4, /Her knees stay bent and open toward him/u);
@@ -226,12 +226,12 @@ assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her other hand remains at the end of 
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /In this shot Xiao Wu lies on her back\. Her two feet stay on the platform/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /Exactly three people remain/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /Each person has two arms and two legs/u);
-assert.match(VIDEO_CAMERA_SELECTION_RULE, /The camera holds a medium view of her face, his torso, and Tang San\. The joined contact remains between their bodies inside that view/u);
+assert.match(VIDEO_CAMERA_SELECTION_RULE, /He looks at her\. His eyes remain on her eyes\. Her eyes remain on his eyes\. The camera follows the two people already facing each other/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /This shot follows one story beat: he lifts her waist, she arches, and she answers\. Her face stays in the frame/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /While this rock continues, her back stays arched, her toes stay curled, tears stay on her cheeks, and her chest rises with each breath/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /Her head turns from side to side\. Tears stay across her cheeks/u);
 assert.match(VIDEO_CAMERA_SELECTION_RULE, /This shot names her and this reaction\. Her face, hair, and clothes stay as in the reference/u);
-assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The camera holds a medium view of her face, his torso, and Tang San/u);
+assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /He looks at her\. His eyes remain on her eyes/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /Her eyes stay on Tang San\. Tang San looks toward the doorway/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /The cup remains in her right hand at the start of this shot/u);
 assert.match(VIDEO_SPATIAL_CONTINUITY_RULE, /His beard remains outside the collar, from his chin to his chest/u);
@@ -283,7 +283,7 @@ assert.ok(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('让摄影�
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('She finishes the reach in the middle of the shot. The last moment holds that pose')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Exactly three people remain. Xiao Wu remains on the platform. The Grand Elder remains the one person leaning over her. Tang San remains one body, standing away from the platform')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes("Tang San says the name. The camera holds on Tang San's mouth for this line. His mouth opens. The Grand Elder's mouth stays closed. Xiao Wu's mouth stays closed")
-  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The camera holds a medium view of her face, his torso, and Tang San. The joined contact remains between their bodies inside that view')
+  && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('He looks at her. His eyes remain on her eyes. Her eyes remain on his eyes. The camera follows the two people already facing each other')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('While this rock continues, her back stays arched, her toes stay curled, tears stay on her cheeks, and her chest rises with each breath')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('Her mouth stays closed during his line. Her brows stay drawn, tears stay on her cheeks, and her chest keeps rising')
   && VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The sign reads "OPEN"')
@@ -318,4 +318,13 @@ assert.equal(
   '\n' + VIDEO_ACTING_CAMERA_RULES,
   'a saved prior bundle is removed whole while the complete current bundle remains once',
 );
+assert.match(VIDEO_AI_SHOT_COVERAGE_RULE, /弹道从枪口飞向这个人，在这个人身边交会/u);
+assert.match(VIDEO_ACTING_CAMERA_RULES, /弹道从枪口飞向这个人，在这个人身边交会/u);
+assert.match(SCENE_STAGING_GENERATION_RULE, /通道中央、前方、侧前方、画面中央和空地留作场地/u);
+assert.match(H3_FINAL_BODY_FORMAT_RULE, /半空、下落和凝滞写在动作句里走完/u);
+assert.match(H3_PERFORMANCE_DELIVERY_RULE, /不留在身份句里当整镜姿势/u);
+assert.match(VIDEO_ACTING_CAMERA_TRANSLATION_RULE, /Rounds travel from the muzzles toward that person and cross beside that person/u);
+assert.match(SPATIAL_CONTINUITY_REVIEW_RULE, /仍在飞行就按原文的实时速度从现有位置和方向继续/u);
+assert.match(VIDEO_ACTING_CAMERA_PRESERVATION_RULES, /不授权主动选镜/u);
+
 console.log('videoActingCameraRules: scene authority, visibility, translation and legacy compatibility contracts ready.');

@@ -205,12 +205,12 @@ export class VideoWorkbenchEngine {
       if (!managed || managed.mediaType !== 'image' || !isCoverImageFile(managed.relativePath)) throw new Error('封面只接受 PNG、JPEG 或 WebP。');
       const now = Date.now();
       const asset: ReferenceAsset = {
-        ...managed, id: workbenchId('cover'), name: file.name.replace(/\.[^.]+$/u, '') || '成片封面',
+       ...managed, id: workbenchId('cover'), name: file.name.replace(/\.[^.]+$/u, '') || '成片封面',
         type: 'reference', role: 'composition', mediaType: 'image', referenceRole: 'composition',
         source: 'upload', tags: ['成片封面'], createdAt: now, updatedAt: now,
       };
-      this.patch(projectId, (project) => ({ ...project, assets: [...project.assets, asset] }));
-      this.updateDraft(projectId, (draft) => ({ ...draft, cover: { assetId: asset.id, checksum: asset.checksum, origin: 'upload' } }));
+      this.patch(projectId, (project) => ({...project, assets: [...project.assets, asset] }));
+      this.updateDraft(projectId, (draft) => ({...draft, cover: { assetId: asset.id, checksum: asset.checksum, origin: 'upload' } }));
     });
   }
   async addAssets(projectId: string, ids: string[]) {
@@ -259,7 +259,7 @@ export class VideoWorkbenchEngine {
       if (appendIssue) throw new Error(appendIssue);
     });
   }
-  async insertAssetAt(projectId: string, assetId: string, position: VideoWorkbenchInsertPosition = this.draft(projectId).clips.length) {
+  async insertAssetAt(projectId: string, assetId: string, position?: VideoWorkbenchInsertPosition) {
     return this.setup(async (check) => {
       const owner = this.owner(projectId);
       if (!owner) throw new Error('插入所属项目已不存在。');
@@ -284,7 +284,9 @@ export class VideoWorkbenchEngine {
         }
         const inserted = createWorkbenchClip(capturedAsset, probe);
         insertedId = inserted.id;
-        const nextDraft = insertWorkbenchClip(currentDraft, inserted, position);
+        // An omitted position is the live end. A length taken before probing
+        // would land ahead of clips committed while the file was being read.
+        const nextDraft = insertWorkbenchClip(currentDraft, inserted, position ?? currentDraft.clips.length);
         afterDraft = { ...nextDraft, updatedAt: Date.now() };
         return { ...project, videoWorkbench: { jobs: project.videoWorkbench?.jobs || [], draft: afterDraft } };
       });
@@ -396,7 +398,7 @@ export class VideoWorkbenchEngine {
     const frameAsset = this.owner(projectId)?.assets.find((item) => item.id === ids[0]);
     if (!frameAsset) throw new Error('封面画面没有写入资产库。');
     this.updateDraft(projectId, (draft) => ({
-      ...draft,
+     ...draft,
       cover: {
         assetId: frameAsset.id, checksum: frameAsset.checksum, origin: 'frame', sourceVideoAssetId: assetId,
         sourceTimeSec: frameAsset.sourceTimeSec, sourceFrameIndex: frameAsset.sourceFrameIndex,
@@ -409,7 +411,7 @@ export class VideoWorkbenchEngine {
     // Boundary extraction depends only on source/ranges. BGM, output size and
     // transitions belong to rendering and must not block independent frames.
     const extractionDefaults = emptyVideoWorkbenchDraft(projectId);
-    buildWorkbenchRenderRequest(owner, { ...frozenDraft, cover: undefined, output: extractionDefaults.output,
+    buildWorkbenchRenderRequest(owner, {...frozenDraft, cover: undefined, output: extractionDefaults.output,
       audio: { ...extractionDefaults.audio, fadeInSec: 0, fadeOutSec: 0 },
       clips: frozenDraft.clips.map((clip) => ({ ...clip, volume: 1, transitionAfter: { type: 'cut', durationSec: 0 } })) }, 'preflight');
     const sources = frozenDraft.clips.map((clip) => structuredClone(owner.assets.find((asset) => asset.id === clip.sourceAssetId)!));
@@ -438,7 +440,7 @@ export class VideoWorkbenchEngine {
     if (frozenDraft.audio.bgmAssetId && !frozenDraft.audio.bgmChecksum) frozenDraft.audio.bgmChecksum = owner.assets.find((asset) => asset.id === frozenDraft.audio.bgmAssetId)?.checksum;
     if (frozenDraft.cover?.assetId && !frozenDraft.cover.checksum) {
       const coverAsset = owner.assets.find((asset) => asset.id === frozenDraft.cover?.assetId);
-      if (coverAsset?.checksum) frozenDraft.cover = { ...frozenDraft.cover, checksum: coverAsset.checksum };
+      if (coverAsset?.checksum) frozenDraft.cover = {...frozenDraft.cover, checksum: coverAsset.checksum };
     }
     const request = buildWorkbenchRenderRequest(owner, frozenDraft, 'preflight');
     const ids = await this.run(projectId, { kind: 'render', name: draft.name, draft: frozenDraft }, async (run) => {

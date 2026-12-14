@@ -23,7 +23,7 @@ assert.deepEqual(h3.content, [
 ]);
 
 const referenceDraft: VideoGenerationDraft = {
-  ...draft, references: [{ assetId: 'person', role: 'character' }], parameters: { duration: 5, resolution: '768P' },
+ ...draft, references: [{ assetId: 'person', role: 'character' }], parameters: { duration: 5, resolution: '768P' },
   audioReferences: [{ assetId: 'voice', slotIndex: 0, bindingId: 'voice', target: { kind: 'voiceover' }, retainMode: 'reference' }],
   videoReferences: [{ assetId: 'motion', slotIndex: 0, bindingId: 'motion' }],
 };
@@ -36,7 +36,7 @@ assert.deepEqual((referenceBody.content as Array<Record<string, unknown>>).slice
   { type: 'audio_url', audio_url: { url: 'https://assets.test/voice.wav' }, role: 'reference_audio' },
 ]);
 
-const t2v = buildVideoApiBody(defaultMiniMaxH3VideoApi, { ...draft, references: [], parameters: {} }, []);
+const t2v = buildVideoApiBody(defaultMiniMaxH3VideoApi, {...draft, references: [], parameters: {} }, []);
 assert.equal(t2v.ratio, '16:9');
 assert.equal(t2v.duration, 5);
 assert.equal(t2v.resolution, '768P');
@@ -57,18 +57,18 @@ const generic: VideoTaskApiConfig = {
   authHeader: 'Authorization', authScheme: 'Bearer', taskIdPath: 'id', statusPath: 'status', resultUrlPath: 'url',
   provider: 'generic', model: 'selected-model',
 };
-const parameters: VideoGenerationDraft = { ...draft, parameters: { model: 'wrong-model', prompt: 'wrong-prompt' } };
+const parameters: VideoGenerationDraft = {...draft, parameters: { model: 'wrong-model', prompt: 'wrong-prompt' } };
 const genericBody = buildVideoApiBody(generic, parameters, []);
 assert.equal(genericBody.model, 'selected-model');
 assert.equal(genericBody.prompt, draft.prompt);
-const noSelectedFrames = buildVideoApiBody(generic, { ...parameters, references: [], parameters: {
+const noSelectedFrames = buildVideoApiBody(generic, {...parameters, references: [], parameters: {
   images: ['old-template.png'], first_frame_image: 'old-first.png', last_frame_image: 'old-last.png',
 } }, []);
 assert.equal('images' in noSelectedFrames, false);
 assert.equal('first_frame_image' in noSelectedFrames, false);
 assert.equal('last_frame_image' in noSelectedFrames, false);
 
-const templateBody = buildVideoApiBody({ ...generic, requestTemplate: '{"model":"{{model}}","prompt":"{{prompt}}","frames":"{{images}}"}' }, parameters, ['image-data']);
+const templateBody = buildVideoApiBody({...generic, requestTemplate: '{"model":"{{model}}","prompt":"{{prompt}}","frames":"{{images}}"}' }, parameters, ['image-data']);
 assert.equal(templateBody.model, 'selected-model');
 assert.equal(templateBody.prompt, draft.prompt);
 assert.deepEqual(templateBody.frames, ['image-data']);

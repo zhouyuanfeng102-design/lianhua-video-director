@@ -335,14 +335,14 @@ export const assembleStoryVisualSceneParagraphs = (
     if (!hasStructuredEvents) return [...detailParagraphs];
     const quotes = plan.sourceQuotes || storyVisualSourceQuotes(plan.sourceParagraphs);
     const details = detailParagraphs.flatMap((paragraph) => paragraph.eventDetails || [])
-      .filter((detail) => plan.events.some((event) => event.id === detail.eventId && event.kind !== 'dialogue'));
+     .filter((detail) => plan.events.some((event) => event.id === detail.eventId && event.kind !== 'dialogue'));
     const text = plan.events.map((event) => renderStoryVisualEvent(event, quotes,
       details.filter((detail) => detail.eventId === event.id))).filter(Boolean).join('\n\n');
     if (!text.trim()) return [...detailParagraphs];
     return [{ id: 'structured-events', sourceParagraphIds: union([], plan.events.flatMap((event) => event.sourceParagraphIds)),
       eventIds: plan.events.map((event) => event.id), text,
-      eventDetails: details.map((detail) => ({ ...detail,
-        ...(detail.stagingAdditions ? { stagingAdditions: [...detail.stagingAdditions] } : {}) })),
+      eventDetails: details.map((detail) => ({...detail,
+       ...(detail.stagingAdditions ? { stagingAdditions: [...detail.stagingAdditions] } : {}) })),
       stagingAdditions: strings(details.flatMap((detail) => detail.stagingAdditions || [])) }];
   }
   const scenes = normalizeStoryVisualScenes(plan.scenes, plan.events);

@@ -40,7 +40,7 @@ export const withNativeFile = async <T>(
     }
     const finished = await plugin.invoke({ method: 'finishFileTransfer', payload: { transferId } });
     const staged = finished.value as { uri: string; fileName: string; mimeType: string };
-    return await consume({ ...staged, fileName: file.name, mimeType: file.type });
+    return await consume({...staged, fileName: file.name, mimeType: file.type });
   } finally {
     if (transferId) {
       // Import copies into managed storage before this temporary source closes.
@@ -69,7 +69,7 @@ export const fileNativePayload = async (file?: File): Promise<Record<string, unk
  * localStorage or repeat a paid model submission. */
 export const createAndroidBridge = (plugin: LianhuaNativePlugin = native): DesktopBridge => {
   const invoke = async <T>(method: string, payload?: Record<string, unknown>): Promise<T> => {
-    const result = await plugin.invoke({ method, ...(payload ? { payload } : {}) });
+    const result = await plugin.invoke({ method,...(payload ? { payload } : {}) });
     return result.value as T;
   };
   const listener = <T>(eventName: string, callback: (event: T) => void): (() => void) => {
@@ -116,18 +116,18 @@ export const createAndroidBridge = (plugin: LianhuaNativePlugin = native): Deskt
     getImageThumbnail: (payload) => invoke('getImageThumbnail', payload),
     getVideoThumbnail: (payload) => invoke('getVideoThumbnail', payload),
     cancelVideoThumbnails: (payload) => invoke('cancelVideoThumbnails', payload),
-    relinkMedia: (asset) => invoke('relinkMedia', { ...asset }),
+    relinkMedia: (asset) => invoke('relinkMedia', {...asset }),
     revealAsset: (relativePath) => invoke('revealAsset', scalar(relativePath)),
     exportProjectPackage: (payload) => invoke('exportProjectPackage', payload),
     importProjectPackage: (file) => withNativeFile(plugin, file, (payload) => invoke('importProjectPackage', payload)),
     submitVideoTask: (payload) => invoke('submitVideoTask', payload as Record<string, unknown>),
     videoRequest: (payload) => invoke('videoRequest', payload),
-    rhtvRequest: (payload) => invoke('rhtvRequest', { ...payload }),
-    rhtvControl: (payload) => invoke('rhtvControl', { ...payload }),
-    rhtvDownload: (payload) => invoke('rhtvDownload', { ...payload }),
-    rhWebRequest: (payload) => invoke('rhWebRequest', { ...payload }),
-    rhWebControl: (payload) => invoke('rhWebControl', { ...payload }),
-    rhWebDownload: (payload) => invoke('rhWebDownload', { ...payload }),
+    rhtvRequest: (payload) => invoke('rhtvRequest', {...payload }),
+    rhtvControl: (payload) => invoke('rhtvControl', {...payload }),
+    rhtvDownload: (payload) => invoke('rhtvDownload', {...payload }),
+    rhWebRequest: (payload) => invoke('rhWebRequest', {...payload }),
+    rhWebControl: (payload) => invoke('rhWebControl', {...payload }),
+    rhWebDownload: (payload) => invoke('rhWebDownload', {...payload }),
     cancelVideoRequest: (requestId) => invoke('cancelVideoRequest', scalar(requestId)),
     watchVideoProgress: (payload) => invoke('watchVideoProgress', payload),
     unwatchVideoProgress: (watchId) => invoke('unwatchVideoProgress', scalar(watchId)),
@@ -143,14 +143,14 @@ export const createAndroidBridge = (plugin: LianhuaNativePlugin = native): Deskt
     setVideoTaskCredential: (payload) => invoke('setVideoTaskCredential', payload),
     getVideoTaskCredential: (taskId) => invoke('getVideoTaskCredential', scalar(taskId)),
     deleteVideoTaskCredential: (taskId) => invoke('deleteVideoTaskCredential', scalar(taskId)),
-    saveVideoTaskCheckpoint: (task) => invoke('saveVideoTaskCheckpoint', { ...task }),
+    saveVideoTaskCheckpoint: (task) => invoke('saveVideoTaskCheckpoint', {...task }),
     getVideoTaskCheckpoint: (taskId) => invoke('getVideoTaskCheckpoint', scalar(taskId)),
     deleteVideoTaskCheckpoint: (taskId) => invoke('deleteVideoTaskCheckpoint', scalar(taskId)),
-    downloadGeneratedMedia: (payload) => invoke('downloadGeneratedMedia', { ...payload }),
+    downloadGeneratedMedia: (payload) => invoke('downloadGeneratedMedia', {...payload }),
     videoWorkbenchStatus: () => invoke('videoWorkbenchStatus'),
-    probeWorkbenchVideo: (payload) => invoke('probeWorkbenchVideo', { ...payload }),
-    extractWorkbenchFrames: (payload) => invoke('extractWorkbenchFrames', { ...payload }),
-    renderWorkbenchTimeline: (payload) => invoke('renderWorkbenchTimeline', { ...payload }),
+    probeWorkbenchVideo: (payload) => invoke('probeWorkbenchVideo', {...payload }),
+    extractWorkbenchFrames: (payload) => invoke('extractWorkbenchFrames', {...payload }),
+    renderWorkbenchTimeline: (payload) => invoke('renderWorkbenchTimeline', {...payload }),
     cancelWorkbenchJob: (jobId) => invoke('cancelWorkbenchJob', scalar(jobId)),
     onWorkbenchProgress: (callback) => listener('workbenchProgress', callback),
     openExternal: (url) => invoke('openExternal', scalar(url)),

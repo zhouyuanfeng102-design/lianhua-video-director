@@ -17,7 +17,7 @@ export function sameVideoDirectorContent(left: Project, right: Project): boolean
   if (left === right) return true;
   if (!sameFields(left, right, projectEditor)) return false;
   const a = left.chapterWorkspaces || {}, b = right.chapterWorkspaces || {};
-  const ids = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const ids = new Set([...Object.keys(a),...Object.keys(b)]);
   for (const id of ids) if (a[id] !== b[id] && !sameFields(a[id] || {}, b[id] || {}, workspaceDraft)) return false;
   return true;
 }
@@ -35,7 +35,7 @@ export function updateVideoDirectorChapterDraft(state: AppState, projectId: stri
   if (!owner || owner.chapterWorkspaces?.[chapterId]?.videoDirector === draft) return state;
   const updated = withChapterWorkspace(owner, { videoDirector: draft }, chapterId);
   if (updated === owner) return state;
-  return { ...state, project: state.project.id === projectId ? updated : state.project,
+  return {...state, project: state.project.id === projectId ? updated : state.project,
     projects: state.projects.map((project) => project.id === projectId ? updated : project) };
 }
 
@@ -58,14 +58,14 @@ export function withCurrentVideoDirectorDrafts(target: AppState, current: AppSta
         next = withChapterWorkspace(next, { videoDirector: workspace.videoDirector }, chapter.id);
       }
     }
-    if (own(owner, 'customVideoDraft') && next.customVideoDraft !== owner.customVideoDraft) next = { ...next, customVideoDraft: owner.customVideoDraft };
+    if (own(owner, 'customVideoDraft') && next.customVideoDraft !== owner.customVideoDraft) next = {...next, customVideoDraft: owner.customVideoDraft };
     rebased.set(project.id, next);
     return next;
   };
   const project = rebase(target.project);
   const projects = target.projects.map(rebase);
   return project === target.project && projects.every((owner, index) => owner === target.projects[index])
-    ? target : { ...target, project, projects };
+    ? target : {...target, project, projects };
 }
 
 /** Only inputs read by task reconciliation participate; no task/asset scan. */

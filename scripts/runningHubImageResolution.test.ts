@@ -188,12 +188,12 @@ test('megapixel resolution keeps the cloud value and writes only the matched asp
   const current = { ...config(), runningHubWorkflows: [imported.workflow], activeRunningHubWorkflowId: imported.workflow.id };
   const frozen = JSON.stringify(current);
   for (const mode of ['1k', '2k', '4k'] as const) {
-    const size = resolveStoryboardImageOutputSize({ ...defaultStoryboardImageOutputSize(), mode }, '16:9', current);
+    const size = resolveStoryboardImageOutputSize({...defaultStoryboardImageOutputSize(), mode }, '16:9', current);
     assert.equal(size.issue, '');
     assert.equal(size.resolutionPlan?.encoding.kind, 'megapixels');
     assert.ok(size.width >= 64 && size.height >= 64);
     assert.match(size.layoutNote, /百万像素原值/);
-    const request = buildRunningHubImageRequest(current, { prompt: '分镜画面', sizeOverride: true, ...size });
+    const request = buildRunningHubImageRequest(current, { prompt: '分镜画面', sizeOverride: true,...size });
     const nodes = request.body.nodeInfoList as Array<{ nodeId: string; fieldName: string; fieldValue: unknown }>;
     assert.equal(nodes.find((node) => node.nodeId === '532' && node.fieldName === 'value')?.fieldValue, '2.0000000000000004');
     assert.equal(nodes.find((node) => node.nodeId === '13')?.fieldValue, '16:9 (Widescreen)');
@@ -201,7 +201,7 @@ test('megapixel resolution keeps the cloud value and writes only the matched asp
     assertImageResolutionPlanForConfig(size.resolutionPlan!, current);
   }
   const portrait = resolveStoryboardImageOutputSize(defaultStoryboardImageOutputSize(), '9:16', current);
-  const portraitRequest = buildRunningHubImageRequest(current, { prompt: '竖屏分镜', sizeOverride: true, ...portrait });
+  const portraitRequest = buildRunningHubImageRequest(current, { prompt: '竖屏分镜', sizeOverride: true,...portrait });
   const portraitNodes = portraitRequest.body.nodeInfoList as Array<{ nodeId: string; fieldValue: unknown }>;
   assert.equal(portraitNodes.find((node) => node.nodeId === '13')?.fieldValue, '9:16 (Portrait Widescreen)');
   assert.equal(portraitNodes.find((node) => node.nodeId === '532')?.fieldValue, '2.0000000000000004');

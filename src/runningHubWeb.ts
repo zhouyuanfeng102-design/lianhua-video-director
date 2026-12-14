@@ -59,7 +59,7 @@ export interface RunningHubWebConfig {
 const binds: RunningHubWebBind[] = ['prompt', 'idea', 'image', 'audio', 'duration', 'aspect_ratio', 'megapixels', 'fixed'];
 const kinds: RunningHubWebKind[] = ['image', 'audio', 'text', 'number', 'boolean', 'select'];
 const field = (key: string, label: string, kind: RunningHubWebKind, value: string | number | boolean, bind: RunningHubWebBind, options?: string[]): RunningHubWebField => ({
-  key, label, kind, value, bind, ...(options ? { options } : {}),
+  key, label, kind, value, bind,...(options ? { options } : {}),
 });
 
 /** Labels read from the live app page on 2026-11-06. A later 读取网页 replaces values. */
@@ -134,7 +134,7 @@ const suggestBind = (label: string, kind: RunningHubWebKind, autoPromptOn: boole
 export const suggestRunningHubWebBindings = (fields: RunningHubWebField[]): RunningHubWebField[] => {
   const auto = fields.find((item) => item.label === '自动提示词');
   const autoPromptOn = auto?.kind === 'boolean' && auto.value === true;
-  return fields.map((item) => ({ ...item, bind: suggestBind(item.label, item.kind, autoPromptOn) }));
+  return fields.map((item) => ({...item, bind: suggestBind(item.label, item.kind, autoPromptOn) }));
 };
 
 const allowedBind = (kind: RunningHubWebKind, bind: RunningHubWebBind): boolean => {
@@ -161,7 +161,7 @@ const normalizeField = (value: unknown): RunningHubWebField | undefined => {
   else if (kind === 'number') fieldValue = typeof raw.value === 'number' && Number.isFinite(raw.value) ? raw.value : Number(raw.value);
   else fieldValue = typeof raw.value === 'string' ? raw.value : '';
   if (kind === 'number' && !Number.isFinite(fieldValue as number)) return undefined;
-  return { key, label, kind, value: fieldValue, bind, ...(options?.length ? { options } : {}) };
+  return { key, label, kind, value: fieldValue, bind,...(options?.length ? { options } : {}) };
 };
 
 export const normalizeRunningHubWebConfig = (value: unknown): RunningHubWebConfig => {
@@ -182,7 +182,7 @@ export const normalizeRunningHubWebConfig = (value: unknown): RunningHubWebConfi
       wallet: text(sessionRaw.wallet),
       checkedAt: sessionRaw.checkedAt,
     } : undefined;
-    return [{ id, name, site: siteOf(account.site), ...(session ? { session } : {}) }];
+    return [{ id, name, site: siteOf(account.site),...(session ? { session } : {}) }];
   });
   const savedAccounts = Array.isArray(raw.accounts) ? accounts : (accounts.length ? accounts : fallback.accounts);
   const apps = (Array.isArray(raw.apps) ? raw.apps : []).flatMap((item) => {
@@ -203,7 +203,7 @@ export const normalizeRunningHubWebConfig = (value: unknown): RunningHubWebConfi
       id, name, remoteId, site, accountId: boundAccountId, fields,
       url: `${hostFor(site)}/zh-cn/ai-detail/${remoteId}`,
       instance: text(app.instance) || 'Plus',
-      ...(text(app.estimate) ? { estimate: text(app.estimate) } : {}),
+     ...(text(app.estimate) ? { estimate: text(app.estimate) } : {}),
       ready: app.ready === true && fields.length > 0,
       updatedAt: typeof app.updatedAt === 'number' ? app.updatedAt : Date.now(),
     }];
@@ -227,7 +227,7 @@ export const createRunningHubWebApp = (address: string, accountId: string, exist
     accountId,
     fields: known ? knownMiniMaxH3WebFields() : [],
     instance: 'Plus',
-    ...(known ? { estimate: '≈ 477 RH币' } : {}),
+   ...(known ? { estimate: '≈ 477 RH币' } : {}),
     ready: known,
     updatedAt: now,
   };
@@ -239,16 +239,16 @@ export const mergeRunningHubWebRead = (
 ): RunningHubWebApp => {
   const incoming = suggestRunningHubWebBindings(read.fields);
   const previous = new Map(app.fields.map((item) => [item.key, item.bind]));
-  const fields = incoming.map((item) => ({ ...item, bind: previous.get(item.key) && allowedBind(item.kind, previous.get(item.key)!) ? previous.get(item.key)! : item.bind }));
+  const fields = incoming.map((item) => ({...item, bind: previous.get(item.key) && allowedBind(item.kind, previous.get(item.key)!) ? previous.get(item.key)! : item.bind }));
   const sameShape = app.fields.length === fields.length && app.fields.every((item, index) => item.key === fields[index]?.key && item.label === fields[index]?.label);
   const sameLabels = app.fields.map((item) => item.label).join('\n') === fields.map((item) => item.label).join('\n');
   const pageName = read.name?.trim();
   return {
-    ...app,
-    ...(pageName ? { name: pageName } : {}),
+   ...app,
+   ...(pageName ? { name: pageName } : {}),
     fields,
     instance: read.instance?.trim() || app.instance,
-    ...(read.estimate?.trim() ? { estimate: read.estimate.trim() } : {}),
+   ...(read.estimate?.trim() ? { estimate: read.estimate.trim() } : {}),
     ready: fields.length > 0 && (app.fields.length === 0 || sameShape || (app.ready && sameLabels)),
     updatedAt: Date.now(),
   };
@@ -379,7 +379,7 @@ export const compileRunningHubWebApi = (config: RunningHubWebConfig, appId?: str
     rhWebAccountId: account.id,
     rhWebPageUrl: app.url,
     rhWebInstance: app.instance,
-    rhWebFields: app.fields.map((item) => ({ ...item, ...(item.options ? { options: [...item.options] } : {}) })),
+    rhWebFields: app.fields.map((item) => ({...item,...(item.options ? { options: [...item.options] } : {}) })),
   };
 };
 
@@ -409,8 +409,8 @@ export const removeRunningHubWebAccount = (config: RunningHubWebConfig, accountI
   const activeAccountId = accounts.some((item) => item.id === config.activeAccountId)
     ? (config.activeAccountId || null)
     : (accounts[0]?.id ?? null);
-  const apps = config.apps.map((app) => app.accountId === accountId && activeAccountId ? { ...app, accountId: activeAccountId } : app);
-  return { ...config, accounts, activeAccountId, apps };
+  const apps = config.apps.map((app) => app.accountId === accountId && activeAccountId ? {...app, accountId: activeAccountId } : app);
+  return {...config, accounts, activeAccountId, apps };
 };
 
 export interface RhWebControlRequest {

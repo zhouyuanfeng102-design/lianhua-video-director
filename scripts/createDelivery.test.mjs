@@ -137,7 +137,7 @@ function executeDelivery(root, outputDirectory, environment = {}, args = []) {
   delete env.LIANHUA_REPLACE_CURRENT_DELIVERY;
   if (outputDirectory) env.DELIVERY_DIR = outputDirectory;
   Object.assign(env, environment);
-  return spawnSync(process.execPath, ['scripts/createDelivery.mjs', ...args], {
+  return spawnSync(process.execPath, ['scripts/createDelivery.mjs',...args], {
     cwd: root,
     encoding: 'utf8',
     env,
@@ -283,7 +283,7 @@ test('Android recovery source includes native code and public guides but exclude
     const output = path.join(fixture.base, 'delivery-output');
     const included = ['android/app/src/main/java/MainActivity.java', 'android/app/src/main/AndroidManifest.xml', 'android/app/build.gradle', 'android/gradlew.bat', 'capacitor.config.ts', 'docs/android-install.md', 'docs/android-build.md'];
     const excluded = ['android/app/release.jks', 'android/release.keystore', 'android/local.properties', 'android/signing.properties', 'android/keystore.properties', 'android/.gradle/cache.bin', 'android/app/build/generated/cache.bin', 'android/app/src/main/assets/public/index.html'];
-    for (const name of [...included, ...excluded]) writeFile(path.join(fixture.root, name));
+    for (const name of [...included,...excluded]) writeFile(path.join(fixture.root, name));
     runDelivery(fixture.root, output);
     const entries = listZipEntries(path.join(output, sourceName));
     for (const name of included) assert.equal(entries.includes(name), true, name);

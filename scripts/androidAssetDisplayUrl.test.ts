@@ -22,7 +22,7 @@ const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
 try {
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { lianhuaPlatform: 'android' } });
   assert.equal(assetPreviewUrl(asset), expected, 'the actual image/audio/video preview entry maps Android display URLs');
-  assert.equal(assetPreviewUrl({ ...asset, dataUrl: 'data:image/png;base64,AAAA' }), 'data:image/png;base64,AAAA');
+  assert.equal(assetPreviewUrl({...asset, dataUrl: 'data:image/png;base64,AAAA' }), 'data:image/png;base64,AAAA');
   assert.equal(JSON.stringify({ asset, frame: { url: source, relativePath: asset.relativePath } }), saved, 'previewing must not rewrite any saved object or canonical frame URL');
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { lianhuaPlatform: 'desktop' } });
   assert.equal(assetPreviewUrl(asset), source);

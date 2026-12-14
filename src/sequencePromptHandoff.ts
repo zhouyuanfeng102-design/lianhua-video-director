@@ -126,11 +126,11 @@ const handoffFor = (board: Storyboard, format: SequencePromptFormat): SequencePr
 const withHandoff = (
   board: Storyboard, format: SequencePromptFormat, handoff: SequencePromptHandoffStamp,
 ): Storyboard => format === 'seedance' && board.seedance25Output
-  ? { ...board, seedance25Output: { ...board.seedance25Output, sequencePromptHandoff: handoff } }
+  ? {...board, seedance25Output: {...board.seedance25Output, sequencePromptHandoff: handoff } }
   : (format === 'wan3' || format === 'happywan') && board.modelPromptOutputs?.[format]
-    ? { ...board, modelPromptOutputs: { ...board.modelPromptOutputs,
-      [format]: { ...board.modelPromptOutputs[format]!, sequencePromptHandoff: handoff } } }
-    : { ...board, sequencePromptHandoff: handoff };
+    ? {...board, modelPromptOutputs: {...board.modelPromptOutputs,
+      [format]: {...board.modelPromptOutputs[format]!, sequencePromptHandoff: handoff } } }
+    : {...board, sequencePromptHandoff: handoff };
 
 const text = (value: unknown): string => typeof value === 'string' ? value : '';
 // Normalize line endings only. Never remove words, tags or dialogue to make a
@@ -150,7 +150,7 @@ const continuityPromptParts = (prompt: string) => {
   const musicStart = audio ? audioStart + audio[0].length : undefined;
   return {
     opening: prompt.slice(0, boundary), tail: prompt.slice(boundary), shots,
-    ...(audio && musicStart !== undefined ? {
+   ...(audio && musicStart !== undefined ? {
       overallSoundscape: prompt.slice(audioStart + 'overall_soundscape:'.length, musicStart - musicHeading.length).trim(),
       nonDiegeticMusic: prompt.slice(musicStart).trim(),
     } : {}),
@@ -187,7 +187,7 @@ export const retainSavedH3ContinuityDelivery = (board: Storyboard, delivery: H3C
   // A historic text-only tail is translated from that actual text. Substituting
   // candidate performance for those missing original records would replay it.
   const performance = newPlan && first && tailIndexes.every((index, i) => tailShots[i]?.shotIndex === index)
-    ? { ...newPlan, shots: [first, ...tailShots],
+    ? {...newPlan, shots: [first,...tailShots],
       overallSoundscape: saved.overallSoundscape ?? oldPlan?.overallSoundscape ?? newPlan.overallSoundscape,
       nonDiegeticMusic: saved.nonDiegeticMusic ?? oldPlan?.nonDiegeticMusic ?? newPlan.nonDiegeticMusic }
     : undefined;
@@ -211,7 +211,7 @@ export const retainSavedH3ContinuityDelivery = (board: Storyboard, delivery: H3C
   const updatedEventIds = new Set(openingEvents.map((event) => event.eventId));
   const preservedEvents = (prior?.events || []).filter((event) => !updatedEventIds.has(event.eventId)
     && (tailEvents.has(event.eventId) || event.referenceAnchor && h3Prompt.includes(event.referenceAnchor)));
-  const events = [...openingEvents, ...preservedEvents];
+  const events = [...openingEvents,...preservedEvents];
   const previousParticipation = board.h3CharacterParticipation?.characters || [];
   const openingParticipation = (delivery.characterParticipation?.characters || []).filter((entry) => entry.shotIndex === 1);
   const preservedParticipation = previousParticipation.filter((entry) => tailIndexes.includes(entry.shotIndex)
@@ -220,9 +220,9 @@ export const retainSavedH3ContinuityDelivery = (board: Storyboard, delivery: H3C
   return {
     h3Prompt,
     identityBindings: prior || current ? { version: 1, characters: [...characters.values()],
-      ...(events.length ? { events } : {}), ...(performance ? { performance } : {}) } : undefined,
+     ...(events.length ? { events } : {}),...(performance ? { performance } : {}) } : undefined,
     characterParticipation: board.h3CharacterParticipation || delivery.characterParticipation ? { version: 1,
-      characters: [...openingParticipation, ...preservedParticipation] } : undefined,
+      characters: [...openingParticipation,...preservedParticipation] } : undefined,
   };
 };
 const finitePositive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -282,7 +282,7 @@ const locateSegment = (
 
 const preparedStamp = (context: SequencePromptHandoffContext): SequencePromptHandoffStamp => ({
   version: SEQUENCE_PROMPT_HANDOFF_VERSION,
-  ...(context.promptFormat ? { promptFormat: context.promptFormat } : {}),
+ ...(context.promptFormat ? { promptFormat: context.promptFormat } : {}),
   projectId: context.projectId,
   planId: context.planId,
   segmentId: context.segmentId,
@@ -354,7 +354,7 @@ export const buildSequencePromptHandoff = (
   const previousTailWindow = { startSec: Math.max(0, previous.durationSec - 2), endSec: previous.durationSec };
   const evidence: Omit<SequencePromptHandoffContext, 'sourceFingerprint'> = {
     version: SEQUENCE_PROMPT_HANDOFF_VERSION,
-    ...(format !== 'h3' ? { promptFormat: format } : {}),
+   ...(format !== 'h3' ? { promptFormat: format } : {}),
     projectId: project.id,
     planId: plan.id,
     segmentId: segment.id,
@@ -401,7 +401,7 @@ export const buildSequencePromptHandoff = (
       firstShotTimingInstruction: 'previousTailWindow的上段末1–2秒只供读取、理解末端动作，previousLastShot整镜也只作只读证据，不是下段复播时长。仅在既有首镜正文内标清“本段0.00–0.50秒：接续上段末端动作；从0.50秒起：立即推进本段新动作或对白”，首镜剩余时间不得继续重演上段。若动作确需微调，由AI明确实际短重合的结束时刻并同步新内容起点，最晚0.80秒即推进本段；0.80秒是上限，不是默认复播时长，更不是整个首镜。不能复制上段完整末镜、已说完对白或其他旧事件，不新增镜头或At切点，短重合计入既定段长，不把15秒变成15.5秒。原文明确换场或跳时则保留原转场，不虚构连续动作，也不借此回放上段。',
     },
     previousPromptFingerprint: promptHash(previousFinalPrompt),
-    ...(format === 'seedance' ? { previousTargetSourceFingerprint: board.seedance25Output!.sourceFingerprint }
+   ...(format === 'seedance' ? { previousTargetSourceFingerprint: board.seedance25Output!.sourceFingerprint }
       : format === 'wan3' || format === 'happywan' ? { previousTargetSourceFingerprint: board.modelPromptOutputs?.[format]?.sourceFingerprint || '' } : {}),
   };
   const context = { ...evidence, sourceFingerprint: sourceContentHash(JSON.stringify(evidence)) };
@@ -413,8 +413,8 @@ export const SEQUENCE_PROMPT_HANDOFF_ZERO_TIMING_VERSION = 'sequence-prompt-open
 /** The original context and its serialized timing belong to saved provenance.
  * Construct H3 authoring evidence separately so old stamps keep their meaning. */
 export function sequencePromptHandoffEvidence(context: SequencePromptHandoffContext) {
-  const { firstShotTimingInstruction: _legacyProse, ...openingTiming } = context.openingTiming;
-  if (context.promptFormat) return { ...context, openingTiming };
+  const { firstShotTimingInstruction: _legacyProse,...openingTiming } = context.openingTiming;
+  if (context.promptFormat) return {...context, openingTiming };
   const { previousLastShot, previousFinalPrompt } = context;
   // A token in a full-reference last shot may belong to a different person in
   // the current segment. Only the explicit identities accompany that excerpt.
@@ -428,8 +428,8 @@ export function sequencePromptHandoffEvidence(context: SequencePromptHandoffCont
     exitState: context.exitState,
     continuityPack: context.continuityPack,
     transitionHint: context.transitionHint,
-    ...(previousSubjectDefinitions ? { previousSubjectDefinitions } : {}),
-    ...(previousLastShot ? { previousLastShot } : { previousFinalPrompt }),
+   ...(previousSubjectDefinitions ? { previousSubjectDefinitions } : {}),
+   ...(previousLastShot ? { previousLastShot } : { previousFinalPrompt }),
     openingTiming: {
       contractVersion: SEQUENCE_PROMPT_HANDOFF_ZERO_TIMING_VERSION,
       previousPromptEvidence: {
@@ -478,13 +478,13 @@ export const retargetSequenceStoryboards = (
       && board.globalStartSec === segment.globalStartSec && board.globalEndSec === segment.globalEndSec) return board;
     moved = true;
     return {
-      ...board, segmentIndex: segment.index, segmentCount: plan.segments.length,
+     ...board, segmentIndex: segment.index, segmentCount: plan.segments.length,
       globalStartSec: segment.globalStartSec, globalEndSec: segment.globalEndSec,
     };
   });
   if (!moved) return project.storyboards;
   const located: HandoffProject = {
-    ...project,
+   ...project,
     sequencePlans: project.sequencePlans.map((item) => item.id === plan.id ? plan : item),
     storyboards: indexed,
   };
@@ -503,13 +503,13 @@ export const retargetSequenceStoryboards = (
         && saved.previousSegmentIndex === build.stamp.previousSegmentIndex
         && saved.sourceFingerprint === build.stamp.sourceFingerprint
         && saved.resultFingerprint === resultFingerprint(next, format)) continue;
-      const { sourceFingerprint: _ignored, ...evidence } = build.context;
+      const { sourceFingerprint: _ignored,...evidence } = build.context;
       const restoredHash = sourceContentHash(JSON.stringify({
-        ...evidence, segmentIndex: saved.segmentIndex, previousSegmentIndex: saved.previousSegmentIndex,
+       ...evidence, segmentIndex: saved.segmentIndex, previousSegmentIndex: saved.previousSegmentIndex,
       }));
       if (restoredHash !== saved.sourceFingerprint) continue;
-      if (saved.resultFingerprint !== resultFingerprint({ ...next, segmentIndex: saved.segmentIndex }, format)) continue;
-      const sealed = { ...build.stamp, storyboardId: next.id, resultFingerprint: resultFingerprint(next, format) };
+      if (saved.resultFingerprint !== resultFingerprint({...next, segmentIndex: saved.segmentIndex }, format)) continue;
+      const sealed = {...build.stamp, storyboardId: next.id, resultFingerprint: resultFingerprint(next, format) };
       next = withHandoff(next, format, sealed);
     }
     return next;
@@ -618,5 +618,5 @@ export const resealFollowingHandoffIfPreviousTailUnchanged = <T extends HandoffP
       // A changed timing contract stays stale until an explicit repair.
     }
   }
-  return changed ? { ...after, storyboards } : after;
+  return changed ? {...after, storyboards } : after;
 };

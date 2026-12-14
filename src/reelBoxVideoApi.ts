@@ -43,8 +43,8 @@ const renderReferenceTokens = (
     const next = order.indexOf(previous - 1) + 1 || previous;
     return { token, value: template ? `<${video ? 'Video' : 'Audio'} ${next}>` : `@${video ? '视频' : '音频'}${next}` };
   });
-  return [...pictures, ...media].sort((left, right) => right.token.index! - left.token.index!)
-    .reduce((text, { token, value }) => text.slice(0, token.index) + value + text.slice(token.index! + token[0].length), prompt);
+  return [...pictures,...media].sort((left, right) => right.token.index! - left.token.index!)
+   .reduce((text, { token, value }) => text.slice(0, token.index) + value + text.slice(token.index! + token[0].length), prompt);
 };
 
 export const buildReelBoxVideoApiBody = (
@@ -61,7 +61,7 @@ export const buildReelBoxVideoApiBody = (
   }
   const videoOrder = videos.map((_, index) => draft.videoReferences?.[index]?.slotIndex ?? index);
   const audioOrder = audios.map((_, index) => draft.audioReferences?.[index]?.slotIndex ?? index);
-  const references = [...imageOrder.map((index) => images[index]), ...videos, ...audios];
+  const references = [...imageOrder.map((index) => images[index]),...videos,...audios];
   const { seconds, duration, size, width, height, aspect_ratio, ratio } = draft.parameters;
   const aspect = aspect_ratio ?? ratio;
   const dimensions = typeof aspect === 'string' ? ({
@@ -73,9 +73,9 @@ export const buildReelBoxVideoApiBody = (
     model,
     prompt: draft.origin === 'custom' && draft.promptMode === 'raw' ? draft.prompt
       : renderReferenceTokens(draft.prompt, mode === 'template', imageOrder, videoOrder, audioOrder),
-    ...((mode === 'fixed' || mode === 'upscale') ? {} : { seconds: String(selectedSeconds) }),
-    ...(selectedSize && mode !== 'fixed' && mode !== 'easy' ? { size: String(selectedSize) } : {}),
-    ...(references.length ? { input_reference: references } : {}),
+   ...((mode === 'fixed' || mode === 'upscale') ? {} : { seconds: String(selectedSeconds) }),
+   ...(selectedSize && mode !== 'fixed' && mode !== 'easy' ? { size: String(selectedSize) } : {}),
+   ...(references.length ? { input_reference: references } : {}),
   };
 };
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  materializeSemanticSequencePlan, parseSemanticSpanRewrite, SemanticSequenceTechnicalError,
+  materializeSemanticSequencePlan, parseSemanticSpanRewrite,
 } from '../src/semanticSequencePlan';
 import type { SemanticSequencePlanningInput, SemanticSequenceResponseSegment } from '../src/semanticSequencePlan';
 import { requestSemanticSpanRewrite } from '../src/services/semanticSequencePlanner';
@@ -122,14 +122,15 @@ test('a locked segment is left unchanged', () => {
   assert.equal(source.segments[0].locked, true);
 });
 
-test('span parser keeps one exact segment and rejects an unknown excerpt', () => {
+test('span parser keeps a returned excerpt that is not an existing copy', () => {
   const body = { reason: '收成一段', segments: [draft(1)] };
-  const parsed = parseSemanticSpanRewrite(JSON.stringify(body), ['甲推开门'], 1);
+  const parsed = parseSemanticSpanRewrite(JSON.stringify(body), 1);
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].content, '第1段正文');
-  const wrong = { reason: '收成一段', segments: [draft(1, '不在摘录里')] };
-  assert.throws(() => parseSemanticSpanRewrite(JSON.stringify(wrong), ['甲推开门'], 1), SemanticSequenceTechnicalError);
-  assert.throws(() => parseSemanticSpanRewrite(JSON.stringify({ reason: '两段', segments: [draft(1), draft(2)] }), ['甲推开门'], 1), /正好是 1 段/);
+  const rewritten = { reason: '收成一段', segments: [draft(1, '不在摘录里')] };
+  const accepted = parseSemanticSpanRewrite(JSON.stringify(rewritten), 1);
+  assert.equal(accepted[0].semanticSource.sourceEvidence[0].text, '不在摘录里');
+  assert.throws(() => parseSemanticSpanRewrite(JSON.stringify({ reason: '两段', segments: [draft(1), draft(2)] }), 1), /正好是 1 段/);
 });
 
 test('the span request asks for the selected count once and does not resegment the chapter', async () => {
@@ -182,7 +183,7 @@ const linkedSplitProject = (): Project => {
     const context = buildSequencePromptHandoff(project, plan.id, plan.segments[index].id).context;
     if (!context) throw new Error('fixture handoff missing');
     project = {
-      ...project,
+     ...project,
       storyboards: project.storyboards.map((board, position) => position === index ? stampSequencePromptHandoff(board, context) : board),
     };
   }
@@ -199,11 +200,11 @@ test('a small split keeps later prompts, pictures and the previous video on the 
   assert.equal(kept.storyboardId, 'board-2');
   assert.equal(kept.status, 'ready');
   assert.equal(later.storyboardId, 'board-3');
-  const savedPlan = { ...replaced, updatedAt: 2 };
+  const savedPlan = {...replaced, updatedAt: 2 };
   const shifted = {
-    ...project,
+   ...project,
     sequencePlans: [savedPlan],
-    storyboards: retargetSequenceStoryboards({ ...project, sequencePlans: [savedPlan] }, savedPlan),
+    storyboards: retargetSequenceStoryboards({...project, sequencePlans: [savedPlan] }, savedPlan),
     generationTasks: retargetVideoTaskSegmentIndexes(project.generationTasks, savedPlan),
   };
   const keptBoard = shifted.storyboards.find((board) => board.id === 'board-2')!;
@@ -229,9 +230,9 @@ test('opening a project repairs a small split that already dropped the next stor
   replaced.segments[2].storyboardId = undefined;
   replaced.segments[2].status = 'stale';
   const broken = {
-    ...project,
-    sequencePlans: [{ ...replaced, updatedAt: 2 }],
-    storyboards: project.storyboards.map((board) => board.id === 'board-2' ? { ...board, segmentIndex: 2 } : board),
+   ...project,
+    sequencePlans: [{...replaced, updatedAt: 2 }],
+    storyboards: project.storyboards.map((board) => board.id === 'board-2' ? {...board, segmentIndex: 2 } : board),
   };
   const healed = healShiftedSequenceLinks(broken);
   const kept = healed.sequencePlans[0].segments[2];
@@ -249,11 +250,11 @@ test('a small split does not treat a changed segment body as already aligned', (
   const plan = structuredClone(project.sequencePlans[0]);
   plan.segments[1].content = '这段正文已经改过';
   const replaced = replaceSemanticSegmentSpan(plan, 0, 1, [draft(1, '甲推开门'), draft(2, '甲推开门')], ['left', 'right']);
-  const savedPlan = { ...replaced, updatedAt: 2 };
+  const savedPlan = {...replaced, updatedAt: 2 };
   const shifted = {
-    ...project,
+   ...project,
     sequencePlans: [savedPlan],
-    storyboards: retargetSequenceStoryboards({ ...project, sequencePlans: [savedPlan] }, savedPlan),
+    storyboards: retargetSequenceStoryboards({...project, sequencePlans: [savedPlan] }, savedPlan),
   };
   const laterBoard = shifted.storyboards.find((board) => board.id === 'board-3')!;
   assert.equal(laterBoard.segmentIndex, 4);

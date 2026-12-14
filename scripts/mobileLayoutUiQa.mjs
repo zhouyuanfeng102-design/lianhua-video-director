@@ -43,7 +43,7 @@ async function audit(label, screenshot = false) {
       workspaceOverflow: workspace.scrollWidth > workspace.clientWidth + 2, width: innerWidth, height: innerHeight, shell: { width: bounds.width, height: bounds.height },
       navigationFits: !nav || nav.bottom <= innerHeight + 1, overflow };
   });
-  layouts.push({ label, ...layout });
+  layouts.push({ label,...layout });
   if (screenshot) await page.screenshot({ path: path.join(output, `${label}.png`), fullPage: false });
   return layout;
 }
@@ -67,7 +67,7 @@ try {
     const paint = canvas.getContext('2d'); paint.fillStyle = '#9dabb5'; paint.fillRect(0, 0, 120, 180); paint.fillStyle = '#d7d1bf'; paint.fillRect(25, 25, 70, 130);
     state.project.assets = [{ id: 'qa-mobile-asset', name: '本次合成参考图', type: 'reference', role: 'composition', referenceRole: 'composition', mediaType: 'image', mimeType: 'image/png', dataUrl: canvas.toDataURL('image/png'), source: 'upload', tags: ['合成素材'], width: 120, height: 180, createdAt: now, updatedAt: now }];
     state.projects = [state.project]; state.activeProjectId = state.project.id;
-    for (const kind of ['textApi', 'visionApi', 'imageApi', 'videoTaskApi', 'comfyuiVideo', 'runningHubVideo']) state.settings[kind] = { ...state.settings[kind], enabled: false, apiKey: '' };
+    for (const kind of ['textApi', 'visionApi', 'imageApi', 'videoTaskApi', 'comfyuiVideo', 'runningHubVideo']) state.settings[kind] = {...state.settings[kind], enabled: false, apiKey: '' };
     for (const kind of ['text', 'vision', 'image', 'video']) state.settings[`${kind}ApiProfiles`] = [];
     state.settings.apiCredentialBook = []; state.settings.theme = 'light'; state.settings.themeColor = 'classic'; state.settings.uiFontScalePercent = 100;
     localStorage.clear(); sessionStorage.clear(); localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -116,8 +116,8 @@ try {
           promptTrace: { mode: 'text-api', convertedPromptFingerprint: sourceContentHash(canonical), shotPlanMode: 'ai-complete', shotRecommendationMode: 'text-api', modelRuleSetId: current.settings.defaultRuleSetId, converterPresetId: 'converter_unified_video', sourceDocumentIds: [chapter.id], referenceAssetIds: [], generatedAt: now }, createdAt: now, updatedAt: now };
         const board = applyOfficialH3Prompt(source, officialH3ContextForStoryboard(project, source));
         board.officialPromptEn = board.officialPromptZh.replace(/[\p{Script=Han}]+/gu, ' scene description '); board.officialPromptEnSource = board.officialPromptZh;
-        const next = { ...project, storyboards: [board] };
-        return { ...current, project: next, projects: current.projects.map(item => item.id === next.id ? next : item) };
+        const next = {...project, storyboards: [board] };
+        return {...current, project: next, projects: current.projects.map(item => item.id === next.id ? next : item) };
       });
     });
     await page.locator('.director-result-copy').waitFor();

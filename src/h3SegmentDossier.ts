@@ -13,7 +13,7 @@ export const restoreH3SegmentVisualIdentities = (
   if (!bindings || !performance) return delivery;
 
   const visibleIds = new Set(delivery.characterParticipation?.characters
-    .filter(({ presence }) => presence === 'visible').map(({ characterId }) => characterId));
+   .filter(({ presence }) => presence === 'visible').map(({ characterId }) => characterId));
   for (const person of performance.characters || []) {
     if (person.presence === 'visible') visibleIds.add(person.characterId);
   }
@@ -32,7 +32,7 @@ export const restoreH3SegmentVisualIdentities = (
   }
 
   return changed ? {
-    ...delivery,
-    identityBindings: { ...bindings, characters: identityEntries },
+   ...delivery,
+    identityBindings: {...bindings, characters: identityEntries },
   } : delivery;
 };

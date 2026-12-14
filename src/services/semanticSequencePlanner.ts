@@ -242,13 +242,13 @@ const sourcePayload = (input: SemanticSequencePlanningInput) => {
     directorSettingsFingerprint: input.directorSettingsFingerprint,
     creativeDirection: input.creativeDirection, pacing: videoPacingWithoutCreativeRequirement(input.pacing),
     characterContinuity: input.characterContinuity ?? [], sourceSceneIds: input.sourceSceneIds ?? [],
-    ...(input.sceneContext ? { sceneContext: input.sceneContext } : {}),
-    ...(input.originalSourceContext ? { originalSourceContext: input.originalSourceContext } : {}),
-    ...(adoptedDialogueEvents?.length ? { adoptedDialogueEvents } : {}),
-    ...(input.shotMode !== undefined ? { shotMode: input.shotMode } : {}),
-    ...(input.shotCount !== undefined ? { shotCount: input.shotCount } : {}),
+   ...(input.sceneContext ? { sceneContext: input.sceneContext } : {}),
+   ...(input.originalSourceContext ? { originalSourceContext: input.originalSourceContext } : {}),
+   ...(adoptedDialogueEvents?.length ? { adoptedDialogueEvents } : {}),
+   ...(input.shotMode !== undefined ? { shotMode: input.shotMode } : {}),
+   ...(input.shotCount !== undefined ? { shotCount: input.shotCount } : {}),
     durationMode: input.durationMode ?? 'ai-estimated',
-    ...(input.durationMode === 'fixed' ? {
+   ...(input.durationMode === 'fixed' ? {
       requestedTotalDurationSec: input.requestedTotalDurationSec,
       durationAdjustmentPolicy: 'fixed-total-duration',
     } : { durationAdjustmentPolicy: 'ai-chooses-segment-count' }),
@@ -358,7 +358,7 @@ const spanRewriteRule = (input: SemanticSpanRewriteInput, expectedCount: 1 | 2):
   '最终只输出 JSON 正文，从 { 开始到 } 结束。',
 ].join('\n');
 
-/** One text request for the selected span. A wrong count or unknown excerpt throws and leaves the saved plan alone. */
+/** One text request for the selected span. A wrong segment count throws and leaves the saved plan alone. */
 export const requestSemanticSpanRewrite = async (
   config: TextApiConfig,
   input: SemanticSpanRewriteInput,
@@ -377,7 +377,6 @@ export const requestSemanticSpanRewrite = async (
     }
   };
   assertCurrent();
-  const allowedEvidence = input.segments.flatMap((segment) => segment.semanticSource.sourceEvidence.map((evidence) => evidence.text));
   const requestConfig = withTextApiUsageContext(config, {}, 'sequence-semantic-planning');
   const payload = orderTextPromptData({
     operation: input.operation,
@@ -385,13 +384,13 @@ export const requestSemanticSpanRewrite = async (
     expectedCount,
     rangeEntry: input.rangeEntry,
     rangeExit: input.rangeExit,
-    ...(input.previousExitState !== undefined ? { previousExitState: input.previousExitState } : {}),
-    ...(input.nextEntryState !== undefined ? { nextEntryState: input.nextEntryState } : {}),
+   ...(input.previousExitState !== undefined ? { previousExitState: input.previousExitState } : {}),
+   ...(input.nextEntryState !== undefined ? { nextEntryState: input.nextEntryState } : {}),
     selectedSegments: input.segments,
   }, ['selectedSegments']);
   const rules = [
     spanRewriteRule(input, expectedCount),
-    ...(hasNsfwDetailSignal(input.segments.map((segment) => segment.content).join('\n')) ? [
+   ...(hasNsfwDetailSignal(input.segments.map((segment) => segment.content).join('\n')) ? [
       MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE,
       SEMANTIC_SEQUENCE_NSFW_SCOPE_RULE,
     ] : []),
@@ -400,11 +399,11 @@ export const requestSemanticSpanRewrite = async (
   const raw = await requestTextModel(requestConfig, rules, envelope('semantic_span_input', payload), signal, {
     disableThinking: true,
     jsonObject: true,
-    ...(supportsGeminiStructuredOutput(requestConfig) ? {
+   ...(supportsGeminiStructuredOutput(requestConfig) ? {
       jsonSchema: { name: 'semantic_span_rewrite', schema: SEMANTIC_SPAN_RESPONSE_SCHEMA, strict: true },
     } : {}),
     finalInstruction: `只返回 ${expectedCount} 段。第一段入口是 rangeEntry，最后一段出口是 rangeExit。`,
   });
   assertCurrent();
-  return parseSemanticSpanRewrite(raw, allowedEvidence, expectedCount);
+  return parseSemanticSpanRewrite(raw, expectedCount);
 };

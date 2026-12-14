@@ -155,7 +155,7 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
       content.push({ type: 'audio_url', audio_url: { url: audios[index] }, role: 'reference_audio' });
     });
 
-    const parameters = { ...draft.parameters };
+    const parameters = {...draft.parameters };
     for (const key of ['model', 'content', 'prompt', 'images', 'first_frame_image', 'last_frame_image', 'image_url', 'video_url', 'audio_url']) delete parameters[key];
     const model = config.model || 'MiniMax-H3';
     const hasFrame = firstIndex >= 0 || lastIndex >= 0;
@@ -172,7 +172,7 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
     delete parameters.resolution;
     delete parameters.duration;
     const body: Record<string, unknown> = {
-      ...parameters,
+     ...parameters,
       model,
       content,
       resolution,
@@ -239,15 +239,15 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
         ...(slots[index] !== undefined && slots[index] !== index ? { slot_index: slots[index] } : {}) })),
       first_image: firstIndex >= 0 ? images[firstIndex] : '', last_image: lastIndex >= 0 ? images[lastIndex] : '',
       parameters: draft.parameters,
-      ...(config.provider !== 'runninghub' && slots.some((slot, index) => slot !== index)
+     ...(config.provider !== 'runninghub' && slots.some((slot, index) => slot !== index)
         ? Object.fromEntries([...config.requestTemplate.matchAll(/\{\{image_([1-9]\d*)\}\}/gu)].map((match) => [`image_${match[1]}`, ''])) : {}),
       ...Object.fromEntries(images.map((image, index) => [`image_${(slots[index] ?? index) + 1}`, image])),
     };
     const result = config.provider === 'runninghub' && config.runningHubMappedFields
       ? bindRunningHubVideoRequest(config.requestTemplate, config.runningHubMappedFields, draft, images, config, audios, videos)
       : expandTemplate(config.provider === 'runninghub' ? clearUnusedRunningHubTemplateImages(raw, new Set(slots)) : raw, {
-        ...templateVariables,
-        ...(!customRaw ? draft.parameters : {}),
+       ...templateVariables,
+       ...(!customRaw ? draft.parameters : {}),
       });
     if (!record(result)) throw new Error('视频 API 请求模板必须是 JSON 对象。');
     if (config.provider === 'runninghub') {
@@ -269,12 +269,12 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
   if (isLaoliVideoBuiltinProtocol(config)) return buildLaoliVideoApiBody(config, draft, images);
   if (usesStandardVideoApi(config)) return buildStandardVideoApiBody(config, draft, images);
   const customRaw = draft.origin === 'custom' && draft.promptMode === 'raw';
-  const parameters = { ...draft.parameters };
+  const parameters = {...draft.parameters };
   if (customRaw) {
     for (const key of ['prompt', 'model', 'images', 'references', 'videos', 'first_frame_image', 'last_frame_image', 'origin', 'promptMode']) delete parameters[key];
   }
-  return { ...(customRaw ? parameters : config.model ? { model: config.model } : {}),
-    ...(customRaw ? (config.model ? { model: config.model } : {}) : parameters), prompt: draft.prompt,
+  return {...(customRaw ? parameters : config.model ? { model: config.model } : {}),
+   ...(customRaw ? (config.model ? { model: config.model } : {}) : parameters), prompt: draft.prompt,
     ...(images.length ? { images } : {}),
     ...(firstIndex >= 0 ? { first_frame_image: images[firstIndex] } : {}),
     ...(lastIndex >= 0 ? { last_frame_image: images[lastIndex] } : {}),
@@ -361,10 +361,10 @@ export const parseVideoApiResult = (body: unknown, config: Omit<VideoTaskApiConf
       stage: status === 'succeeded' ? resultUrl ? 'downloading' : 'succeeded'
         : status === 'failed' ? 'failed' : status === 'running' ? 'running' : status === 'unknown' ? 'reconnecting' : 'queued',
       status,
-      ...(typeof resultUrl === 'string' && resultUrl ? { resultUrl } : {}),
-      ...(status === 'failed' ? { message: String(error || 'MiniMax H3 任务失败') }
+     ...(typeof resultUrl === 'string' && resultUrl ? { resultUrl } : {}),
+     ...(status === 'failed' ? { message: String(error || 'MiniMax H3 任务失败') }
         : { message: rawStatus ? `MiniMax H3 状态：${rawStatus}` : 'MiniMax H3 任务已提交' }),
-      ...(status === 'succeeded' && !resultUrl ? { downloadError: 'MiniMax H3 任务已完成，但查询结果没有成片地址。' } : {}),
+     ...(status === 'succeeded' && !resultUrl ? { downloadError: 'MiniMax H3 任务已完成，但查询结果没有成片地址。' } : {}),
     };
   }
   if (config.provider === 'rh_web') {

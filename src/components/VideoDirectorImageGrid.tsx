@@ -40,7 +40,7 @@ export const VideoDirectorImageGrid = memo(function VideoDirectorImageGrid({ ass
       scrollPosition.current = root.scrollTop;
       setViewport((previous) => {
         if (previous.columns !== columns) heights.current.clear();
-        return previous.columns === columns && previous.height === root.clientHeight && Math.abs(previous.top - top) < .5 && previous.gap === gap
+        return previous.columns === columns && previous.height === root.clientHeight && Math.abs(previous.top - top) <.5 && previous.gap === gap
           ? previous : { columns, height: root.clientHeight, top, gap };
       });
     };
@@ -63,7 +63,7 @@ export const VideoDirectorImageGrid = memo(function VideoDirectorImageGrid({ ass
     previousQuery.current = query;
     heights.current.clear();
     if (root) { root.scrollTop = 0; scrollPosition.current = 0; }
-    setViewport((previous) => previous.top ? { ...previous, top: 0 } : previous);
+    setViewport((previous) => previous.top ? {...previous, top: 0 } : previous);
     setMeasurement((value) => value + 1);
   }, [query]);
 
@@ -75,7 +75,7 @@ export const VideoDirectorImageGrid = memo(function VideoDirectorImageGrid({ ass
       for (const row of grid.querySelectorAll<HTMLElement>('[data-image-row]')) {
         const index = Number(row.dataset.imageRow);
         const height = row.getBoundingClientRect().height;
-        if (height > 0 && Math.abs((heights.current.get(index) || 0) - height) > .5) { heights.current.set(index, height); changed = true; }
+        if (height > 0 && Math.abs((heights.current.get(index) || 0) - height) >.5) { heights.current.set(index, height); changed = true; }
       }
       if (changed) setMeasurement((value) => value + 1);
     };

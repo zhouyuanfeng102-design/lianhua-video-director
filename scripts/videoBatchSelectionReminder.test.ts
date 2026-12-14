@@ -12,14 +12,14 @@ type Element = React.ReactElement<Props>;
 interface Slot { value?: any; deps?: readonly unknown[]; cleanup?: () => void }
 const sameDeps = (left?: readonly unknown[], right?: readonly unknown[]) => Boolean(left && right && left.length === right.length && left.every((value, index) => Object.is(value, right[index])));
 const nodesOf = (value: React.ReactNode): Element[] => Array.isArray(value) ? value.flatMap(nodesOf)
-  : React.isValidElement<Props>(value) ? [value, ...nodesOf(value.props.children)] : [];
+  : React.isValidElement<Props>(value) ? [value,...nodesOf(value.props.children)] : [];
 const textOf = (value: React.ReactNode): string => value == null || typeof value === 'boolean' ? ''
   : Array.isArray(value) ? value.map(textOf).join('') : React.isValidElement<Props>(value) ? textOf(value.props.children) : String(value);
 
 const state = createInitialState();
-const project = { ...state.project, id: 'selection-reminder-project', assets: [], generationTasks: [] } as Project;
-const settings = { ...state.settings, videoBackend: 'api' as const, videoSource: 'api' as const, activeVideoApiProfileId: null, videoApiProfiles: [],
-  videoTaskApi: { ...state.settings.videoTaskApi, enabled: true, provider: 'generic' as const, model: 'local-test', apiKey: '', endpoint: 'https://local-test.invalid/generate', requestTemplate: '' } };
+const project = {...state.project, id: 'selection-reminder-project', assets: [], generationTasks: [] } as Project;
+const settings = {...state.settings, videoBackend: 'api' as const, videoSource: 'api' as const, activeVideoApiProfileId: null, videoApiProfiles: [],
+  videoTaskApi: {...state.settings.videoTaskApi, enabled: true, provider: 'generic' as const, model: 'local-test', apiKey: '', endpoint: 'https://local-test.invalid/generate', requestTemplate: '' } };
 const boards = [1, 2].map((index): Storyboard => ({
   id: `reminder-board-${index}`, sceneId: project.scenes[0].id, sourceStoryTitle: '两段剧情', workflow: 'drama', inputMode: 'text_reference',
   durationSec: 10, durationPreset: '15s', shotMode: 'auto', pace: 'standard', aspectRatio: '16:9', resolution: '720p', audioMode: 'stereo',
@@ -58,7 +58,7 @@ const hooks = {
   useEffect(run: () => (() => void) | void, deps?: readonly unknown[]) {
     const index = cursor++;
     if (!slots[index] || !sameDeps(slots[index].deps, deps)) {
-      const previous = slots[index]; slots[index] = { ...previous, deps };
+      const previous = slots[index]; slots[index] = {...previous, deps };
       pending.push(() => { previous?.cleanup?.(); slots[index].cleanup = run() || undefined; });
     }
   },
@@ -76,7 +76,7 @@ const compiled = ts.transpileModule(readFileSync(new URL('../src/components/Vide
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
 }).outputText;
 new Function('require', 'module', 'exports', 'React', `${compiled}\nmodule.exports.Batch = VideoBatchPanel;`)((name: string) => {
-  if (name === 'react') return { ...React, ...hooks };
+  if (name === 'react') return {...React,...hooks };
   if (name.endsWith('.css')) return {};
   if (name.startsWith('./')) return componentExports;
   return productionRequire(name);
@@ -90,7 +90,7 @@ const render = () => {
     assert.ok(attempts++ < 20, 'batch hooks settle'); cursor = 0; dirty = false;
     tree = module.exports.Batch({
       project, settings, savedBatch, controller: { startBatch: async () => { submissions += 1; throw new Error('reminder test must never submit video'); } },
-      initialDraft: { ...emptyVideoDraft(settings), source: { promptFormat: 'ordinary' } }, initialParameterText: '{}',
+      initialDraft: {...emptyVideoDraft(settings), source: { promptFormat: 'ordinary' } }, initialParameterText: '{}',
       onSubmittingChange: () => {}, onBatchDraftChange: () => {},
     });
     const effects = pending; pending = []; effects.forEach((effect) => effect());

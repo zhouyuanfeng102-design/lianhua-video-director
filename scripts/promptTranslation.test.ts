@@ -1046,9 +1046,9 @@ try {
       assert.doesNotMatch(JSON.stringify(data.slots), /唐三|是你吗|是我|你先|听我说/u,
         'exact words and cross-cut pieces are not writable description slots');
       return descriptionSlotsResponse(data, (text) => text.replaceAll('两人留在原处。', 'Both remain in their positions.')
-        .replaceAll('机位保持既定构图。', 'The camera preserves the established composition.')
-        .replaceAll('两人姿态保持自然。', 'Both retain natural postures.')
-        .replaceAll('低声而清楚。', 'Quiet and clear.').replaceAll('间隙安静。', 'The gaps remain quiet.'));
+       .replaceAll('机位保持既定构图。', 'The camera preserves the established composition.')
+       .replaceAll('两人姿态保持自然。', 'Both retain natural postures.')
+       .replaceAll('低声而清楚。', 'Quiet and clear.').replaceAll('间隙安静。', 'The gaps remain quiet.'));
     },
   });
   assert.equal(calls, 1);

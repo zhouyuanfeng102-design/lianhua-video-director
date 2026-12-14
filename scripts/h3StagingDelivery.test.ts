@@ -235,13 +235,13 @@ await test('an old English H3 candidate does not change Chinese delivery authori
       assert.equal(translationRequest.sourcePrompt, chineseBody,
         'the document translation receives the newly delivered Chinese, never the stale English candidate');
       return translatedSlots(user, (sourceText) => sourceText
-        .replaceAll('放下杯子', 'puts down the cup')
-        .replaceAll('拿起地图', 'picks up the map')
-        .replaceAll('安静等候', 'waits quietly')
-        .replaceAll('说：', 'says ')
-        .replaceAll('递出地图并回答：', 'hands over the map and replies ')
-        .replaceAll('闭口倾听', 'listens without speaking')
-        .replaceAll('。', '.'));
+       .replaceAll('放下杯子', 'puts down the cup')
+       .replaceAll('拿起地图', 'picks up the map')
+       .replaceAll('安静等候', 'waits quietly')
+       .replaceAll('说：', 'says ')
+       .replaceAll('递出地图并回答：', 'hands over the map and replies ')
+       .replaceAll('闭口倾听', 'listens without speaking')
+       .replaceAll('。', '.'));
     },
   });
   assert.deepEqual(stages, ['review', 'translate'], 'language selection adds no detector or extra model request');

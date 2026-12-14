@@ -32,7 +32,7 @@ export const normalizeSequencePromptHandoffStamp = (value: unknown): SequencePro
     || !hashValue(raw.resultFingerprint)) return undefined;
   return {
     version: SEQUENCE_PROMPT_HANDOFF_VERSION,
-    ...(raw.promptFormat === 'seedance' || raw.promptFormat === 'wan3' || raw.promptFormat === 'happywan'
+   ...(raw.promptFormat === 'seedance' || raw.promptFormat === 'wan3' || raw.promptFormat === 'happywan'
       ? { promptFormat: raw.promptFormat } : {}),
     projectId: raw.projectId,
     planId: raw.planId,

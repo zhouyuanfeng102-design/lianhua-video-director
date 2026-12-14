@@ -170,10 +170,10 @@ test('手改、冻结重试、无来源及未声明图片槽顺序继续保留�
   assert.equal(prepare(input, frozen).draft, frozen);
   const noSource = { ...input.draft, source: undefined };
   assert.equal(prepare(input, noSource).draft.prompt, noSource.prompt);
-  const mappedOnly = prepare(input, input.draft, { ...api, runningHubH3ReferenceImages: undefined }).draft;
+  const mappedOnly = prepare(input, input.draft, {...api, runningHubH3ReferenceImages: undefined }).draft;
   assert.match(mappedOnly.prompt, /<Subject \d+> is the place, referenced from <Picture 3>/u);
   assert.match(mappedOnly.prompt, /partially_preserved/u);
-  assert.equal(prepare(input, input.draft, { ...api, runningHubH3ReferenceImages: undefined, runningHubMappedFields: undefined }).draft.prompt, input.draft.prompt);
+  assert.equal(prepare(input, input.draft, {...api, runningHubH3ReferenceImages: undefined, runningHubMappedFields: undefined }).draft.prompt, input.draft.prompt);
 });
 
 test('六字段稿保持首镜与At切点，新增用途不污染对白或声音字面量', () => {
@@ -187,7 +187,7 @@ test('六字段稿保持首镜与At切点，新增用途不污染对白或声音
   const draft = { ...prepared, prompt: original, h3ReferenceBinding: { ...prepared.h3ReferenceBinding!, basePrompt: original, renderedPrompt: original } };
   const result = prepare(input, draft).draft;
   assert.equal(getH3PromptProtocolIssue(result.prompt, original, [
-    ...[1, 2, 3, 4, 5].map((n) => `<Picture ${n}>`), '<Subject 1>', '<Subject 2>', '<Subject 3>',
+   ...[1, 2, 3, 4, 5].map((n) => `<Picture ${n}>`), '<Subject 1>', '<Subject 2>', '<Subject 3>',
   ]), undefined);
   assert.match(result.prompt, /<Subject 3> 是这处空间，视觉参考为 <Picture 3>/u);
   assert.match(result.prompt, /<Picture 2> 结束构图参考/u, 'a protected literal is not an existing image binding');
@@ -298,7 +298,7 @@ test('实际前段末帧与批次预留在首镜具有相同职责，普通参�
     const input = fixture(language);
     const { project, board, draft } = input;
     const tail = project.assets[0];
-    const video = { ...tail, id: 'previous-video', type: 'video' as const, relativePath: 'video/previous.mp4',
+    const video = {...tail, id: 'previous-video', type: 'video' as const, relativePath: 'video/previous.mp4',
       sourceStoryboardId: 'previous-board' };
     project.assets.push(video);
     Object.assign(tail, { type: 'last-frame', sourceVideoAssetId: video.id });
@@ -313,19 +313,19 @@ test('实际前段末帧与批次预留在首镜具有相同职责，普通参�
     assert.ok(saved.prompt.includes(opening));
     assert.ok(nodesFor(saved).get('150') === saved.prompt);
     assert.equal(prepare(input, saved).draft.prompt, saved.prompt);
-    const general = { ...draft, references: draft.references.map((ref, index) =>
-      index === 0 ? { ...ref, role: 'general' as const } : ref) };
+    const general = {...draft, references: draft.references.map((ref, index) =>
+      index === 0 ? {...ref, role: 'general' as const } : ref) };
     const fromTail = prepare(input, general).draft;
     assert.ok(fromTail.prompt.includes(opening));
     assert.match(fromTail.prompt, /^<Picture 1> (?:is the preceding clip’s final frame|是上一段成片的末帧)/mu);
     assert.doesNotMatch(fromTail.prompt, /appearance only|只参考外观/u);
     assert.deepEqual(fromTail.references, general.references);
-    const waiting = { ...general, references: general.references.map((ref, index) =>
-      index === 0 ? { ...ref, assetId: 'reserved-pending-frame' } : ref) };
+    const waiting = {...general, references: general.references.map((ref, index) =>
+      index === 0 ? {...ref, assetId: 'reserved-pending-frame' } : ref) };
     const pending = prepareVideoH3ReferenceDraft(project, waiting, { backend: 'api', api, previousTailIndex: 0 }).draft;
     assert.equal(pending.prompt, fromTail.prompt);
     const single = `integrated_multimodal_description:\n${input.action}\n\noverall_soundscape: N/A\nnon_diegetic_music: N/A`;
-    const legacy = { ...draft, prompt: single, references: [draft.references[0]], h3ReferenceBinding: {
+    const legacy = {...draft, prompt: single, references: [draft.references[0]], h3ReferenceBinding: {
       version: 1 as const, projectId: project.id, sourceLanguage: language, basePrompt: single, renderedPrompt: single,
       identities: { version: 1 as const, characters: [] },
     } };
@@ -333,7 +333,7 @@ test('实际前段末帧与批次预留在首镜具有相同职责，普通参�
     assert.ok(unmarked.prompt.startsWith(`integrated_multimodal_description:\n${opening.split('\n')[1]}`));
     assert.ok(unmarked.prompt.endsWith(single.slice(single.indexOf(input.action))));
     assert.equal(prepare(input, unmarked).draft.prompt, unmarked.prompt);
-    assert.equal(prepare(input, { ...draft, reuseTaskId: 'frozen' }).draft.prompt, draft.prompt);
+    assert.equal(prepare(input, {...draft, reuseTaskId: 'frozen' }).draft.prompt, draft.prompt);
     tail.sourceVideoAssetId = 'unrelated-video';
     assert.equal(prepare(input).draft.prompt.includes(opening), false);
     assert.match(prepare(input, general).draft.prompt, /appearance only|只参考外观/u);

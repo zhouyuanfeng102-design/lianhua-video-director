@@ -237,7 +237,7 @@ export const requestRunningHubImage = async (
         if (input.signal?.aborted || (error instanceof Error && (error.name === 'AbortError' || error.name === 'GenerationTaskCancelledError'))) throw error;
       }
       const remaining = deadline - now();
-      return await watchAcceptedRunningHubImage(config, compiled, taskId, payload, { ...transport, timeoutMs: Math.max(1, remaining) }, input.signal);
+      return await watchAcceptedRunningHubImage(config, compiled, taskId, payload, {...transport, timeoutMs: Math.max(1, remaining) }, input.signal);
     } finally { releaseObservation(); }
   } catch (error) {
     if (timedOut || (error instanceof Error && error.message.startsWith('RunningHub 图像等待超时'))) throw new Error(timeoutMessage(acceptedTaskId));

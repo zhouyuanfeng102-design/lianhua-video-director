@@ -2476,7 +2476,7 @@ test('private image sources carry the current visual style on every target', () 
   ] as const) {
     assert.match(buildImagePrompt('character', fields, variant, part, spec), /视觉风格：《Fate》魔法少女动画重制版电影CG；清晰明亮/u);
   }
-  const bare = buildImagePrompt('character', { ...fields, style: '' }, 'private-close-up', 'breasts', spec);
+  const bare = buildImagePrompt('character', {...fields, style: '' }, 'private-close-up', 'breasts', spec);
   assert.doesNotMatch(bare, /视觉风格/u);
   const damaged = closeUp.replace('魔法少女', '魔法');
   const restored = restorePrivateVisualStyle(damaged, closeUp);

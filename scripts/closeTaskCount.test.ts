@@ -28,10 +28,10 @@ const videoTask = (id: string, patch: Partial<VideoGenerationTask> = {}): VideoG
       clientId: `client-${id}`,
       images: [],
       draft: { name: id, backend: 'api', prompt: 'fixture', references: [], parameters: {} },
-      connection: { backend: 'api', api: { ...baseState.settings.videoTaskApi, endpoint: 'https://example.invalid/generate' } },
+      connection: { backend: 'api', api: {...baseState.settings.videoTaskApi, endpoint: 'https://example.invalid/generate' } },
     },
   },
-  ...patch,
+ ...patch,
 });
 
 const imageTask = (id: string, status: 'queued' | 'running'): GenerationTask => ({
@@ -47,13 +47,13 @@ const imageTask = (id: string, status: 'queued' | 'running'): GenerationTask => 
 } as GenerationTask);
 
 const stateWithTasks = (...tasks: GenerationTask[]) => {
-  const project = { ...baseState.project, id: 'project-close-count', generationTasks: tasks };
+  const project = {...baseState.project, id: 'project-close-count', generationTasks: tasks };
   return { project, projects: [project] };
 };
 
 test('locally stopped video tasks do not block app close', () => {
   const stopped = videoTask('stopped');
-  const active = videoTask('active', { videoJob: { ...stopped.videoJob!, stage: 'running', trackingStopped: false } });
+  const active = videoTask('active', { videoJob: {...stopped.videoJob!, stage: 'running', trackingStopped: false } });
   assert.equal(countOpenGenerationTasks(stateWithTasks(stopped)), 0);
   assert.equal(countOpenGenerationTasks(stateWithTasks(stopped, active)), 1);
 });

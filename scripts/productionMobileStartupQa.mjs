@@ -37,9 +37,9 @@ try {
         const nav = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect();
         return { mobileShell: shell?.classList.contains('mobile-shell'), zoom: shell && getComputedStyle(shell).zoom,
           documentWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth, viewportHeight: innerHeight,
-          mobileNavBottom: nav?.bottom, heading: document.querySelector('.mobile-header strong, .section-heading h1, .section-heading h2')?.textContent };
+          mobileNavBottom: nav?.bottom, heading: document.querySelector('.mobile-header strong,.section-heading h1,.section-heading h2')?.textContent };
       });
-      report.layouts.push({ device: device.name, label, ...layout });
+      report.layouts.push({ device: device.name, label,...layout });
       assert.equal(layout.mobileShell, device.mobile, `${device.name} must use its actual production layout`);
       assert.ok(layout.documentWidth <= layout.viewportWidth + 1, `${device.name} ${label} must fit the window`);
       if (device.mobile) {

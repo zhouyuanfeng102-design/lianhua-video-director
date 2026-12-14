@@ -20,6 +20,9 @@ const rawAliases = (character: CharacterIdentitySource): string[] => unique([
   // fantasy name. Accept only 2+ Han characters; collisions across aliases
   // and visual forms are still rejected by resolveCharacterAlias.
   character.name.match(/^([\p{Script=Han}]{2,})[·•]/u)?.[1] || '',
+  // One dossier can name a group with “甲与乙”. Each side is an alias only when
+  // that exact side is not also another character's name.
+ ...((character.name.match(/^([\p{Script=Han}]{2,})与([\p{Script=Han}]{2,})$/u) || []).slice(1)),
 ].map((value) => value.trim()).filter(Boolean));
 
 /** Explicit aliases, named forms and unique Chinese given-name components;
@@ -137,8 +140,8 @@ const offscreenPattern = /画外|镜外|未入镜|不入镜|画面外|off[- ]scr
 const mentionPattern = /提(?:及|到|起)|谈论|想到|想起|回忆起|记得|听说|传闻|假如|如果|关于|以为|想象|名为|mention|remember|think(?:s|ing)? (?:about|of)|rumou?r|if\b/iu;
 const depictedMemoryPattern = /闪回|回忆画面|镜头切到当年|切到当年|淡入(?:当年|过去)|画面回到当年|画面里出现当年|flashback|memory (?:shot|sequence)|cut(?:s|ting)? to (?:the )?past/iu;
 const withheldPicturePattern = /(?:不要|别|勿)[^。！？;；\n]{0,8}(?:闪回|回忆画面)|回忆(?:里|中)没有|(?:仅|只)(?:被)?提(?:及|到)|未(?:曾)?出(?:场|镜)|不(?:会)?出(?:场|镜)|不入画|不在场(?!边|景|地|内)|mentioned only|only mentioned|does not appear|not present|absent from|no flashback/iu;
-const visualBefore = /(?:可见|看到|看见|远景|近景|特写|画面(?:中|内)|景深(?:处|内)|画幅|入画|站着的|站立的|静立的|visible|in (?:the )?(?:foreground|background|frame)|close[- ]up)[^。！？;；\n]{0,45}$/iu;
-const visualAfter = /^[^。！？;；\n]{0,36}(?:站(?:在|立|着)|坐(?:在|着)|静立|伫立|走(?:向|到|出|入)|奔跑|冲(?:向|锋)|挥(?:动|舞|枪|剑)|抬(?:头|手)|转身|面向|身穿|穿着|举(?:起|着)|飞(?:起|出)|跃(?:起|向)|倒(?:下|地)|跪(?:下|地)|后退|俯视|凝视|注视|微笑|皱眉|闭眼|睁眼|握(?:着|住)|抚摸|拥抱|亲吻|入画|出现在画面|胸口朝|头留在|脚下|走过|走来|走开|走着|绕(?:圈|着)|stands?\b|standing\b|sits?\b|sitting\b|walks?\b|runs?\b|wears?\b|wearing\b|faces?\b|facing\b|holds?\b|holding\b|raises?\b|turns?\b|strikes?\b|charges?\b|attacks?\b|looks?\b|thrusts?\b|swings?\b|slashes?\b)/iu;
+const visualBefore = /(?:可见|看到|看见|远景|近景|特写|画面(?:中|内)|景深(?:处|内)|画幅|入画|入镜状态|站着的|站立的|静立的|visible|in (?:the )?(?:foreground|background|frame)|close[- ]up)[^。！？;；\n]{0,45}$/iu;
+const visualAfter = /^[^。！？;；\n]{0,36}(?:站(?:在|立|着)|坐(?:在|着)|静立|伫立|走(?:向|到|出|入)|奔跑|冲(?:向|锋)|涌(?:出|来|上)|推(?:出|近|进)|挥(?:动|舞|枪|剑)|抬(?:头|手|起|枪)|转身|面向|身穿|穿着|举(?:起|着)|飞(?:起|出)|跃(?:起|向)|倒(?:下|地)|跪(?:下|地)|后退|俯视|凝视|注视|微笑|皱眉|闭眼|睁眼|握(?:着|住)|抚摸|拥抱|亲吻|入画|出现在画面|胸口朝|头留在|脚下|走过|走来|走开|走着|绕(?:圈|着)|stands?\b|standing\b|sits?\b|sitting\b|walks?\b|runs?\b|wears?\b|wearing\b|faces?\b|facing\b|holds?\b|holding\b|raises?\b|turns?\b|strikes?\b|charges?\b|attacks?\b|looks?\b|thrusts?\b|swings?\b|slashes?\b)/iu;
 /** The name is one of the people whose body the gaze or the shared predicate lands on. */
 const gazedBody = (clause: string, nameIndex: number, nameLength: number): boolean => {
   for (const hit of clause.matchAll(/(?:落在|停在|看向|望向|(?<![落停])在)([^。！？;；\n落在]{0,24})身上/gu)) {
@@ -383,17 +386,55 @@ export const resolveSeedanceCharacterParticipation = (
   return { characters: [...results.values()], ambiguousNames, usedFallback: true };
 };
 
+type StoryboardParticipationSource = Pick<Storyboard, 'officialPromptZh' | 'officialPromptEn' | 'officialPromptEnSource' | 'h3IdentityBindings' | 'h3IdentityBindingsEn' | 'h3CharacterParticipation' | 'seedance25Output'>
+  & Partial<Pick<Storyboard, 'finalPrompt' | 'englishPrompt' | 'englishPromptSource' | 'modelPromptOutputs'>>;
+
+const savedText = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+
+/** Exact saved Wan / HappyWan text can use this segment's source cast.
+ * An edited body or a stale English pair cannot borrow it. */
+const savedModelChinese = (board: StoryboardParticipationSource, prompt: string): string | undefined => {
+  for (const format of ['wan3', 'happywan'] as const) {
+    const output = board.modelPromptOutputs?.[format];
+    const chinese = savedText(output?.promptZh);
+    if (!output || !chinese) continue;
+    const verifiedEnglish = Boolean(savedText(output.promptEn) && prompt === output.promptEn
+      && output.englishSourceFingerprint && output.englishSourceFingerprint === output.sourceFingerprint);
+    if (prompt === output.promptZh || verifiedEnglish) return chinese;
+  }
+  return undefined;
+};
+
 export const resolveStoryboardCharacterParticipation = (
-  board: Pick<Storyboard, 'officialPromptZh' | 'officialPromptEn' | 'officialPromptEnSource' | 'h3IdentityBindings' | 'h3IdentityBindingsEn' | 'h3CharacterParticipation' | 'seedance25Output'>,
+  board: StoryboardParticipationSource,
   characters: readonly Character[],
   prompt: string,
 ): CharacterParticipationResult => {
   if (readSeedanceSections(prompt) || board.seedance25Output && (prompt === board.seedance25Output.promptZh || prompt === board.seedance25Output.promptEn)) {
     return resolveSeedanceCharacterParticipation(prompt, characters, board.seedance25Output);
   }
-  const chinese = board.officialPromptZh;
-  if (chinese && (prompt === chinese || prompt === board.officialPromptEn && board.officialPromptEnSource === chinese)) {
-    return resolvePromptCharacterParticipation(chinese, characters, { participation: board.h3CharacterParticipation, identityBindings: board.h3IdentityBindings });
+  const official = board.officialPromptZh;
+  const fromOfficial = () => resolvePromptCharacterParticipation(official || '', characters, {
+    participation: board.h3CharacterParticipation, identityBindings: board.h3IdentityBindings,
+  });
+  if (savedText(official) && (prompt === official || prompt === board.officialPromptEn && board.officialPromptEnSource === official)) {
+    return fromOfficial();
+  }
+  // Wan, HappyWan and ordinary deliveries do not carry H3 shot headings.
+  // Their exact saved text still belongs to this storyboard, so the cast comes
+  // from the source manuscript and its identity record. Scanning only the
+  // current body drops those people when the delivery is English or does not
+  // repeat the source names.
+  const modelChinese = savedModelChinese(board, prompt);
+  if (modelChinese) {
+    if (savedText(official)) return fromOfficial();
+    if (modelChinese !== prompt) return resolvePromptCharacterParticipation(modelChinese, characters);
+  }
+  const ordinary = savedText(board.finalPrompt);
+  const ordinaryEnglish = Boolean(ordinary && board.englishPrompt && prompt === board.englishPrompt && board.englishPromptSource === ordinary);
+  if (ordinary && (prompt === board.finalPrompt || ordinaryEnglish)) {
+    if (savedText(official)) return fromOfficial();
+    if (ordinaryEnglish) return resolvePromptCharacterParticipation(ordinary, characters);
   }
   return resolvePromptCharacterParticipation(prompt, characters, {
     identityBindings: prompt === board.officialPromptEn ? board.h3IdentityBindingsEn : undefined,

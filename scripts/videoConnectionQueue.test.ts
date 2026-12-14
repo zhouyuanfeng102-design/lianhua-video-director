@@ -239,7 +239,7 @@ test('one project shares three slots on one connection; another project keeps it
     gate.resolve(); await third; await other;
     await waitFor(() => Boolean(h.task(first.taskIds[0]).remoteTaskId), 'cloud acknowledgement missing');
     const owner = h.holder.state.projects.find((project) => project.id === saved.id)!;
-    h.holder.state = { ...h.holder.state, project: owner, activeProjectId: owner.id,
+    h.holder.state = {...h.holder.state, project: owner, activeProjectId: owner.id,
       projects: [...h.holder.state.projects.filter((project) => project.id !== owner.id && project.id !== next.id), next, owner] };
     h.configure(1); await settle();
     assert.equal(h.posts().length, 4, 'lowering capacity must not cancel or re-POST existing tasks');
@@ -470,7 +470,7 @@ test('legacy and invalid-origin history conservatively reserve known connection 
     h.restart(); await settle(); assert.equal(h.posts().length, 0);
     const retired = new Set(old.map((task) => task.id));
     h.holder.state.project.generationTasks = h.holder.state.project.generationTasks.map((task) => (
-      retired.has(task.id) ? { ...task, status: 'succeeded' as const, resultAssetId: 'fixture-terminal-evidence' } : task
+      retired.has(task.id) ? {...task, status: 'succeeded' as const, resultAssetId: 'fixture-terminal-evidence' } : task
     ));
     h.engine.reconcile();
     await waitFor(() => Boolean(h.task(result).remoteTaskId), 'proven terminal legacy jobs should finally release capacity');

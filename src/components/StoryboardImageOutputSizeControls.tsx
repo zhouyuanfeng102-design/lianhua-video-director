@@ -32,7 +32,7 @@ export function StoryboardImageOutputSizeControls({ value, resolved, aspectRatio
       {custom ? <>
         <label className="image-output-size-number"><span>宽</span><input aria-label="分镜图宽度像素" type="number" min={64} max={IMAGE_OUTPUT_MAX_SIDE} step={1} value={Number.isFinite(value.width) ? value.width || '' : ''} disabled={disabled} onChange={(event) => onChange({ ...value, width: Number(event.target.value), resolutionVersion: 1 })} /></label>
         <label className="image-output-size-number"><span>高</span><input aria-label="分镜图高度像素" type="number" min={64} max={IMAGE_OUTPUT_MAX_SIDE} step={1} value={Number.isFinite(value.height) ? value.height || '' : ''} disabled={disabled} onChange={(event) => onChange({ ...value, height: Number(event.target.value), resolutionVersion: 1 })} /></label>
-      </> : <label><span>比例</span><select aria-label="分镜图画面比例" value={value.mode === 'default' ? 'variant' : selectedAspect} disabled={disabled || value.mode === 'default'} onChange={(event) => onChange({ ...value, aspect: event.target.value as ImageOutputAspect, resolutionVersion: 1 })}>
+      </> : <label><span>比例</span><select aria-label="分镜图画面比例" value={value.mode === 'default' ? 'variant' : selectedAspect} disabled={disabled || value.mode === 'default'} onChange={(event) => onChange({...value, aspect: event.target.value as ImageOutputAspect, resolutionVersion: 1 })}>
         {resolved.workflowAspect || workflowDefault ? <>
           <option value="variant">工作流比例</option>
           {selectedAspect !== 'variant' && <option value={selectedAspect} disabled>{IMAGE_OUTPUT_ASPECTS.find((item) => item.value === selectedAspect)?.label || selectedAspect} · 需绑定比例字段</option>}

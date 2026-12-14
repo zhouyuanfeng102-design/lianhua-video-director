@@ -201,12 +201,12 @@ export const importComfyVideoWorkflow = (text: string): { workflowJson: string; 
   // task mappings or saved presets as a side effect of this new import.
   const promptFields = new Set(prompt.map((binding) => JSON.stringify(binding)));
   const orderedImages = readH3ReferenceImageOrders(nodes)
-    .filter((order) => included.has(order.consumerNodeId)
+   .filter((order) => included.has(order.consumerNodeId)
       && order.prompt.some((binding) => promptFields.has(JSON.stringify(binding))))
-    .flatMap((order) => order.images.flatMap((image) => image.source ? [image.source] : []));
+   .flatMap((order) => order.images.flatMap((image) => image.source ? [image.source] : []));
   const imageByField = new Map(imageInputs.map((binding) => [JSON.stringify(binding), binding]));
   const seenImages = new Set<string>();
-  const images = [...orderedImages, ...imageInputs].flatMap((binding) => {
+  const images = [...orderedImages,...imageInputs].flatMap((binding) => {
     const key = JSON.stringify(binding);
     if (seenImages.has(key) || !imageByField.has(key)) return [];
     seenImages.add(key); return [imageByField.get(key)!];
@@ -269,11 +269,11 @@ const omitUnusedH3ReferenceInputs = (
       if (node.class_type !== 'MiniMaxH3ReferenceToVideo'
         || node.inputs.ref_audios !== undefined && !record(node.inputs.ref_audios)) continue;
       const fields: Array<[Record<string, unknown>, string]> = Object.keys(node.inputs)
-        .filter((name) => /^ref_audios\.ref_audio_\d+$/u.test(name))
-        .map((name): [Record<string, unknown>, string] => [node.inputs, name]);
+       .filter((name) => /^ref_audios\.ref_audio_\d+$/u.test(name))
+       .map((name): [Record<string, unknown>, string] => [node.inputs, name]);
       if (record(node.inputs.ref_audios)) {
         fields.push(...Object.keys(node.inputs.ref_audios).filter((name) => /^ref_audio_\d+$/u.test(name))
-          .map((name): [Record<string, unknown>, string] => [node.inputs.ref_audios as Record<string, unknown>, name]));
+         .map((name): [Record<string, unknown>, string] => [node.inputs.ref_audios as Record<string, unknown>, name]));
       }
       for (const [inputs, name] of fields) {
         const value = inputs[name];

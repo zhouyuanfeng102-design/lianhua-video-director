@@ -42,14 +42,14 @@ try {
     base.name = '隔离 ComfyUI 选择状态';
     base.activeChapterId = 'comfy-selection-chapter';
     base.sourceDocuments = [{ id: base.activeChapterId, name: '合成章节', content: '一位成年人缓慢走过庭院。', createdAt: 1, updatedAt: 1 }];
-    base.storyboards[0] = { ...base.storyboards[0], chapterId: base.activeChapterId, globalReferenceAssetIds: [],
+    base.storyboards[0] = {...base.storyboards[0], chapterId: base.activeChapterId, globalReferenceAssetIds: [],
       finalPrompt: '一位成年人缓慢走过庭院，镜头小幅度慢速跟随。', seedance25Output: undefined };
     base.sequencePlans[0].chapterId = base.activeChapterId;
     const makeWorkflow = (id, name, slots) => ({
       id, name, createdAt: 1, updatedAt: 1,
       workflowJson: JSON.stringify({
         1: { class_type: 'CLIPTextEncode', inputs: { text: '原提示词' } },
-        ...Object.fromEntries(Array.from({ length: slots }, (_, index) => [10 + index, {
+       ...Object.fromEntries(Array.from({ length: slots }, (_, index) => [10 + index, {
           class_type: 'LoadImage', inputs: { image: `synthetic-${index}.png` },
         }])),
         20: { class_type: 'VHS_VideoCombine', inputs: { images: ['10', 0], positive: ['1', 0], seed: 0, format: 'video/h264-mp4' } },
@@ -72,7 +72,7 @@ try {
           segmentId: segment.id, segmentIndex: 1, promptFormat: 'ordinary', language: 'zh' },
         references: [], parameters: { seed: 11 } };
       const oldKey = videoParameterConnectionKey(draft);
-      const newKey = videoParameterConnectionKey({ ...draft, workflowId: current.id });
+      const newKey = videoParameterConnectionKey({...draft, workflowId: current.id });
       const parameters = [[newKey, '{"seed":22}']];
       const batch = { planId: plan.id, backend: 'comfyui', workflowId, apiProfileId: '',
         parameterText: '{"seed":11}', parameterDrafts: parameters,
@@ -81,12 +81,12 @@ try {
         previewSegmentId: segment.id, previewPane: 'prompt', settingsCollapsed: false, query: '' };
       const chapterDraft = { draft, parameterText: '{"seed":11}', parameterDrafts: parameters,
         generationMode: spec.mode === 'single' ? 'single' : 'batch', batch };
-      const settings = { ...fixture.settings, videoBackend: 'comfyui', videoSource: 'comfyui',
+      const settings = {...fixture.settings, videoBackend: 'comfyui', videoSource: 'comfyui',
         comfyuiVideo: { enabled: true, baseUrl: `${location.origin}/unused-comfy`, apiKey: '',
           workflows: [current, other], activeWorkflowId: spec.noCurrent ? null : current.id } };
       let launchRequest;
       if (spec.frozen) {
-        const saved = { ...draft, workflowId: spec.emptyFrozenId ? '' : frozen.id, parameters: { seed: 37 } };
+        const saved = {...draft, workflowId: spec.emptyFrozenId ? '' : frozen.id, parameters: { seed: 37 } };
         const task = { id: 'frozen-video-task', kind: 'video', status: 'failed', targetId: frozen.name,
           storyboardId: board.id, sequencePlanId: plan.id, segmentId: segment.id, segmentIndex: 1,
           requestBody: { prompt: saved.prompt }, createdAt: 1, updatedAt: 2, videoJob: { stage: 'failed',
@@ -97,11 +97,11 @@ try {
         launchRequest = { id: `frozen-launch-${qa.mountCount}`, batchTaskIds: [task.id] };
       }
       qa.persisted = []; qa.calls = []; qa.oldKey = oldKey; qa.newKey = newKey; qa.custom = undefined;
-      const controller = { ...fixture.controller, start: async (value) => { qa.calls.push(structuredClone(value)); return 'mock-video'; },
+      const controller = {...fixture.controller, start: async (value) => { qa.calls.push(structuredClone(value)); return 'mock-video'; },
         startBatch: async (input) => { qa.calls.push(structuredClone(input)); return { taskIds: [], skipped: [] }; } };
       function Harness() {
         const [custom, setCustom] = React.useState({ active: spec.mode === 'custom', version: 1,
-          draft: { ...draft, source: undefined, origin: 'custom', promptMode: 'raw' },
+          draft: {...draft, source: undefined, origin: 'custom', promptMode: 'raw' },
           parameterText: '{"seed":11}', parameterDrafts: [] });
         return React.createElement('main', { 'data-comfy-selection-case': project.id },
           React.createElement(VideoDirectorView, { key: project.id, project, chapterId: project.activeChapterId,
@@ -117,7 +117,7 @@ try {
 
   const mount = async (spec) => {
     const id = await page.evaluate((value) => window.__comfyWorkflowSelectionQa.mount(value), spec);
-    await page.locator(`[data-comfy-selection-case="${id}"] .video-director-view`).waitFor();
+    await page.locator(`[data-comfy-selection-case="${id}"].video-director-view`).waitFor();
   };
   const batchSelect = page.getByLabel('批量视频工作流', { exact: true });
   const footer = page.locator('.vd-batch-footer');

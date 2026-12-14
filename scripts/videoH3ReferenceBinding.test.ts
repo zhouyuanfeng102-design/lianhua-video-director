@@ -74,7 +74,7 @@ const assertExecutionSource = (actual: string, source: string, _anchors: readonl
   const normalize = (value: string): string => {
     let body = actionBody(value);
     return body.replace(/ Visual identity reference for [^\r\n]*?: <Picture \d+>(?:, <Picture \d+>)*\./gu, '')
-      .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*/gu, '')
+     .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*/gu, '')
       .replace(/<Subject\s+\d+>[ \t]*/gu, '').replace(/[SＳ][0-9０-９]+/gu, 'Sx').replace(/\s+/gu, ' ').trim();
   };
   assert.deepEqual(readH3PromptProtocol(actual)?.shots, readH3PromptProtocol(source)?.shots);
@@ -134,7 +134,7 @@ await test('重复身份句不再覆盖可信人物ID与本次明确选图的关
   assert.equal(result.warnings.some((warning) => warning.includes('本次未绑定该人物图片')), false);
   assert.equal(result.draft.prompt.includes(duplicated), false, 'request-local picture labels and the one-body note are the only prompt edits');
   assert.equal(result.draft.prompt.replace(/ Visual identity reference for [^\r\n]*?: <Picture \d+>(?:, <Picture \d+>)*\./gu, '')
-    .replace(/(?:人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, ''), duplicated);
+   .replace(/(?:人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, ''), duplicated);
 });
 
 await test('选图确定性编译六字段主体，镜数切点对白动作声音保留且可逆幂等', () => {
@@ -247,7 +247,7 @@ await test('多人合照与同一人物多图都按明确资产归属，不构�
   assert.equal((result.draft.prompt.match(/Identity:/gu) || []).length, 2);
   const paired = structuredClone(draft);
   paired.source = { promptFormat: 'h3', language: 'zh' };
-  paired.h3ReferenceBinding = { ...paired.h3ReferenceBinding!, sourceLanguage: 'zh' };
+  paired.h3ReferenceBinding = {...paired.h3ReferenceBinding!, sourceLanguage: 'zh' };
   paired.references = [{ assetId: 'a-image', role: 'character' }, { assetId: 'a-second', role: 'character' }];
   const angles = prepareVideoH3ReferenceDraft(project, paired, { backend: 'api', api });
   assert.match(angles.draft.prompt, /多视图身份参考：<Picture 1>、<Picture 2>/u);
@@ -396,7 +396,7 @@ await test('ComfyUI唯一I2V图片槽即使上游路径不透明也使用Picture
   assert.deepEqual(result.numbers, [1]);
   assert.equal(result.warning, undefined);
 
-  const nonZeroSlot = videoH3PictureNumbers([{ ...reference, slotIndex: 7 }], {
+  const nonZeroSlot = videoH3PictureNumbers([{...reference, slotIndex: 7 }], {
     backend: 'comfyui',
     workflow: {
       id: 'opaque-single-i2v-non-zero-slot', name: 'opaque single I2V non-zero slot', createdAt: 1, updatedAt: 1,
@@ -601,7 +601,7 @@ await test('批量未来尾帧在入队时即冻结最终Picture绑定，等待�
     const identitiesOnly = { ...draft, references: [{ assetId: 'a-image', role: 'character' as const }, { assetId: 'b-image', role: 'character' as const }] };
     const first = { ...identitiesOnly, source: { sequencePlanId: 'plan', segmentId: 's1', storyboardId: 'board1', segmentIndex: 1 } };
     const second = { ...identitiesOnly, source: { sequencePlanId: 'plan', segmentId: 's2', storyboardId: 'board2', segmentIndex: 2 } };
-    const expected = prepareVideoH3ReferenceDraft(project, { ...second, references: videoBatchTailReferences(second.references, { mode: 'prepend', index: 0, role: 'first-frame' }, 'future-tail-preview') }, { backend: 'api', api, previousTailIndex: 0 }).draft.prompt;
+    const expected = prepareVideoH3ReferenceDraft(project, {...second, references: videoBatchTailReferences(second.references, { mode: 'prepend', index: 0, role: 'first-frame' }, 'future-tail-preview') }, { backend: 'api', api, previousTailIndex: 0 }).draft.prompt;
     const batch = await engine.startBatch({ projectId: project.id, label: '冻结引用', items: [
       { itemKey: 'b1:zh', draft: first }, { itemKey: 'b2:zh', draft: second, previousTail: { predecessorItemKey: 'b1:zh', placement: { mode: 'prepend', index: 0, role: 'first-frame' } } },
     ] });
@@ -798,7 +798,7 @@ const headerlessH3Fixture = (language: 'zh' | 'en') => {
 };
 const withoutHeaderlessPictureBindings = (prompt: string): string => prompt
   .replace(/ Visual identity reference for [甲乙丙丁]: <Picture \d+>(?:, <Picture \d+>)*\./gu, '')
-  .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, '');
+ .replace(/(?:本段参考图用途：|Reference uses for this clip:|多视图身份参考：|Multi-view identity references:|人物站位、头身朝向|Placement, body and head orientation)[^\r\n]*\r?\n/gu, '');
 const multiViewPictureNumbers = (prompt: string): number[] => {
   const line = prompt.match(/(?:多视图身份参考：|Multi-view identity references:)[^\r\n]*/u)?.[0] || '';
   return [...line.matchAll(/<Picture (\d+)>/gu)].map((match) => Number(match[1]));

@@ -1139,7 +1139,7 @@ export const openingClothingFromPriorStory = (
   currentStory = '',
 ): OpeningClothing[] => {
   const unique = [...new Set(names.map((name) => name.trim()).filter(Boolean))]
-    .sort((left, right) => right.length - left.length);
+   .sort((left, right) => right.length - left.length);
   if ((!priorStory.trim() && !currentStory.trim()) || !unique.length) return [];
   const state = new Map<string, '全身赤裸'>();
   const dressedLock = new Set<string>();
@@ -1147,8 +1147,173 @@ export const openingClothingFromPriorStory = (
   consumeOpeningClothing(priorStory, unique, state, dressedLock, carry, true);
   consumeOpeningClothing(currentStory, unique, state, dressedLock, carry, false, 2);
   return unique
-    .filter((name) => state.get(name) === '全身赤裸')
-    .map((name) => ({ name, opening: '全身赤裸' as const }));
+   .filter((name) => state.get(name) === '全身赤裸')
+   .map((name) => ({ name, opening: '全身赤裸' as const }));
+};
+
+export const OPENING_CLOTHING_READING = 'openingClothingFacts 是本段每个人的开场衣着。人物身份的衣着只写这个人的这一条。资料里的 outfit 和 anchor 只保留这套衣服的样子。这条是全身赤裸时，身份写这一条，不写资料服装的名称。衣裳、衣衫、衣服上的凌乱、残破、破烂、破损或油污是这套资料服装的状态，不是另一身衣裳。身份写正穿着这套，并写上已经破损的样子。只有原文写明换上另一件有名称的衣服时，才写那一件，不写资料服装的名称。这条是正穿着资料服装时，身份写正穿着，并写上这套的样子。画面风格只留光和质感。';
+
+const OPENING_CLOTHING_NUDE = /全身赤裸|赤裸全身|赤身裸体|赤身|一丝不挂|全裸|彻底赤裸|脱了个精光|脱得精光|脱个精光|脱光|赤裸的身体|赤裸着|赤裸地|没穿衣服|没有穿衣服|未穿衣服|身上没有(?:衣服|衣物)|扒光|已经脱掉|脱掉衣服|脱掉衣裳|脱去衣服/u;
+const OPENING_CLOTHING_WORN = /(?:穿(?:着|上|好)|身着|披上|套上)(?:一身|一件)?[^，,。！？；;\n]{1,40}/u;
+const NAMED_GARMENT = /战斗服|连体服|晚礼服|睡裙|衬衫|衬衣|外套|大衣|斗篷|裙子|短裙|长裙|裤子|长裤|马甲|校服|病号服|旗袍|西装|短袖|长袖|内衣|内裤|文胸|抹胸|披风|铠甲|盔甲|战甲|制服|和服|汉服|风衣|夹克|卫衣|毛衣|背心|吊带|比基尼|泳装|睡衣|罩衫|丝袜|长靴|皮靴|皮鞋|手套|罩衣|袈裟|道袍|法袍|战袍|长袍|外袍|里衣|肚兜/gu;
+const GENERIC_GARMENT = /衣裳|衣衫|衣服|衣物|衣襟|衣料/u;
+const DAMAGE_WORD = /凌乱|残破|破烂|破损|撕破|撕裂|油污|污渍|湿透|湿漉|沾血|染血|开线|破洞|褴褛|皱巴|脏污/gu;
+const OPENING_TIME_SKIP = /次日|翌日|第二天|翌晨/u;
+
+export interface OpeningClothingPerson {
+  name: string;
+  outfit?: string;
+  aliases?: readonly string[];
+}
+
+export interface OpeningClothingFact {
+  name: string;
+  wearing: 'nude' | 'story' | 'dossier';
+  phrase: string;
+  line: string;
+}
+
+const openingClothingLine = (name: string, phrase: string): string => `${name}这一镜开场衣着：${phrase}。`;
+
+const uniqueWearMatches = (text: string, pattern: RegExp): string[] => {
+  const found: string[] = [];
+  for (const match of text.matchAll(new RegExp(pattern.source, 'gu'))) {
+    if (!found.includes(match[0])) found.push(match[0]);
+  }
+  return found;
+};
+
+/** Ragged, messy, or stained clothes with no new garment name are the dossier
+ * outfit in that state. A garment the dossier does not contain is a real change. */
+const dossierPhraseForWornLine = (phrase: string, outfit: string | undefined): string | undefined => {
+  const look = (outfit || '').trim();
+  if (!look) return undefined;
+  const outside = phrase.split(look).join('');
+  const named = uniqueWearMatches(outside, NAMED_GARMENT);
+  if (named.some((item) => !look.includes(item))) return undefined;
+  const damage = uniqueWearMatches(outside.replace(/无污渍|没有破损|未破|不破/gu, ''), DAMAGE_WORD);
+  if (!GENERIC_GARMENT.test(phrase) && !named.length && !phrase.includes(look)) return undefined;
+  const base = `正穿着${look}`;
+  if (phrase.startsWith(base) && !damage.length) return phrase;
+  return damage.length ? `${base}，这套已经${damage.join('')}` : base;
+};
+
+const openingTokens = (people: readonly OpeningClothingPerson[]): { name: string; token: string }[] => {
+  const tokens: { name: string; token: string }[] = [];
+  for (const person of people) {
+    const name = person.name.trim();
+    if (!name) continue;
+    tokens.push({ name, token: name });
+    for (const alias of person.aliases || []) {
+      const token = alias.trim();
+      if (token && token !== name) tokens.push({ name, token });
+    }
+  }
+  return tokens.sort((left, right) => right.token.length - left.token.length);
+};
+
+const openingOwner = (
+  sentence: string,
+  index: number,
+  tokens: readonly { name: string; token: string }[],
+): string | undefined => {
+  let best: { name: string; at: number } | undefined;
+  for (const token of tokens) {
+    const at = sentence.lastIndexOf(token.token, index);
+    if (at < 0 || at > index) continue;
+    if (!best || at > best.at) best = { name: token.name, at };
+  }
+  return best?.name;
+};
+
+const openingMarks = (
+  text: string,
+  tokens: readonly { name: string; token: string }[],
+): Map<string, { wearing: 'nude' | 'story'; phrase: string }> => {
+  const state = new Map<string, { wearing: 'nude' | 'story'; phrase: string }>();
+  for (const sentence of text.split(/[。！？!?；;\n]+/u)) {
+    const hits: { index: number; wearing: 'nude' | 'story'; phrase: string }[] = [];
+    for (const match of sentence.matchAll(new RegExp(OPENING_CLOTHING_NUDE.source, 'gu'))) {
+      hits.push({ index: match.index ?? 0, wearing: 'nude', phrase: '全身赤裸' });
+    }
+    for (const match of sentence.matchAll(new RegExp(OPENING_CLOTHING_WORN.source, 'gu'))) {
+      hits.push({ index: match.index ?? 0, wearing: 'story', phrase: match[0].trim() });
+    }
+    hits.sort((left, right) => left.index - right.index);
+    for (const hit of hits) {
+      const name = openingOwner(sentence, hit.index, tokens);
+      if (name) state.set(name, { wearing: hit.wearing, phrase: hit.phrase });
+    }
+  }
+  return state;
+};
+
+const identityClothingMarks = (
+  prompt: string,
+  tokens: readonly { name: string; token: string }[],
+): Map<string, { wearing: 'nude' | 'story'; phrase: string }> => {
+  const state = new Map<string, { wearing: 'nude' | 'story'; phrase: string }>();
+  for (const match of prompt.matchAll(/人物身份\s*[:：]\s*([^：:\n]{1,40})[:：]\s*([^\n]+)/gu)) {
+    const label = match[1].trim();
+    const name = tokens.find((token) => token.token === label)?.name;
+    if (!name) continue;
+    const body = match[2];
+    if (OPENING_CLOTHING_NUDE.test(body)) {
+      state.set(name, { wearing: 'nude', phrase: '全身赤裸' });
+      continue;
+    }
+    const worn = body.match(OPENING_CLOTHING_WORN);
+    if (worn) state.set(name, { wearing: 'story', phrase: worn[0].trim() });
+  }
+  return state;
+};
+
+/** One opening-clothing line per person who appears in this segment.
+ * This segment's own sentence wins. Otherwise the previous identity line
+ * carries, then the last explicit sentence in earlier story text. A later
+ * morning skips that carry. The dossier outfit is used only when none of
+ * those texts state clothes or nudity. A line that only says the clothes are
+ * torn, messy, or stained keeps the dossier outfit and adds that state.
+ * A line that names a garment the dossier does not contain replaces it. */
+export const openingClothingFacts = (input: {
+  people: readonly OpeningClothingPerson[];
+  currentStory: string;
+  priorStory?: string;
+  previousPrompt?: string;
+}): OpeningClothingFact[] => {
+  const people = input.people.filter((person) => person.name.trim());
+  const tokens = openingTokens(people);
+  const currentStory = input.currentStory || '';
+  const current = openingMarks(currentStory, tokens);
+  const carry = OPENING_TIME_SKIP.test(currentStory)
+    ? new Map<string, { wearing: 'nude' | 'story'; phrase: string }>()
+    : identityClothingMarks(input.previousPrompt || '', tokens);
+  const prior = OPENING_TIME_SKIP.test(currentStory)
+    ? new Map<string, { wearing: 'nude' | 'story'; phrase: string }>()
+    : openingMarks(input.priorStory || '', tokens);
+  const facts: OpeningClothingFact[] = [];
+  for (const person of people) {
+    const name = person.name.trim();
+    const mentioned = tokens.some((token) => token.name === name && currentStory.includes(token.token));
+    if (!mentioned) continue;
+    const stated = current.get(name) || carry.get(name) || prior.get(name);
+    if (stated) {
+      const repaired = stated.wearing === 'story' ? dossierPhraseForWornLine(stated.phrase, person.outfit) : undefined;
+      const phrase = repaired || stated.phrase;
+      facts.push({
+        name,
+        wearing: repaired ? 'dossier' : stated.wearing,
+        phrase,
+        line: openingClothingLine(name, phrase),
+      });
+      continue;
+    }
+    const outfit = (person.outfit || '').trim();
+    if (!outfit) continue;
+    const phrase = `正穿着${outfit}`;
+    facts.push({ name, wearing: 'dossier', phrase, line: openingClothingLine(name, phrase) });
+  }
+  return facts;
 };
 
 export const priorSegmentStoryText = (
@@ -1163,11 +1328,11 @@ export const priorSegmentStoryText = (
   }[],
   segmentIndex: number,
 ): string => segments
-  .filter((item) => item.index < segmentIndex)
-  .flatMap((item) => [item.title, item.summary, item.entryState, item.content, item.exitState, item.continuityPack])
-  .map((item) => (item || '').trim())
-  .filter(Boolean)
-  .join('\n');
+ .filter((item) => item.index < segmentIndex)
+ .flatMap((item) => [item.title, item.summary, item.entryState, item.content, item.exitState, item.continuityPack])
+ .map((item) => (item || '').trim())
+ .filter(Boolean)
+ .join('\n');
 
 /** Drop dossier garments from a face description once this shot is bare.
  * Hair, face and age stay. */
@@ -1182,10 +1347,10 @@ const stripWornClothingPhrase = (part: string): string => {
 };
 
 export const appearanceWithoutWornClothes = (appearance: string): string => appearance
-  .split(/[，,]/u)
-  .map((part) => stripWornClothingPhrase(part.trim()))
-  .filter((part) => part && !WORN_ANCHOR_CLAUSE.test(part) && !(GARMENT_ONLY_CLAUSE.test(part) && !BODY_MARK_CLAUSE.test(part)))
-  .join('，');
+ .split(/[，,]/u)
+ .map((part) => stripWornClothingPhrase(part.trim()))
+ .filter((part) => part && !WORN_ANCHOR_CLAUSE.test(part) && !(GARMENT_ONLY_CLAUSE.test(part) && !BODY_MARK_CLAUSE.test(part)))
+ .join('，');
 
 export const anchorWithoutWornClothes = (anchor: string): string => appearanceWithoutWornClothes(anchor);
 
@@ -1211,15 +1376,15 @@ export const continuityLockForOpeningClothing = (
     text = text.split(character.outfit).join('');
   }
   text = text
-    .split('同一镜头组中的人物身份、默认衣橱/身份服装基底、长期装备/辨识物、空间轴线和主光源保持连续')
-    .join('同一镜头组中的人物身份、稳定身体特征、长期装备/辨识物、空间轴线和主光源保持连续；当前衣着按前面剧情已经成立的结果，这一镜没有穿上就不写回资料服装')
-    .split('默认衣橱/身份服装基底').join('衣橱基底（不是这一镜的衣着）')
-    .replace(/衣橱基底（不是这一镜的衣着）：\s*(?=[，,；;。]|$)/gu, '');
+   .split('同一镜头组中的人物身份、默认衣橱/身份服装基底、长期装备/辨识物、空间轴线和主光源保持连续')
+   .join('同一镜头组中的人物身份、稳定身体特征、长期装备/辨识物、空间轴线和主光源保持连续；当前衣着按前面剧情已经成立的结果，这一镜没有穿上就不写回资料服装')
+   .split('默认衣橱/身份服装基底').join('衣橱基底（不是这一镜的衣着）')
+   .replace(/衣橱基底（不是这一镜的衣着）：\s*(?=[，,；;。]|$)/gu, '');
   const line = `这一镜开场衣着：${openings.map((item) => `${item.name}${item.opening}`).join('。')}。人物身份的衣着只写这个。`;
   return `${line}\n${text}`
-    .replace(/[，,]{2,}/gu, '，')
-    .replace(/[；;]{2,}/gu, '；')
-    .replace(/[，,]\s*[；;]/gu, '；')
+   .replace(/[，,]{2,}/gu, '，')
+   .replace(/[；;]{2,}/gu, '；')
+   .replace(/[，,]\s*[；;]/gu, '；')
     .trim();
 };
 

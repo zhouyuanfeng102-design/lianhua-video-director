@@ -52,10 +52,10 @@ assert.deepEqual(renderDeliveredH3Performance(rendered, 'integrated').identityBi
   rendered.identityBindings?.performance, 'normalization does not add the shot offset twice');
 
 const sourceVoicePlan = structuredClone(performance);
-sourceVoicePlan.characters = sourceVoicePlan.characters?.map(({ voiceDescription: _voiceDescription, ...entry }) => entry);
+sourceVoicePlan.characters = sourceVoicePlan.characters?.map(({ voiceDescription: _voiceDescription,...entry }) => entry);
 const sourceVoiceDelivery = renderDeliveredH3Performance({
   h3Prompt: oldBody, envelope: true,
-  identityBindings: { ...identityBindings, performance: sourceVoicePlan },
+  identityBindings: {...identityBindings, performance: sourceVoicePlan },
 }, 'integrated', {}, [], undefined, characters, false, undefined, new Map([
   ['wolf', '青年男性发声身份，清晰'],
   ['elf', '年轻女性发声身份，清亮'],
@@ -68,7 +68,7 @@ const sourceVoiceMissingCharactersPlan = structuredClone(sourceVoicePlan);
 delete sourceVoiceMissingCharactersPlan.characters;
 const sourceVoiceMissingCharacters = renderDeliveredH3Performance({
   h3Prompt: oldBody, envelope: true,
-  identityBindings: { ...identityBindings, performance: sourceVoiceMissingCharactersPlan },
+  identityBindings: {...identityBindings, performance: sourceVoiceMissingCharactersPlan },
 }, 'integrated', {}, [], undefined, characters, false, undefined, new Map([
   ['wolf', '青年男性发声身份，清晰'],
 ]));
@@ -79,7 +79,7 @@ const authoredVoicePlan = structuredClone(sourceVoicePlan);
 authoredVoicePlan.characters![0].voiceDescription = '原稿确认的低沉男声';
 const authoredVoiceDelivery = renderDeliveredH3Performance({
   h3Prompt: oldBody, envelope: true,
-  identityBindings: { ...identityBindings, performance: authoredVoicePlan },
+  identityBindings: {...identityBindings, performance: authoredVoicePlan },
 }, 'integrated', {}, [], undefined, characters, false, undefined, new Map([
   ['wolf', '不应覆盖原稿的候选声音'],
 ]));
@@ -94,7 +94,7 @@ ageSexPlan.characters = [
 ];
 const ageSexDelivery = renderDeliveredH3Performance({
   h3Prompt: oldBody, envelope: true,
-  identityBindings: { ...identityBindings, performance: ageSexPlan },
+  identityBindings: {...identityBindings, performance: ageSexPlan },
 }, 'integrated', {}, [], undefined, characters, false, undefined, new Map([
   ['wolf', '青年男性发声身份'],
   ['elf', '青年女性发声身份'],
@@ -118,7 +118,7 @@ namedSpeakerPlan.shots[0].events = [{ kind: 'speech', eventId: 'named', dialogue
 namedSpeakerPlan.shots[1].events = namedSpeakerPlan.shots[1].events.filter((event) => event.kind !== 'speech');
 const namedSpeakerDelivery = renderDeliveredH3Performance({
   h3Prompt: oldBody, envelope: true,
-  identityBindings: { ...identityBindings, performance: namedSpeakerPlan },
+  identityBindings: {...identityBindings, performance: namedSpeakerPlan },
 }, 'integrated', {}, [], undefined, characters, false, undefined, new Map([['wolf', '青年男性发声身份']]));
 assert.match(namedSpeakerDelivery.h3Prompt, /贝里尤洛 \(S1\)，青年男性发声身份，说：/u,
   'a line whose speaker id is the character name still carries that character voice');
@@ -171,8 +171,8 @@ referencePerformance.shots[0].events.push({
   kind: 'visual', eventId: 'welcome', description: '<Subject 10> 握住门环，<Subject 11> 侧身让出入口。',
 });
 const referenceDelivery = renderDeliveredH3Performance(readH3DeliveryEnvelope(JSON.stringify({
-  h3Prompt: `subject_definitions:\n${[...referenceBindings.characters.map((entry) => entry.referenceAnchor), ...attendants].join('\n')}\n<Subject 9> is the gate, referenced from <Picture 1>.\nsummary: 三人在城门前交谈。\nretention_analysis: 保留城门与原有服装。\ndetailed_description: [Shot 1] 旧执行句。\noverall_soundscape: N/A\nnon_diegetic_music: N/A`,
-  identityBindings: { ...referenceBindings, performance: referencePerformance },
+  h3Prompt: `subject_definitions:\n${[...referenceBindings.characters.map((entry) => entry.referenceAnchor),...attendants].join('\n')}\n<Subject 9> is the gate, referenced from <Picture 1>.\nsummary: 三人在城门前交谈。\nretention_analysis: 保留城门与原有服装。\ndetailed_description: [Shot 1] 旧执行句。\noverall_soundscape: N/A\nnon_diegetic_music: N/A`,
+  identityBindings: {...referenceBindings, performance: referencePerformance },
 }), { acceptAiAuthoredContent: true }), 'full-reference');
 assert.ok(referenceDelivery.h3Prompt.includes('<Subject 9> is the gate, referenced from <Picture 1>.'));
 for (const definition of attendants) assert.ok(referenceDelivery.h3Prompt.includes(definition));
@@ -234,8 +234,8 @@ const generated = await generateSingleSegmentPrompt({ board, context: { characte
 });
 assert.deepEqual(calls, ['convert', 'review', 'translate'], 'one existing call at each stage, no added audit or retry');
 assert.equal(generated.officialPromptZh, rendered.h3Prompt
-  .replace('贝里尤洛 (S1)说：', '贝里尤洛 (S1)，男性发声身份，说：')
-  .replace('亚乌拉 (S2)说：', '亚乌拉 (S2)，女性发声身份，说：'));
+ .replace('贝里尤洛 (S1)说：', '贝里尤洛 (S1)，男性发声身份，说：')
+ .replace('亚乌拉 (S2)说：', '亚乌拉 (S2)，女性发声身份，说：'));
 assert.equal(hasCurrentOfficialH3Prompt(generated, { characters, assets: [] }), true);
 assert.equal(hasCurrentOfficialH3EnglishPrompt(generated), true);
 assert.ok(generated.h3IdentityBindingsEn?.performance);
@@ -274,10 +274,10 @@ const fabricatedStaging = '贝里尤洛切入时已经重新执笔。';
 const restoredCalls: string[] = [];
 const regenerateOldSegment = (scheduleDialogue: boolean) => generateSingleSegmentPrompt({
   board: {
-    ...board,
+   ...board,
     finalPrompt: withoutDialogue.replace('低头写字', outdatedAction),
     shots: board.shots.map((shot, index) => ({
-      ...shot,
+     ...shot,
       dialogue: '无',
       action: outdatedAction,
       performance: outdatedAction,
@@ -369,26 +369,26 @@ const regenerateOldSegment = (scheduleDialogue: boolean) => generateSingleSegmen
           description: '用握着笔的手开盖。', silentCharacterIds: ['wolf', 'elf'], soundDescription: '瓶身碰桌。',
         };
         recovered.performance!.shots[1].events = [
-          alteredCap, { ...alteredCap },
+          alteredCap, {...alteredCap },
           { kind: 'visual', eventId: 'invented-writing', description: '重新拿笔继续写字。' },
         ];
-        recovered.performance!.shots[0].events.push({ ...restoredSpeech, eventId: 'extra-speech',
+        recovered.performance!.shots[0].events.push({...restoredSpeech, eventId: 'extra-speech',
           dialogueId: 'extra-line', text: '多出来的一句。', startSec: 1, endSec: 2 });
-        recovered.performance!.shots[1].events.push({ ...restoredSpeech, startSec: 1.5, endSec: 3.5,
+        recovered.performance!.shots[1].events.push({...restoredSpeech, startSec: 1.5, endSec: 3.5,
           speakerAction: outdatedAction,
           reactions: [{ characterId: 'elf', description: '亚乌拉眉眼保持专注。', presence: 'visible' }] });
       } else {
-        recovered.performance!.shots[1].events.push({ ...restoredSpeech, startSec: 1.5, endSec: 3.5 });
+        recovered.performance!.shots[1].events.push({...restoredSpeech, startSec: 1.5, endSec: 3.5 });
       }
       return JSON.stringify({
         canonicalPrompt: scheduleDialogue ? withoutDialogue
-          .replace('把笔放回笔盒', '把笔放到桌边').replace('落笔轻响。', '撞击桌面。')
-          .replace('空间：桌边；光影：日光；镜头：中近景',
+         .replace('把笔放回笔盒', '把笔放到桌边').replace('落笔轻响。', '撞击桌面。')
+         .replace('空间：桌边；光影：日光；镜头：中近景',
             '空间：亚乌拉面对桌面；光影：右侧台灯照亮笔盒。；镜头：中景，桌沿遮住笔盒下半部。') : withoutDialogue,
         h3Prompt: oldBody,
         identityBindings: recovered,
         characterParticipation: { version: 1, characters: [
-          ...envelope.characterParticipation.characters,
+         ...envelope.characterParticipation.characters,
           { characterId: 'elf', name: '亚乌拉', presence: 'visible', shotIndex: 1, evidence: '亚乌拉低头写字。', speaking: false },
         ] },
       });
@@ -481,9 +481,9 @@ const doorCast = [
 const doorCalls: string[] = [];
 const silentDoor = await generateSingleSegmentPrompt({
   board: {
-    ...board, sourceStoryContent: doorSource.join(''), finalPrompt: doorCanonical,
+   ...board, sourceStoryContent: doorSource.join(''), finalPrompt: doorCanonical,
     shots: board.shots.map((shot, index) => ({
-      ...shot, dialogue: '无', prompt: doorCanonical.split('\n')[index], sourceExcerpt: doorSource[index],
+     ...shot, dialogue: '无', prompt: doorCanonical.split('\n')[index], sourceExcerpt: doorSource[index],
     })),
   },
   purpose: 'segment-regenerate', context: { characters, assets: [] },
@@ -555,7 +555,7 @@ const doorReference = renderDeliveredH3Performance(readH3DeliveryEnvelope(JSON.s
     + 'summary: 门厅迎客。\nretention_analysis: 保留门厅和角色。\ndetailed_description: [Shot 1] 贝里尤洛走到门前。\n'
     + 'overall_soundscape: N/A\nnon_diegetic_music: N/A',
   sceneCast: doorCast,
-  identityBindings: { ...silentDoor.h3IdentityBindings, characters: [{
+  identityBindings: {...silentDoor.h3IdentityBindings, characters: [{
     characterId: 'wolf', name: '贝里尤洛', subjectToken: '<Subject 3>', referenceAnchor: '<Subject 3> 是贝里尤洛，视觉参考为<Picture 2>。',
   }] },
 }), { acceptAiAuthoredContent: true }), 'full-reference');
@@ -648,7 +648,7 @@ const vocalPlan = structuredClone(performance);
 vocalPlan.shots = [{ shotIndex: 1, startSec: 0, visualDescription: '贝里尤洛抬眼。', events: [] }];
 const vocalDelivery = renderDeliveredH3Performance({
   h3Prompt: oldBody, envelope: true,
-  identityBindings: { ...identityBindings, performance: vocalPlan },
+  identityBindings: {...identityBindings, performance: vocalPlan },
 }, 'integrated', {}, [], undefined, characters, true, undefined, new Map(), new Map([[1, [vocalEvent]]]));
 assert.match(vocalDelivery.h3Prompt, /贝里尤洛.*发出原定画内非语言人声[:：]\s*短促低笑/u,
   'non-verbal vocal events survive the structured segment handoff');

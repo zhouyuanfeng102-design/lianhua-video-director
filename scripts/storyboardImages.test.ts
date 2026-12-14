@@ -2406,11 +2406,11 @@ for (const request of [
 const cutIn = '门口空着。观察者站在门内，视线落在空门槛上。镜头在人物侧面。';
 const entering = '后来少女跨入室内并站定。';
 const cutInBoard = {
-  ...spatialBoard, h3IdentityBindings: { version: 1 as const, characters: [], performance: {
+ ...spatialBoard, h3IdentityBindings: { version: 1 as const, characters: [], performance: {
     version: 1 as const, timeBase: 'clip' as const, overallSoundscape: '', nonDiegeticMusic: '',
     shots: [{ shotIndex: 1, startSec: 0, visualDescription: entering, openingFrame: cutIn, events: [] }],
   } }, sourceStoryContent: entering,
-  shots: [{ ...spatialBoard.shots[0], action: entering, purpose: entering, space: entering }, spatialBoard.shots[1]],
+  shots: [{...spatialBoard.shots[0], action: entering, purpose: entering, space: entering }, spatialBoard.shots[1]],
 };
 const [cutInRequest] = buildStoryboardImageRequests(cutInBoard, 'boundary-frames');
 const cutInAnchor = buildStoryboardImageAssetVisualAnchor(cutInBoard, cutInRequest, spatialContext);

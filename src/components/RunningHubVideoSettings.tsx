@@ -76,7 +76,7 @@ export function RunningHubVideoSettings({ config, getCurrentConfig, onChange }: 
               const active = saved.find((item) => item.id === current.activeApiKeyId);
               const name = keyName.trim() || active?.name || `密钥 ${saved.length + 1}`;
               const entry = active
-                ? { ...active, name, apiKey, updatedAt: now }
+                ? {...active, name, apiKey, updatedAt: now }
                 : { id: `rh-key-${globalThis.crypto?.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2)}`}`, name, apiKey, updatedAt: now };
               const savedApiKeys = active ? saved.map((item) => item.id === active.id ? entry : item) : [...saved, entry];
               setKeyName(name);

@@ -116,13 +116,13 @@ test('landscape storyboard regeneration rebuilds only explicit environment and s
     createdAt: 1, updatedAt: 1,
   };
   const landscapeBoard: Storyboard = {
-    ...board,
+   ...board,
     sceneId: scene.id,
     sourceSceneSnapshots: [scene],
     sourceStoryTitle: 'STORY_TITLE_SENTINEL：月下对峙',
     sourceStoryContent: 'STORY_CONTENT_SENTINEL：月下剑客与巷口的人相对而立。',
     globalLock: 'GLOBAL_LOCK_SENTINEL：月下剑客的衣着与身份。',
-    shots: [{ ...shot(1),
+    shots: [{...shot(1),
       subject: 'SHOT_SUBJECT_SENTINEL：月下剑客站在庭院内。',
       action: 'SHOT_ACTION_SENTINEL：月下剑客转身看向巷口。',
       space: '青石巷道、围墙木门与庭院石灯形成连续空间。',
@@ -131,7 +131,7 @@ test('landscape storyboard regeneration rebuilds only explicit environment and s
     }],
   };
   const landscapeTask: ImageGenerationTask = {
-    ...original,
+   ...original,
     id: 'landscape-task',
     name: '雨巷庭院风景场景',
     assetKind: 'storyboard',
@@ -147,7 +147,7 @@ test('landscape storyboard regeneration rebuilds only explicit environment and s
     imagePromptPresetId: 'old-preset',
   };
   const current: Project = {
-    ...project(),
+   ...project(),
     storyboards: [landscapeBoard],
     locations: [location],
     scenes: [scene],

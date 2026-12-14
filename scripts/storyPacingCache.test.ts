@@ -9,6 +9,7 @@ import {
 } from '../src/appEffects';
 import { hasAiAuthoredMasterTimeline, resolveAiSequenceTotalDuration, sequencePlanMasterStoryboardIssue } from '../src/storySegmentation';
 import { assertSequenceSegmentDurationContract, roundUpSequenceDurationToFullSegments } from '../src/sequenceDurationContract';
+import { assertGeneratableSequenceStructure } from '../src/sequencePlan';
 import { normalizeGridDirectorInputMode } from '../src/gridDirectorWorkflow';
 import { activeDirectorWorkflow } from '../src/gridRetirement';
 import { isSemanticSequencePlan } from '../src/semanticSequencePlan';
@@ -405,6 +406,7 @@ const runEdit = (plan: VideoSequencePlan, cached: SourcedStoryDurationEstimate |
   const writes: Record<string, unknown> = {};
   const edit = evaluate([declaration('editSequenceSegment')], {
     durationEstimate: cached, readSequencePlanDurationEstimate,
+    isSemanticSequencePlan,
     mutateActiveSequencePlan: (update: (value: VideoSequencePlan) => VideoSequencePlan) => update(plan),
     updateSequenceSegment: (value: VideoSequencePlan) => ({ ...value, totalDurationSec: 45 }),
     estimateStoryDurationLocally: () => { localCalls += 1; return local; },
@@ -983,7 +985,8 @@ await asyncTest('真实旧80/15计划在任何本地调整或API之前只报告�
     storyboardBuildLeaseRef: { current: undefined }, workspaceEpochRef: { current: 1 },
     stateRef: { current: state }, activePlanIdRef: { current: plan.id }, activeSequencePlan: plan,
     activeSegmentId: plan.segments[0].id, activeSequenceSegment: plan.segments[0],
-    sequencePlanMasterStoryboardIssue, assertSequenceSegmentDurationContract,
+    sequencePlanMasterStoryboardIssue, assertSequenceSegmentDurationContract, assertGeneratableSequenceStructure,
+    isSemanticSequencePlan,
     notify: (message: string) => notices.push(message), setSequenceStage: () => {},
     prepareMasterAlignedSequencePlan: unexpectedMutation, setState: unexpectedMutation, buildStoryboard: unexpectedMutation,
   };

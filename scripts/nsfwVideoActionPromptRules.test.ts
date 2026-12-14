@@ -106,7 +106,7 @@ assert.match(convertSystem, /茎身从他的腹股沟伸到她的嘴唇/u);
 assert.match(convertSystem, /她的嘴唇留在这根肉棒上，沿着这根肉棒移到他的腹股沟/u);
 assert.doesNotMatch(convertSystem, /龟头留在她喉咙里/u);
 assert.doesNotMatch(convertSystem, /茎身从他的腹股沟连到她的阴唇/u);
-assert.match(convertSystem, /他的髋留在她两腿之间的那块空处/u);
+assert.match(convertSystem, /他的髋留在她骨盆这一高度、两腿之间的那块空处/u);
 assert.match(convertSystem, /抽出大半、整根送回、退回大半、一下猛插入再整个抽出、最后一下或单独顶到底/u);
 assert.match(convertSystem, /每一下、一上一下、一耸一耸、加快、深而急、更急、加重、顶进去或顶得往前/u);
 assert.match(convertSystem, /短促进入声/u);
@@ -356,10 +356,21 @@ assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /龟头留在阴道里�
 assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /glans remains inside her vagina/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /骨盆前面、两腿之间、会阴之前/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /胸口、腹部和髋指向同一方向/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /他的髋留在她两腿之间的那块空处/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /膝窝朝向床面/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /小腿折向这条大腿的后侧/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /他的髋留在她骨盆这一高度、两腿之间的那块空处/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /膝盖正面留在胸口朝上的这一侧/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /小腿从这侧膝头向下连到这只脚后跟/u);
+assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /朝向她自己的臀|朝向他自己的脚后跟/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /肉棒只连在这名男性自己的腹股沟上/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /他的腹股沟对着她骨盆前面的穴口/u);
+assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /沿着两人胸口相对的轴线/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /两腿之间只写他的髋/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /动作里写他看着她/u);
+assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /小腿折向这条大腿的后侧/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /不再写脚朝她的脸、朝镜头或在空中摇晃/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /对准、进入、没入、抽送、俯身或双手在她的大腿上时，他的双膝都留在床面上、留在她髋的两侧，重量留在他自己的双膝上/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /原文已经是进入或抽送时，才写肉棒从他的腹股沟连到她骨盆前面的穴口/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /his weight remains on his own knees/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /at the height of her pelvis/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /同一段里更早仍写他在她身后/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /身份句里的衣服名/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /已经褪到该部位下面/u);
@@ -367,10 +378,12 @@ assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /双膝弯曲分开，�
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /跪伏、趴跪、俯撑不套用这句同向/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /Both knees remain on the platform, shins folded behind the hips along the platform/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /The camera tilts down with small amplitude at slow speed from her face toward her waist\. Her knees remain on the platform/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The hollow of the knee remains toward the bed surface/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The shin folds toward the back of that thigh/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The front of each knee remains toward the ceiling/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The shin runs downward from that knee to that heel/u);
+assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /toward her own buttock|buttocks remain behind|shins fold behind his hips/u);
+assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The hollow of the knee remains toward the bed surface/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /不译成 feet sway in the air 或 soles toward the lens/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /His hips remain in the space between her thighs/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /His hips remain at the height of her pelvis, in the space between her thighs/u);
 assert.doesNotMatch(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /knees point toward him/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /不译成 chest, pelvis and knees face the same direction/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /She remains kneeling bent over/u);
@@ -406,11 +419,11 @@ assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /The joined contact stays in t
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /His hips keep the motion\. Her pelvis stays joined to him/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /While this motion continues, her back stays arched, her toes stay curled, tears stay on her cheeks, and her chest rises with each breath/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /She lies on her back\. Her back remains against the bed surface and her chest remains toward the ceiling/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /The camera holds a medium view of her face, his torso, and Tang San\. The joined contact remains between their bodies inside that view/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /He looks at her\. His eyes remain on her eyes\. Her eyes remain on his eyes\. The camera follows the two people already facing each other/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /This shot follows one story beat: he lifts her waist, she arches, and she answers\. Her face stays in the frame/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /Her head turns from side to side\. Tears stay across her cheeks/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /His hips keep the motion\. Her hips stay where this shot placed them/u);
-assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /The camera holds a medium view of her face, his torso, and Tang San/u);
+assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /He looks at her\. His eyes remain on her eyes/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_TRANSLATION_RULE, /While this motion continues, her back stays arched/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /He enters once\. His penis remains attached at his groin\. This shot keeps the one primary motion already chosen/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /Her breasts follow that chest motion and stay on the front of her chest/u);
@@ -452,7 +465,7 @@ const doorDraft = renderShotPrompt({
 assert.match(doorDraft, /动作层-\[很重的脚步声；接触碰撞声\]/u);
 assert.doesNotMatch(doorDraft, /脚步声与接触碰撞声/u);
 const walkDraft = renderShotPrompt({
-  ...shot('小舞沿木走廊走向门口'),
+ ...shot('小舞沿木走廊走向门口'),
   sound: '',
 }, 5, []);
 assert.match(walkDraft, /动作层-\[很轻的鞋底脚步声\]/u);

@@ -70,7 +70,7 @@ test('legacy count metadata never overrides or deletes the complete segments arr
   }
   const privateMarker = 'SYNTHETIC_PRIVATE_COUNT_VALUE';
   for (const count of [null, true, '2', [], {}, privateMarker, 0, -1, 1.5, 901, Number.MAX_SAFE_INTEGER + 1]) {
-    const parsed = parseSemanticSequenceResponse(JSON.stringify({ ...wireResponse(), segmentCount: count }), input());
+    const parsed = parseSemanticSequenceResponse(JSON.stringify({...wireResponse(), segmentCount: count }), input());
     assert.equal(parsed.segmentCount, 2);
     assert.equal(parsed.segments.length, 2);
   }
@@ -100,7 +100,7 @@ test('fixed totals use actual array length with or without a legacy count, never
   assert.equal(plan.requestedTotalDurationSec, 90);
   assert.equal(plan.segments.length, 6);
   for (const count of [5, 7]) for (const candidate of [wireResponse(count),
-    { ...wireResponse(count), segmentCount: 6 }, { ...wireResponse(count), segmentCount: 6, totalDurationSec: 90 }]) {
+    {...wireResponse(count), segmentCount: 6 }, {...wireResponse(count), segmentCount: 6, totalDurationSec: 90 }]) {
     const parsed = parseSemanticSequenceResponse(JSON.stringify(candidate), request);
     const actual = materialize(parsed, request);
     assert.equal(parsed.segmentCount, count);
@@ -265,7 +265,7 @@ test('N can independently grow or shrink; only numerical capacity limits constra
   assert.throws(() => materialize(response(900), input(4.01)), SemanticSequenceTechnicalError);
   for (const duration of [0, 0.99, 300.01, 1.111, Infinity, NaN]) assert.throws(() => assertSemanticSequencePlanningInput(input(duration)), SemanticSequenceTechnicalError);
   for (const count of [0, -1, 1.5, 901]) {
-    const parsed = parseSemanticSequenceResponse(JSON.stringify({ ...response(), segmentCount: count }), input());
+    const parsed = parseSemanticSequenceResponse(JSON.stringify({...response(), segmentCount: count }), input());
     assert.equal(parsed.segmentCount, 2);
     assert.equal(parsed.segments.length, 2);
   }
@@ -474,7 +474,7 @@ test('JSON failures distinguish missing, malformed and unfinished output without
 
 test('non-authoritative totals are ignored while window and source fields stay strict', () => {
   const request = input(15);
-  const staleTotal = parseSemanticSequenceResponse(JSON.stringify({ ...response(), totalDurationSec: 29 }), request);
+  const staleTotal = parseSemanticSequenceResponse(JSON.stringify({...response(), totalDurationSec: 29 }), request);
   assert.equal(staleTotal.segmentCount, 2);
   assert.equal(staleTotal.segments.length, 2);
   assert.throws(() => parseSemanticSequenceResponse(JSON.stringify({ ...response(), segmentDurationSec: 10 }), request), SemanticSequenceTechnicalError);

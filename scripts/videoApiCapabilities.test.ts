@@ -111,18 +111,18 @@ try {
   assert.equal(refreshed.scope, videoApiCapabilityScope(config));
   assert.ok(requests.every((request) => request.method === 'GET' && new URL(request.url).origin === 'https://first.invalid' && request.redirect === 'error'));
   requests.length = 0;
-  const reelBox = { ...config, baseUrl: 'https://h3.coolhs.com/v1', endpoint: '', statusEndpointTemplate: '', model: 'sora-2-pro' };
+  const reelBox = {...config, baseUrl: 'https://h3.coolhs.com/v1', endpoint: '', statusEndpointTemplate: '', model: 'sora-2-pro' };
   const catalog = await refreshGenericVideoParameterCapabilities(reelBox);
-  const configured = { ...reelBox, parameterCapabilities: catalog };
+  const configured = {...reelBox, parameterCapabilities: catalog };
   assert.deepEqual(requests, [{
     requestId: requests[0]?.requestId, url: 'https://h3.coolhs.com/api/v1/presets', method: 'GET',
     headers: { Accept: 'application/json', Authorization: `Bearer ${config.apiKey}` }, responseType: 'text', redirect: 'error',
   }]);
   assert.equal(getVideoApiImageCapacity(configured)?.sourceUrl, 'https://h3.coolhs.com/api/v1/presets');
   assert.equal(getVideoApiImageCapacity(configured)?.maxCount, 6);
-  assert.equal(getVideoApiImageCapacity({ ...configured, model: 'dmad_30' })?.maxCount, 9);
-  assert.equal(getVideoApiImageCapacity({ ...configured, model: 'seedvr2_upscale' })?.maxCount, 0);
-  assert.equal(getVideoApiImageCapacity({ ...configured, model: 'bad' }), undefined);
+  assert.equal(getVideoApiImageCapacity({...configured, model: 'dmad_30' })?.maxCount, 9);
+  assert.equal(getVideoApiImageCapacity({...configured, model: 'seedvr2_upscale' })?.maxCount, 0);
+  assert.equal(getVideoApiImageCapacity({...configured, model: 'bad' }), undefined);
   assert.deepEqual(getVideoApiModelParameterCapabilities(configured)?.controls, {});
   const aborted = new AbortController(); aborted.abort();
   await assert.rejects(refreshGenericVideoParameterCapabilities(config, { signal: aborted.signal }), { name: 'AbortError' });

@@ -13,7 +13,7 @@ export interface VideoSceneReferenceGroup {
 
 const distinct = (ids: string[]): string[] => [...new Set(ids)];
 const sceneLocations = (scene?: Scene): string[] => distinct([
-  ...(scene?.locationIds || []), ...(scene?.locationId ? [scene.locationId] : []),
+ ...(scene?.locationIds || []),...(scene?.locationId ? [scene.locationId] : []),
 ]);
 const commonLocation = (sources: string[][]): string | undefined => {
   const first = sources[0]?.[0];
@@ -73,7 +73,7 @@ export const buildVideoSceneReferenceGroups = (
   const segment = plan?.segments?.find((entry) => entry.id === board.segmentId);
   const chapter = board.chapterId || plan?.chapterId;
   const chapterScenes = (project.scenes || []).filter((scene) => !scene.sourceStale && (!chapter || scene.chapterId === chapter));
-  const scenesById = new Map([...chapterScenes, ...(board.sourceSceneSnapshots || [])].map((scene) => [scene.id, scene]));
+  const scenesById = new Map([...chapterScenes,...(board.sourceSceneSnapshots || [])].map((scene) => [scene.id, scene]));
   const resolveScene = (id: string): string[] => {
     const scene = scenesById.get(id);
     return scene ? sceneLocations(scene) : locations.has(id) ? [id] : [];
@@ -94,15 +94,15 @@ export const buildVideoSceneReferenceGroups = (
   const shots = board.shots || [];
   const stages = board.sceneStaging?.length ? board.sceneStaging
     : segment?.contentOverridden ? [] : segment?.semanticSource?.sceneStaging || [];
-  const stageIds = distinct([...stages, ...shots.flatMap((shot) => shot.sceneStaging || [])].map((entry) => entry.sceneId));
+  const stageIds = distinct([...stages,...shots.flatMap((shot) => shot.sceneStaging || [])].map((entry) => entry.sceneId));
   const stagePlaces = stageIds.map(resolveScene);
   const shared = commonLocation(stages.map((stage) => resolveScene(stage.sceneId)))
     || (stageIds.length <= 1 ? commonLocation(sourcePlaces) : undefined);
 
   const { placeByAsset, pictures } = scenePictures(project);
   const explicitIds = distinct([...shots.flatMap((shot) => shot.referenceAssetIds || []),
-    ...(board.globalReferenceAssetIds || []), ...(board.promptPlan?.referenceAssetIds || []),
-    ...(board.promptTrace?.referenceAssetIds || [])]);
+   ...(board.globalReferenceAssetIds || []),...(board.promptPlan?.referenceAssetIds || []),
+   ...(board.promptTrace?.referenceAssetIds || [])]);
   const groups = new Map<string, VideoSceneReferenceGroup>();
   const add = (id: string, confirmed: boolean, shotIndex?: number): void => {
     const location = locations.get(id);
@@ -118,7 +118,7 @@ export const buildVideoSceneReferenceGroups = (
     if (shotIndex !== undefined && !group.shotIndexes.includes(shotIndex)) group.shotIndexes.push(shotIndex);
   };
 
-  const inheritedCandidates = distinct([...stagePlaces.flat(), ...sourcePlaces.flat()]);
+  const inheritedCandidates = distinct([...stagePlaces.flat(),...sourcePlaces.flat()]);
   const recordInherited = (index?: number): void => {
     if (shared) add(shared, true, index);
     else for (const id of inheritedCandidates) add(id, false);

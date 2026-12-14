@@ -24,7 +24,7 @@ export function readH3SceneCast(value: unknown): H3SceneCastMember[] {
       const entry = shot as { shotIndex?: unknown; position?: unknown; entryEventId?: unknown } | null;
       return Number.isInteger(entry?.shotIndex) && typeof entry?.position === 'string'
         ? [{ shotIndex: entry.shotIndex as number, position: entry.position.trim().replace(/[。.!！?？]+$/u, ''),
-          ...(typeof entry.entryEventId === 'string' && entry.entryEventId.trim() ? { entryEventId: entry.entryEventId.trim() } : {}) }]
+         ...(typeof entry.entryEventId === 'string' && entry.entryEventId.trim() ? { entryEventId: entry.entryEventId.trim() } : {}) }]
         : [];
     });
     return name && appearance && shots.length ? [{ name, appearance, shots }] : [];

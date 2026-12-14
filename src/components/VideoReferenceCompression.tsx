@@ -67,7 +67,7 @@ export function useVideoReferenceCompression({ assets, selection, onChange, acti
         }
         if (size && Number.isSafeInteger(size)) next[asset.id] = size;
       }
-      if (current) setSizes((previous) => ({ ...previous, ...next }));
+      if (current) setSizes((previous) => ({...previous,...next }));
     })();
     return () => { current = false; };
   }, [active, scope, selectedKey]);

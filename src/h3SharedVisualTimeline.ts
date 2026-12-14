@@ -50,11 +50,11 @@ export function adoptH3ShotPresentation(
     const source = visualByShot.get(shot.index);
     const selected = source?.camera;
     const camera = [selected?.position, selected?.framing, selected?.motion, selected?.composition]
-      .map((text) => inlineText(text).replace(/[。.!?！？；;]+$/u, ''))
-      .filter((text) => text && text !== '无')
-      .join('。');
+     .map((text) => inlineText(text).replace(/[。.!?！？；;]+$/u, ''))
+     .filter((text) => text && text !== '无')
+     .join('。');
     const lighting = inlineText(source?.lighting);
-    return { ...shot, camera: camera ? `${camera}。` : shot.camera, lighting: lighting || shot.lighting };
+    return {...shot, camera: camera ? `${camera}。` : shot.camera, lighting: lighting || shot.lighting };
   });
 }
 
@@ -65,7 +65,7 @@ const shotOpening = (shot: VideoShot, source?: H3VisualTimelineSource): string =
   const space = inlineText(source?.adoptedSpace || shot.space);
   const direction = inlineText(source?.adoptedDirection || shot.direction);
   return [space, direction && !space.includes(direction) ? direction : '']
-    .filter((value) => value && value !== '无').join(' ');
+   .filter((value) => value && value !== '无').join(' ');
 };
 
 /**
@@ -80,7 +80,7 @@ export function mergeH3VisualSources(
   const plan = performance.timeBase === 'clip' ? performance : normalizeH3PerformancePlan(performance);
   const deliveryByShot = new Map(plan.shots.map((shot) => [shot.shotIndex, shot]));
   return withH3ShotPresentation({
-    ...plan,
+   ...plan,
     shots: canonicalShots.map((canonical) => {
       const shot = deliveryByShot.get(canonical.index) ?? {
         shotIndex: canonical.index,
@@ -100,17 +100,17 @@ export function mergeH3VisualSources(
         const expression = action.expression?.trim() || '';
         const sound = action.sound?.trim();
         const description = [movement && !movement.startsWith(subject) ? subject + movement : movement, visibleResult, expression]
-          .filter(Boolean).map((text) => /[。！？.!?]$/u.test(text) ? text : `${text}。`).join('');
+         .filter(Boolean).map((text) => /[。！？.!?]$/u.test(text) ? text : `${text}。`).join('');
         const silentCharacterIds = visualMetadata.get(eventId);
         return {
           kind: 'visual',
           eventId,
           description,
-          ...(action.sourceFact ? { sourceFact: action.sourceFact } : {}),
-          ...(startSec === undefined ? {} : { startSec }),
-          ...(endSec === undefined ? {} : { endSec }),
-          ...(sound ? { soundDescription: sound } : {}),
-          ...(silentCharacterIds?.length ? { silentCharacterIds } : {}),
+         ...(action.sourceFact ? { sourceFact: action.sourceFact } : {}),
+         ...(startSec === undefined ? {} : { startSec }),
+         ...(endSec === undefined ? {} : { endSec }),
+         ...(sound ? { soundDescription: sound } : {}),
+         ...(silentCharacterIds?.length ? { silentCharacterIds } : {}),
         };
       });
       const staging = inlineText(source.staging);
@@ -118,11 +118,11 @@ export function mergeH3VisualSources(
         staging, source.camera?.position, source.camera?.framing, source.camera?.composition, source.lighting,
       ].map(inlineText).filter((value) => value && value !== '无').join('\n') : undefined;
       return {
-        ...shot,
+       ...shot,
         startSec: canonical.startSec,
-        ...(openingFrame ? { openingFrame } : {}),
+       ...(openingFrame ? { openingFrame } : {}),
         visualDescription: shotOpening(canonical, source) || shot.visualDescription,
-        events: actions ? [...actions, ...shot.events.filter((event) => event.kind !== 'visual')] : shot.events,
+        events: actions ? [...actions,...shot.events.filter((event) => event.kind !== 'visual')] : shot.events,
       };
     }),
   }, canonicalShots);
@@ -135,20 +135,20 @@ export function withH3ShotPresentation(
 ): H3PerformancePlan {
   const canonicalByIndex = new Map(canonicalShots.map((shot) => [shot.index, shot]));
   return {
-    ...performance,
+   ...performance,
     shots: performance.shots.map((shot) => {
       const canonical = canonicalByIndex.get(shot.shotIndex);
       if (!canonical) return shot;
 
       const opening = shot.visualDescription.trim();
       const presentation = [canonical.camera, canonical.lighting]
-        .map((value) => (value || '').trim())
-        .filter((value) => value && value !== '无' && !opening.includes(value));
+       .map((value) => (value || '').trim())
+       .filter((value) => value && value !== '无' && !opening.includes(value));
       const uniquePresentation = [...new Set(presentation)];
       if (!uniquePresentation.length) return shot;
 
       const sentences = uniquePresentation.map((value) => /[。！？.!?；;]$/u.test(value) ? value : `${value}。`);
-      return { ...shot, visualDescription: [opening, ...sentences].filter(Boolean).join('\n') };
+      return {...shot, visualDescription: [opening,...sentences].filter(Boolean).join('\n') };
     }),
   };
 }
@@ -181,7 +181,7 @@ export function renderCanonicalH3VisualTimeline(
     const subject = shot.subject.trim().replace(/^[@＠]\s*/u, '') || '场景';
     const source = visualByShot.get(shot.index);
     const action = (actions.join('；') || (!source?.staging && inlineText(authored?.visualDescription)) || '保持本镜画面')
-      .replace(/\[/gu, '［').replace(/\]/gu, '］');
+     .replace(/\[/gu, '［').replace(/\]/gu, '］');
     const spatialDetails = shotOpening(shot, source);
     return [
       `【${seconds(shot.startSec)}s-${seconds(shot.endSec)}s】主体：@${subject} 正在 [${action}]`,

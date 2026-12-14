@@ -1189,7 +1189,9 @@ const sequencePlanningSpecChecks = [
       appSource.includes('? "每段目标时长"')
       && appSource.includes('? "每段目标秒数"')
       && appSource.includes('? "本段秒数"')
-      && appSource.includes('disabled={productionMode === "sequence" && !sequenceSettingsOpen}')
+      && appSource.includes('const sequenceDurationLocked = productionMode === "sequence"')
+      && appSource.includes('&& !currentSemanticSegmentDurationEditable')
+      && appSource.includes('disabled={sequenceDurationLocked}')
       && /label=\{productionMode === "sequence" \? "本段镜头数" : "镜头数量"\}/u.test(appSource),
   },
   {

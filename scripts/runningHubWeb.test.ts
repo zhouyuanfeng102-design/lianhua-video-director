@@ -19,12 +19,12 @@ config.apps = [app];
 config.activeAppId = app.id;
 
 const changed = mergeRunningHubWebRead(app, {
-  fields: knownMiniMaxH3WebFields().map((field) => ({ ...field, value: field.key === 'number:duration' ? 12 : field.value })),
+  fields: knownMiniMaxH3WebFields().map((field) => ({...field, value: field.key === 'number:duration' ? 12 : field.value })),
   instance: 'Plus',
   estimate: '≈ 100 RH币',
 });
 assert.equal(changed.ready, true);
-assert.equal(mergeRunningHubWebRead({ ...app, name: `网页应用 ${app.remoteId}` }, { fields: app.fields, name: '页面上的应用名' }).name, '页面上的应用名');
+assert.equal(mergeRunningHubWebRead({...app, name: `网页应用 ${app.remoteId}` }, { fields: app.fields, name: '页面上的应用名' }).name, '页面上的应用名');
 assert.equal(changed.fields.find((field) => field.key === 'text:prompt')?.bind, 'idea');
 assert.equal(changed.estimate, '≈ 100 RH币');
 const pageParameters = runningHubWebPageParameters(changed.fields, changed.instance, changed.estimate);
@@ -48,10 +48,10 @@ const fields = body.fields as Array<{ key: string; value: unknown }>;
 assert.equal(fields.find((field) => field.key === 'text:prompt')?.value, '她转身看向镜头');
 assert.equal(body.prompt, draft.prompt);
 assert.equal(fields.find((field) => field.key === 'number:duration')?.value, 12);
-const keptDuration = buildRhWebBody({ ...api, rhWebFields: (api.rhWebFields || []).map((field) => field.key === 'number:duration' ? { ...field, value: '30' } : field) }, { ...draft, parameters: { idea: '她转身看向镜头' } }, []);
+const keptDuration = buildRhWebBody({...api, rhWebFields: (api.rhWebFields || []).map((field) => field.key === 'number:duration' ? {...field, value: '30' } : field) }, {...draft, parameters: { idea: '她转身看向镜头' } }, []);
 assert.equal((keptDuration.fields as Array<{ key: string; value: unknown }>).find((field) => field.key === 'number:duration')?.value, 30);
 assert.equal(fields.find((field) => field.key === 'select:aspect')?.value, '9:16 (Portrait Widescreen)');
-const h3Draft: VideoGenerationDraft = { ...draft, prompt: '  detailed_description:\n[Shot 1] 玉小刚 (S1) says: <d>[Chinese]是我。</d>\n',
+const h3Draft: VideoGenerationDraft = {...draft, prompt: '  detailed_description:\n[Shot 1] 玉小刚 (S1) says: <d>[Chinese]是我。</d>\n',
   source: { promptFormat: 'h3', language: 'en' } };
 const h3Snapshot = structuredClone(h3Draft);
 const h3Config = structuredClone(api);
@@ -62,27 +62,27 @@ assert.equal(h3Fields.find((field) => field.key === 'boolean:auto-prompt')?.valu
   'the recognized remote rewriter is disabled for a new complete H3 delivery');
 assert.deepEqual(h3Draft, h3Snapshot);
 assert.deepEqual(api, h3Config, 'request assignments do not mutate frozen settings');
-const reusedFields = buildRhWebBody(api, { ...h3Draft, reuseTaskId: 'historical-task' }, []).fields as Array<{ key: string; value: unknown }>;
+const reusedFields = buildRhWebBody(api, {...h3Draft, reuseTaskId: 'historical-task' }, []).fields as Array<{ key: string; value: unknown }>;
 assert.equal(reusedFields.find((field) => field.key === 'boolean:auto-prompt')?.value, true,
   'an explicit historical reuse retains its frozen automatic-prompt setting');
 assert.equal(reusedFields.find((field) => field.key === 'text:prompt')?.value, draft.parameters.idea);
 const plainFields = buildRhWebBody(api, draft, []).fields as Array<{ key: string; value: unknown }>;
 assert.equal(plainFields.find((field) => field.key === 'boolean:auto-prompt')?.value, true,
   'a short idea still uses the existing remote rewrite mode');
-const promptBoundConfig = { ...api, rhWebFields: api.rhWebFields!.map((field) => field.key === 'text:prompt' ? { ...field, bind: 'prompt' as const } : field) };
-const promptBoundFields = buildRhWebBody(promptBoundConfig, { ...h3Draft, parameters: {} }, []).fields as Array<{ key: string; value: unknown }>;
+const promptBoundConfig = {...api, rhWebFields: api.rhWebFields!.map((field) => field.key === 'text:prompt' ? {...field, bind: 'prompt' as const } : field) };
+const promptBoundFields = buildRhWebBody(promptBoundConfig, {...h3Draft, parameters: {} }, []).fields as Array<{ key: string; value: unknown }>;
 assert.equal(promptBoundFields.find((field) => field.key === 'text:prompt')?.value, h3Draft.prompt,
   'a complete H3 script also preserves its bytes through a direct prompt binding');
-const withoutIdea = buildRhWebBody(api, { ...draft, parameters: {} }, []);
+const withoutIdea = buildRhWebBody(api, {...draft, parameters: {} }, []);
 assert.equal((withoutIdea.fields as Array<{ key: string; value: unknown }>).find((field) => field.key === 'text:prompt')?.value, draft.prompt);
-assert.throws(() => buildRhWebBody(api, { ...draft, prompt: '拍摄时尚杂志，性感姿势', parameters: { idea: '拍摄时尚杂志，性感姿势' } }, []), /提示词是空的/u);
+assert.throws(() => buildRhWebBody(api, {...draft, prompt: '拍摄时尚杂志，性感姿势', parameters: { idea: '拍摄时尚杂志，性感姿势' } }, []), /提示词是空的/u);
 
-const stored = normalizeRunningHubWebConfig({ ...config, apps: [{ ...app, ready: true }] });
+const stored = normalizeRunningHubWebConfig({...config, apps: [{...app, ready: true }] });
 assert.equal(stored.apps[0]?.fields.length, app.fields.length);
 assert.equal(normalizeRunningHubWebConfig({ apps: [{ remoteId: '1', name: '坏', accountId: config.accounts[0].id }] }).apps.length, 0);
 
 const withTwo = {
-  ...stored,
+ ...stored,
   accounts: [...stored.accounts, { id: 'rh-web-extra', name: '小号', site: 'cn' as const }],
   activeAccountId: 'rh-web-extra',
 };

@@ -409,8 +409,8 @@ export const videoBatchReferenceFingerprint = (
   assetIndex?: VideoBatchAssetIndex,
 ): string => fingerprint('video-reference', draft.audioReferences?.length || draft.videoReferences?.length
   ? { images: referenceManifest(draft.references, assets, assetIndex),
-    ...(draft.audioReferences?.length ? { audios: audioReferenceManifest(draft.audioReferences, assets, assetIndex) } : {}),
-    ...(draft.videoReferences?.length ? { videos: motionReferenceManifest(draft.videoReferences, assets, assetIndex) } : {}) }
+   ...(draft.audioReferences?.length ? { audios: audioReferenceManifest(draft.audioReferences, assets, assetIndex) } : {}),
+   ...(draft.videoReferences?.length ? { videos: motionReferenceManifest(draft.videoReferences, assets, assetIndex) } : {}) }
   : referenceManifest(draft.references, assets, assetIndex));
 
 const selectedComfyVideoWorkflow = (
@@ -472,8 +472,8 @@ export const videoBatchRequestFingerprint = (
   language: draft.source?.language || 'zh',
   prompt: draft.prompt,
   references: referenceManifest(referenceUsageForConnection(draft, connectionIdentity, referenceOffset), assets, assetIndex),
-  ...(draft.audioReferences?.length ? { audios: audioReferenceManifest(draft.audioReferences, assets, assetIndex) } : {}),
-  ...(draft.videoReferences?.length ? { videos: motionReferenceManifest(draft.videoReferences, assets, assetIndex) } : {}),
+ ...(draft.audioReferences?.length ? { audios: audioReferenceManifest(draft.audioReferences, assets, assetIndex) } : {}),
+ ...(draft.videoReferences?.length ? { videos: motionReferenceManifest(draft.videoReferences, assets, assetIndex) } : {}),
   backend: draft.backend,
   connection: semanticConnection(connectionIdentity),
   parameters: draft.parameters,
@@ -681,7 +681,7 @@ const videoBatchDuplicateIndex = (project: Pick<Project, 'generationTasks'>): Ma
     const keys = primary ? [primary] : [];
     const snapshot = task.videoJob?.snapshot;
     if (snapshot?.draft.prompt.trim() && !snapshot.previousTail && !snapshot.batchPredecessorTaskId) {
-      const usage = videoReferenceUsage(snapshot.draft.references, { ...snapshot.connection, slotRoles: snapshot.draft.referenceSlotRoles });
+      const usage = videoReferenceUsage(snapshot.draft.references, {...snapshot.connection, slotRoles: snapshot.draft.referenceSlotRoles });
       if (usage.some((reference, position) => reference.role !== snapshot.draft.references[position].role)) keys.push(snapshotRequestFingerprint(snapshot));
     }
     for (const key of keys) {
@@ -821,7 +821,7 @@ export const buildVideoBatchRows = (
       if (images.length !== cache.imageTasks.length || images.some((task, index) => task !== cache.imageTasks[index])) cache.imageTasks = images;
       cache.taskCollection = project.generationTasks;
     }
-    source = cache.selectSource({ ...project, generationTasks: cache.imageTasks });
+    source = cache.selectSource({...project, generationTasks: cache.imageTasks });
     cache.sourceProject = source;
     if (cache.assetCollection !== project.assets) { cache.assetCollection = project.assets; cache.assetIndex = new Map(project.assets.map((asset) => [asset.id, asset])); }
     if (cache.choiceSource !== source || cache.choicePlan !== plan) {
@@ -847,13 +847,13 @@ export const buildVideoBatchRows = (
     const duplicate = cache.duplicates.get(candidate.requestFingerprint);
     const prior = cache.associated.get(candidate);
     if (prior && prior.duplicate?.kind === duplicate?.kind && prior.duplicate?.taskId === duplicate?.taskId && prior.duplicate?.status === duplicate?.status) return prior;
-    const next = duplicate ? { ...candidate, duplicate } : candidate;
+    const next = duplicate ? {...candidate, duplicate } : candidate;
     cache.associated.set(candidate, next);
     return next;
   };
   const live = new Set<string>();
   const result = plan.segments.map((segment, originalIndex) => ({ segment, originalIndex }))
-    .sort((left, right) => left.segment.index - right.segment.index || left.originalIndex - right.originalIndex)
+   .sort((left, right) => left.segment.index - right.segment.index || left.originalIndex - right.originalIndex)
     .map(({ segment }) => {
       live.add(segment.id);
       const storyboard = segment.storyboardId ? storyboardsById.get(segment.storyboardId) : undefined;
@@ -874,8 +874,8 @@ export const buildVideoBatchRows = (
         zh && options.referenceOverrides?.[zh.id as VideoPromptChoiceKey], en && options.referenceOverrides?.[en.id as VideoPromptChoiceKey]], build) : build();
       const associatedZh = associate(row.zh), associatedEn = associate(row.en);
       if (associatedZh === row.zh && associatedEn === row.en) return row;
-      return cache ? rememberVideoRow(cache.rows, 'associated:'+segment.id, [row, associatedZh, associatedEn], () => ({ ...row, zh: associatedZh, en: associatedEn }))
-        : { ...row, zh: associatedZh, en: associatedEn };
+      return cache ? rememberVideoRow(cache.rows, 'associated:'+segment.id, [row, associatedZh, associatedEn], () => ({...row, zh: associatedZh, en: associatedEn }))
+        : {...row, zh: associatedZh, en: associatedEn };
     });
   if (cache) for (const key of cache.rows.keys()) if (!live.has(key.startsWith('associated:') ? key.slice(11) : key)) cache.rows.delete(key);
   return result;

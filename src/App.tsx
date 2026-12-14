@@ -602,6 +602,9 @@ import {
   sequencePlanSourceChanged,
   sliceMasterShotsForSegment,
   materializeAiSequenceSegments,
+  assertGeneratableSequenceStructure,
+  resizeSemanticSequenceSegment,
+  semanticCustomDurationReviewFingerprint,
   splitSequenceSegment,
   updateSequenceSegment,
 } from "./sequencePlan";
@@ -631,7 +634,7 @@ import {
 import type { StoryDurationEstimate } from "./services/llm";
 import type { StoryPacingContext } from "./storyPacing";
 import { createSequenceDurationEstimateSnapshot, readSequencePlanDurationEstimate, sequenceEstimateSourceFingerprint, type SourcedStoryDurationEstimate } from "./storyPacingEstimate";
-import { assertSequenceSegmentDurationContract, MAX_PLANNED_SEQUENCE_SEGMENT_DURATION_SEC, roundUpSequenceDurationToFullSegments } from "./sequenceDurationContract";
+import { MAX_PLANNED_SEQUENCE_SEGMENT_DURATION_SEC, roundUpSequenceDurationToFullSegments } from "./sequenceDurationContract";
 import { readProjectStoryDraft, storyDraftIdentity, withProjectStoryDraft, type StoryEditorDraft } from "./storyDraft";
 import { storyboardRequestApiIdentity, storyboardRequestSourceIdentity } from "./storyboardRequestIdentity";
 
@@ -667,7 +670,7 @@ const modelPromptInputForStoryboard = (
 ): ModelPromptPromptInput => {
   const source = buildOfficialSeedanceInput(project, board);
   return {
-    ...source,
+   ...source,
     targetId: format,
     boardSourceFingerprint: modelPromptBoardSourceFingerprint(project, board),
     entityId: board.id,
@@ -2947,7 +2950,10 @@ export default function App() {
       && loadedPlan.segments.length > 0
       && !loadedPlanMasterConfirmationIssue
       && !loadedPlanDirectorSettingsIssue
-      && loadedPlan.reviewConfirmedFingerprint === loadedPlanReviewFingerprint
+      && (
+        loadedPlan.reviewConfirmedFingerprint === loadedPlanReviewFingerprint
+        || loadedPlan.reviewConfirmedFingerprint === semanticCustomDurationReviewFingerprint(loadedPlan)
+      )
       && loadedPlan.fitStatus !== "insufficient"
       && (
         loadedPlan.fitStatus !== "compressed"
@@ -3607,7 +3613,8 @@ export default function App() {
     : "";
   const activeSequencePlanNeedsReview = Boolean(
     activeSequencePlan
-    && confirmedSequencePlanFingerprint !== activeSequencePlanReviewFingerprint,
+    && confirmedSequencePlanFingerprint !== activeSequencePlanReviewFingerprint
+    && confirmedSequencePlanFingerprint !== semanticCustomDurationReviewFingerprint(activeSequencePlan),
   );
   const activeSequencePlanIsInsufficient =
     activeSequencePlan?.fitStatus === "insufficient";
@@ -4154,8 +4161,25 @@ export default function App() {
   const editSequenceSegment = (
     segmentId: string,
     patch: Parameters<typeof updateSequenceSegment>[2],
-  ) => {
+  ): boolean => {
     const next = mutateActiveSequencePlan((plan) => {
+      if (patch.durationSec !== undefined && isSemanticSequencePlan(plan)) {
+        const previousFingerprint = sequencePlanReviewFingerprint(plan);
+        const reviewWasConfirmed = plan.reviewConfirmedFingerprint === previousFingerprint
+          || plan.reviewConfirmedFingerprint === semanticCustomDurationReviewFingerprint(plan);
+        const resized = resizeSemanticSequenceSegment(plan, segmentId, patch.durationSec);
+        const unchanged = resized.totalDurationSec === plan.totalDurationSec
+          && resized.segments.every((segment, position) => (
+            segment.durationSec === plan.segments[position]?.durationSec
+            && segment.globalStartSec === plan.segments[position]?.globalStartSec
+            && segment.status === plan.segments[position]?.status
+          ));
+        if (unchanged || !reviewWasConfirmed) return unchanged ? plan : resized;
+        return {
+         ...resized,
+          reviewConfirmedFingerprint: sequencePlanReviewFingerprint(resized),
+        };
+      }
       if (patch.durationSec !== undefined && plan.segmentationSource === "ai") {
         throw new Error("AI 已决定本段完整镜头边界和时长；如需改变分段，请返回全片规划重新请求 AI 分段。 ");
       }
@@ -4195,7 +4219,16 @@ export default function App() {
             stateRef.current.project.scenes,
           ).plan;
     });
-    if (next && patch.durationSec !== undefined) {
+    if (!next) return false;
+    if (patch.durationSec !== undefined && isSemanticSequencePlan(next)) {
+      const segment = next.segments.find((item) => item.id === segmentId);
+      if (segment) setDirectorDurationForSegment(segment);
+      if (next.reviewConfirmedFingerprint === sequencePlanReviewFingerprint(next)) {
+        setConfirmedSequencePlanFingerprint(next.reviewConfirmedFingerprint);
+      }
+      return true;
+    }
+    if (patch.durationSec !== undefined) {
       setTotalDuration(next.totalDurationSec);
       setTotalDurationTouched(true);
       setEstimateConfirmed(false);
@@ -4204,6 +4237,7 @@ export default function App() {
         return saved && current?.sourceFingerprint === saved.sourceFingerprint ? current : saved;
       });
     }
+    return true;
   };
 
   const splitActiveSequenceSegment = () => {
@@ -4309,8 +4343,8 @@ export default function App() {
         segmentDurationSec: plan.segmentDurationSec,
         rangeEntry: chosen[0].entryState,
         rangeExit: chosen[chosen.length - 1].exitState,
-        ...(plan.segments[selection.startIndex - 1] ? { previousExitState: plan.segments[selection.startIndex - 1].exitState } : {}),
-        ...(plan.segments[selection.startIndex + count] ? { nextEntryState: plan.segments[selection.startIndex + count].entryState } : {}),
+       ...(plan.segments[selection.startIndex - 1] ? { previousExitState: plan.segments[selection.startIndex - 1].exitState } : {}),
+       ...(plan.segments[selection.startIndex + count] ? { nextEntryState: plan.segments[selection.startIndex + count].entryState } : {}),
         segments: chosen.map((segment) => ({
           title: segment.title,
           content: segment.content,
@@ -4332,11 +4366,11 @@ export default function App() {
       const replaced = replaceSemanticSegmentSpan(
         live, selection.startIndex, count, drafts, drafts.map(() => createId("segment")),
       );
-      const savedPlan = { ...replaced, updatedAt: Date.now() };
+      const savedPlan = {...replaced, updatedAt: Date.now() };
       setState((current) => {
         const sequencePlans = current.project.sequencePlans.map((item) => item.id === planId ? savedPlan : item);
-        const project = { ...current.project, sequencePlans, updatedAt: savedPlan.updatedAt };
-        return { ...current, project: {
+        const project = {...current.project, sequencePlans, updatedAt: savedPlan.updatedAt };
+        return {...current, project: {
           ...project,
           storyboards: retargetSequenceStoryboards(project, savedPlan),
           generationTasks: retargetVideoTaskSegmentIndexes(project.generationTasks, savedPlan),
@@ -6745,7 +6779,7 @@ export default function App() {
       const managed = await desktopBridge()?.storeVideoReferenceImage?.({ dataUrl, fileName: file.name });
       const local = buildLocalReferenceAsset({ id: createId("asset"), fileName: file.name, dataUrl,
         mimeType: referenceImageMimeType(dataUrl), role: "composition" });
-      imported.push({ ...local, ...(managed || {}), dataUrl: managed ? undefined : dataUrl,
+      imported.push({...local,...(managed || {}), dataUrl: managed ? undefined : dataUrl,
         referenceRole: "general", referenceScope: "general", tags: [...local.tags, "自定义视频参考"], missing: false });
     }
     setState((current) => {
@@ -8980,10 +9014,10 @@ export default function App() {
         }
         const now = Date.now();
         let saved: Storyboard = {
-          ...qualified,
-          ...(sourceBoard.seedance25Output && format !== 'seedance' ? { seedance25Output: sourceBoard.seedance25Output } : {}),
-          ...(sourceBoard.modelPromptOutputs || qualified.modelPromptOutputs ? {
-            modelPromptOutputs: { ...sourceBoard.modelPromptOutputs, ...qualified.modelPromptOutputs },
+         ...qualified,
+         ...(sourceBoard.seedance25Output && format !== 'seedance' ? { seedance25Output: sourceBoard.seedance25Output } : {}),
+         ...(sourceBoard.modelPromptOutputs || qualified.modelPromptOutputs ? {
+            modelPromptOutputs: {...sourceBoard.modelPromptOutputs,...qualified.modelPromptOutputs },
           } : {}),
           updatedAt: now,
         };
@@ -9223,12 +9257,12 @@ export default function App() {
           : `第 ${segment.index} 段中文已通过校验，正在调用 API ${mode === "translate-english" ? "仅重试" : "生成"}英文版。`),
         maxOutputTokens: snapshot.settings.textApi.maxTokens,
         request: (systemPrompt, userPrompt, stage, transport) => requestTextModel(
-          withTextApiUsageContext(transport?.maxTokens !== undefined ? { ...requestTextApi, maxTokens: transport.maxTokens } : requestTextApi,
+          withTextApiUsageContext(transport?.maxTokens !== undefined ? {...requestTextApi, maxTokens: transport.maxTokens } : requestTextApi,
             {}, transport?.usageStage ?? stage),
           systemPrompt,
           userPrompt,
           operation.controller.signal,
-          { disableThinking: true, jsonObject: transport?.jsonObject, ...(stage !== "translate" && !transport?.textOnly && referenceImages.length ? { referenceImages } : {}) },
+          { disableThinking: true, jsonObject: transport?.jsonObject,...(stage !== "translate" && !transport?.textOnly && referenceImages.length ? { referenceImages } : {}) },
         ),
       });
       const refreshedChinesePrompt = refreshedOfficialBoard.officialPromptZh || "";
@@ -9450,7 +9484,7 @@ export default function App() {
     try {
       const savedMasterIssue = sequencePlanMasterStoryboardIssue(plan, stateRef.current.project.storyboards);
       if (savedMasterIssue) throw new Error(savedMasterIssue);
-      assertSequenceSegmentDurationContract(plan.segments, plan.totalDurationSec, plan.segmentDurationSec);
+      assertGeneratableSequenceStructure(plan);
       const alignment = prepareMasterAlignedSequencePlan(
         plan,
         stateRef.current.project.storyboards,
@@ -9485,7 +9519,7 @@ export default function App() {
       }
     } catch (error) {
       notify(
-        `AI 分段结构与母时间轴不一致：${error instanceof Error ? error.message : "请返回全片规划重新请求 AI 分段。"}`,
+        `${isSemanticSequencePlan(plan) ? "" : "AI 分段结构与母时间轴不一致："}${error instanceof Error ? error.message : "请返回全片规划重新请求 AI 分段。"}`,
         "error",
       );
       return;
@@ -9692,7 +9726,7 @@ export default function App() {
     try {
       const savedMasterIssue = sequencePlanMasterStoryboardIssue(sourcePlan, stateRef.current.project.storyboards);
       if (savedMasterIssue) throw new Error(savedMasterIssue);
-      assertSequenceSegmentDurationContract(sourcePlan.segments, sourcePlan.totalDurationSec, sourcePlan.segmentDurationSec);
+      assertGeneratableSequenceStructure(sourcePlan);
       const alignment = repairOnly ? { plan: sourcePlan, changedSegmentIds: [], adjustedBoundaryCount: 0 }
         : prepareMasterAlignedSequencePlan(sourcePlan, stateRef.current.project.storyboards, stateRef.current.project.scenes);
       if (alignment.changedSegmentIds.length) {
@@ -9720,7 +9754,7 @@ export default function App() {
       }
     } catch (error) {
       notify(
-        `AI 分段结构与母时间轴不一致：${error instanceof Error ? error.message : "请返回全片规划重新请求 AI 分段。"}`,
+        `${isSemanticSequencePlan(sourcePlan) ? "" : "AI 分段结构与母时间轴不一致："}${error instanceof Error ? error.message : "请返回全片规划重新请求 AI 分段。"}`,
         "error",
       );
       return;
@@ -10614,8 +10648,8 @@ export default function App() {
           onCustomVideoDraftChange={(draft) => setVideoDraftState((current) => {
             const owner = current.project.id === state.project.id ? current.project : current.projects.find((project) => project.id === state.project.id);
             if (!owner || JSON.stringify(owner.customVideoDraft) === JSON.stringify(draft)) return current;
-            const updated = { ...owner, customVideoDraft: draft, updatedAt: Date.now() };
-            return { ...current, project: current.project.id === owner.id ? updated : current.project,
+            const updated = {...owner, customVideoDraft: draft, updatedAt: Date.now() };
+            return {...current, project: current.project.id === owner.id ? updated : current.project,
               projects: current.projects.map((project) => project.id === owner.id ? updated : project) };
           })}
           onImportCustomVideoImages={handleCustomVideoImageFilesImport}
@@ -10734,7 +10768,7 @@ export default function App() {
       onKeyDownCapture={savingBeforeClose || restoringSnapshot || projectLoadingId || (!desktopStateReady && !desktopLoadError) ? (event) => { event.preventDefault(); event.stopPropagation(); } : undefined}
       style={{
         "--ui-font-scale": uiFontScalePercent / 100,
-        ...(!mobileLayout && appViewportFit.scale < 1 ? {
+       ...(!mobileLayout && appViewportFit.scale < 1 ? {
           zoom: appViewportFit.scale,
           width: appViewportFit.layoutWidth,
           height: appViewportFit.layoutHeight,
@@ -11793,7 +11827,7 @@ interface AppContext {
   editSequenceSegment: (
     segmentId: string,
     patch: Parameters<typeof updateSequenceSegment>[2],
-  ) => void;
+  ) => boolean;
   restoreActiveSequenceSegmentSourceContent: () => void;
   splitActiveSequenceSegment: () => void;
   mergeActiveSequenceSegment: () => void;
@@ -12940,6 +12974,9 @@ function SequencePlannerPanel(ctx: AppContext) {
   const isFirst = !activeSequenceSegment || activeSequenceSegment.index <= 1;
   const isLast = !activeSequenceSegment || activeSequenceSegment.index >= segmentCount;
   const aiBoundariesAreAuthoritative = activeSequencePlan?.segmentationSource === "ai";
+  const semanticSegmentDurationEditable = isSemanticSequencePlan(activeSequencePlan);
+  const planSegmentDurationDraftKey = `${activeSequencePlan?.id || ""}:${activeSequenceSegment?.id || ""}`;
+  const [planSegmentDurationDraft, setPlanSegmentDurationDraft] = useState<{ key: string; value: string } | null>(null);
   const planIssues = useMemo(() => activeSequencePlan && planningStage === "segmented"
     ? validateSequencePlan(activeSequencePlan, {
         requireMasterStoryboard: true,
@@ -13707,23 +13744,43 @@ function SequencePlannerPanel(ctx: AppContext) {
                 <input
                   aria-label="本段秒数"
                   type="number"
-                  min={0.01}
+                  min={semanticSegmentDurationEditable ? 1 : 0.01}
                   max={aiBoundariesAreAuthoritative ? MAX_PLANNED_SEQUENCE_SEGMENT_DURATION_SEC : MAX_SEQUENCE_SEGMENT_DURATION_SEC}
-                  step={0.01}
-                  value={activeSequenceSegment.durationSec}
-                  disabled={aiBoundariesAreAuthoritative}
-                  title={aiBoundariesAreAuthoritative ? "每段均使用规划时选定的固定秒数" : undefined}
-                  onChange={(event) =>
+                  step={semanticSegmentDurationEditable ? 0.5 : 0.01}
+                  value={semanticSegmentDurationEditable && planSegmentDurationDraft?.key === planSegmentDurationDraftKey
+                    ? planSegmentDurationDraft.value
+                    : activeSequenceSegment.durationSec}
+                  disabled={aiBoundariesAreAuthoritative && !semanticSegmentDurationEditable}
+                  title={semanticSegmentDurationEditable
+                    ? "自定义支持 1–300 秒，步进 0.5 秒。只改这一段，后面各段的全局时间随之平移。"
+                    : aiBoundariesAreAuthoritative ? "每段均使用规划时选定的固定秒数" : undefined}
+                  onFocus={() => {
+                    if (!semanticSegmentDurationEditable || !activeSequenceSegment) return;
+                    setPlanSegmentDurationDraft({ key: planSegmentDurationDraftKey, value: String(activeSequenceSegment.durationSec) });
+                  }}
+                  onChange={(event) => {
+                    if (semanticSegmentDurationEditable) {
+                      setPlanSegmentDurationDraft({ key: planSegmentDurationDraftKey, value: event.target.value });
+                      return;
+                    }
                     editSequenceSegment(activeSequenceSegment.id, {
                       durationSec: Math.max(0.01, Number(event.target.value) || 0.01),
-                    })
-                  }
+                    });
+                  }}
+                  onBlur={() => {
+                    if (!semanticSegmentDurationEditable || !activeSequenceSegment || planSegmentDurationDraft?.key !== planSegmentDurationDraftKey) return;
+                    const parsed = Number(planSegmentDurationDraft.value);
+                    if (parsed !== activeSequenceSegment.durationSec) {
+                      editSequenceSegment(activeSequenceSegment.id, { durationSec: parsed });
+                    }
+                    setPlanSegmentDurationDraft(null);
+                  }}
                 />
               </Field>
               {aiBoundariesAreAuthoritative && (
                 <div className="sequence-ai-boundary-note" role="status">
                   {usesSemanticPlanning
-                    ? activeSequenceSegment.boundaryReason || "AI 根据原剧情语义确定本段内容；镜头由后续单段导演生成。重新分段会另存新计划。"
+                    ? `${activeSequenceSegment.boundaryReason || "AI 根据原剧情语义确定本段内容；镜头由后续单段导演生成。重新分段会另存新计划。"} 本段秒数可单独填写 1–300 秒，步进 0.5 秒。`
                     : "AI 已根据完整剧情和全片母时间轴决定本段镜头边界与时长；如需重新切分，请返回全片规划重新请求 AI 分段。"}
                 </div>
               )}
@@ -14117,6 +14174,16 @@ function DirectorView(ctx: AppContext) {
   } = ctx;
   const generationPromptFormatLabel = promptFormatLabel(generationPromptFormat);
   const editingSequenceSegmentDuration = productionMode === "sequence" && sequenceSettingsOpen;
+  const currentSemanticSegmentDurationEditable = productionMode === "sequence"
+    && !sequenceSettingsOpen
+    && isSemanticSequencePlan(activeSequencePlan)
+    && Boolean(activeSequenceSegment);
+  const sequenceDurationLocked = productionMode === "sequence"
+    && !sequenceSettingsOpen
+    && !currentSemanticSegmentDurationEditable;
+  const segmentDurationDraftKey = `${activeSequencePlan?.id || ""}:${activeSequenceSegment?.id || ""}`;
+  const [segmentDurationDraft, setSegmentDurationDraft] = useState<{ key: string; value: string } | null>(null);
+  const segmentDurationDraftValue = segmentDurationDraft?.key === segmentDurationDraftKey ? segmentDurationDraft.value : "";
   const visibleDurationPreset = editingSequenceSegmentDuration
     ? planningSegmentDurationPreset
     : durationPreset;
@@ -15733,7 +15800,7 @@ function DirectorView(ctx: AppContext) {
            onClick={() => setPromptLanguage("en")}
          >English</button>
       </div>}
-      onCamera={(shotId, camera) => { if (!board) return; ctx.updateStoryboard(board.id, (current) => ({ ...current, shots: current.shots.map((shot) => shot.id === shotId ? { ...shot, camera } : shot) })); }}
+      onCamera={(shotId, camera) => { if (!board) return; ctx.updateStoryboard(board.id, (current) => ({...current, shots: current.shots.map((shot) => shot.id === shotId ? {...shot, camera } : shot) })); }}
       moreSettings={<div className="phone-more-panel">
         <label>时长<select value={durationPreset} onChange={(event) => setDurationPreset(event.target.value as DurationPreset)}><option value="5s">5秒</option><option value="10s">10秒</option><option value="15s">15秒</option><option value="custom">自定义</option></select></label>
         <label>镜数<button type="button" onClick={() => setShotMode(shotMode === "auto" ? "exact" : "auto")}>{shotMode === "auto" ? "AI 决定镜数" : `精确 ${shotCount} 镜`}</button></label>
@@ -16089,13 +16156,27 @@ function DirectorView(ctx: AppContext) {
                               type="button"
                               aria-pressed={visibleDurationPreset === item}
                               className={`segment ${visibleDurationPreset === item ? "active" : ""}`}
-                              disabled={productionMode === "sequence" && !sequenceSettingsOpen}
+                              disabled={sequenceDurationLocked}
                               onClick={() => {
                                 if (editingSequenceSegmentDuration) {
                                   if (planningSegmentDurationPreset !== item) {
                                     invalidateSequenceEstimate(false);
                                   }
                                   setPlanningSegmentDurationPreset(item);
+                                  return;
+                                }
+                                if (currentSemanticSegmentDurationEditable && activeSequenceSegment) {
+                                  const seconds = item === "5s" ? 5 : item === "10s" ? 10 : item === "15s" ? 15 : undefined;
+                                  if (seconds === undefined) {
+                                    setDurationPreset("custom");
+                                    setSegmentDurationDraft(null);
+                                    return;
+                                  }
+                                  if (ctx.editSequenceSegment(activeSequenceSegment.id, { durationSec: seconds })) {
+                                    setDurationPreset(item);
+                                    setCustomDuration(seconds);
+                                    setSegmentDurationDraft(null);
+                                  }
                                   return;
                                 }
                                 setDurationPreset(item);
@@ -16131,9 +16212,19 @@ function DirectorView(ctx: AppContext) {
                             ? MAX_PLANNED_SEQUENCE_SEGMENT_DURATION_SEC
                             : 300}
                           step={0.5}
-                          value={activeDuration}
-                          disabled={productionMode === "sequence" && !sequenceSettingsOpen}
+                          value={currentSemanticSegmentDurationEditable && segmentDurationDraft?.key === segmentDurationDraftKey
+                            ? segmentDurationDraftValue
+                            : activeDuration}
+                          disabled={sequenceDurationLocked}
+                          onFocus={() => {
+                            if (!currentSemanticSegmentDurationEditable) return;
+                            setSegmentDurationDraft({ key: segmentDurationDraftKey, value: String(activeDuration) });
+                          }}
                           onChange={(event) => {
+                            if (currentSemanticSegmentDurationEditable) {
+                              setSegmentDurationDraft({ key: segmentDurationDraftKey, value: event.target.value });
+                              return;
+                            }
                             const nextDuration = Math.max(
                               1,
                               Math.min(
@@ -16151,6 +16242,18 @@ function DirectorView(ctx: AppContext) {
                             }
                             setCustomDuration(nextDuration);
                             setDurationPreset("custom");
+                          }}
+                          onBlur={() => {
+                            if (!currentSemanticSegmentDurationEditable || !activeSequenceSegment || segmentDurationDraft?.key !== segmentDurationDraftKey) return;
+                            const parsed = Number(segmentDurationDraft.value);
+                            if (parsed === activeSequenceSegment.durationSec) {
+                              setSegmentDurationDraft(null);
+                              return;
+                            }
+                            if (ctx.editSequenceSegment(activeSequenceSegment.id, { durationSec: parsed })) {
+                              setDurationPreset("custom");
+                            }
+                            setSegmentDurationDraft(null);
                           }}
                         />
                       </Field>
@@ -16650,6 +16753,9 @@ function DirectorView(ctx: AppContext) {
                           第 {activeSequenceSegment.index} 段 · {generationPromptFormatLabel} · {sequenceSegmentPromptStatusLabel(activeSequenceSegment, activeSequencePromptAction?.action || "generate-storyboard", generationPromptFormat)}
                         </Badge>
                         {activeSequenceHandoff && <span aria-label="本段文本衔接状态" title={activeSequenceHandoff.issue}>{activeSequenceHandoff.label}</span>}
+                        {directorResultStoryboard.durationSec !== activeSequenceSegment.durationSec && (
+                          <span>已保存提示词仍按 {directorResultStoryboard.durationSec} 秒书写。重新生成本段后，才会按 {activeSequenceSegment.durationSec} 秒重排。</span>
+                        )}
                         {activeSequenceSegment.index > 1 && <details className="sequence-text-handoff-details">
                           <summary>查看文字衔接依据 · 无需视频或尾帧</summary>
                           <p>{generationPromptFormat === "seedance" ? "上段末尾约1–2秒提供衔接依据。本段首镜默认在0.00–0.50秒接续末端动作，最晚在0.80秒进入本段内容。" : "上段末镜提供开场时的人物位置、道具状态和动作进度。H3 从本段第 0 秒接着演，已完成的动作保留结果，进行中的动作从当前进度继续。"}</p>
@@ -18990,7 +19096,7 @@ function ImageWorkbenchView(ctx: AppContext) {
     if (nextIds.length === selectedReferenceAssetIds.length) return;
     patchActiveImageGenerationLane({
       selectedReferenceAssetIds: nextIds,
-      ...(nextIds.length ? {} : { referencePreview: "", useReferenceImage: false }),
+     ...(nextIds.length ? {} : { referencePreview: "", useReferenceImage: false }),
     });
   }, [selectableReferenceAssets, selectedReferenceAssetIds]);
   const variantOptions = IMAGE_VARIANT_OPTIONS[
@@ -19349,7 +19455,7 @@ function ImageWorkbenchView(ctx: AppContext) {
     clearImageGenerationOutputs();
     if (assetKind === "character") {
       updateCharacterDossier({
-        ...characterDossierRef.current,
+       ...characterDossierRef.current,
         confirmedFields: [],
         fieldSources: {},
         updatedAt: Date.now(),
@@ -19370,7 +19476,7 @@ function ImageWorkbenchView(ctx: AppContext) {
       const character = nextEntity as Character;
       character.negativeContinuity = "";
       character.dossier = {
-        ...characterDossierRef.current,
+       ...characterDossierRef.current,
         confirmedFields: [],
         fieldSources: {},
         updatedAt: Date.now(),
@@ -20489,7 +20595,7 @@ function ImageWorkbenchView(ctx: AppContext) {
       resolution: requestedOutputSize.resolutionPlan?.tier,
     };
     const landscapeFields = requestedAssetKind === "location" && requestedImageVariant === "landscape" && requestedEntityId
-      ? { ...requestedAssetForm, scenePropStates: landscapePropStates(
+      ? {...requestedAssetForm, scenePropStates: landscapePropStates(
         state.project.scenes.filter((scene) => scene.locationId === requestedEntityId || scene.locationIds?.includes(requestedEntityId)),
         state.project.props,
       ) }
@@ -20725,7 +20831,7 @@ function ImageWorkbenchView(ctx: AppContext) {
               sizeOverride: requestedOutputSize.sizeOverride,
               resolutionPlan: requestedOutputSize.resolutionPlan,
               onRemoteTaskId: recordRunningHubImageTaskId(setBackgroundState, getCurrentState, requestedProjectId, task),
-              ...(referenceImages.length ? {
+             ...(referenceImages.length ? {
                 referenceImages,
                 primaryReferenceImageCount: referenceImages.length,
               } : {}),
@@ -21044,7 +21150,7 @@ function ImageWorkbenchView(ctx: AppContext) {
         });
         assertImagePlanningCurrent();
         projectContext = {
-          ...projectContext,
+         ...projectContext,
           visibleCharacterNamesByShotId: visibleCharacters.visibleCharacterNamesByShotId,
         };
       }
@@ -22415,16 +22521,16 @@ function AssetsView(ctx: AppContext) {
           ? state.project.props
           : [];
   const assetFilterEntities = [
-    ...state.project.characters
-      .filter((character) => !character.dossier?.archivedIntoCharacterId)
-      .map((entity) => ({ kind: "character" as const, id: entity.id, label: characterVariantDisplayName(entity) || entity.name })),
-    ...state.project.locations.map((entity) => ({ kind: "location" as const, id: entity.id, label: entity.name })),
-    ...state.project.props.map((entity) => ({ kind: "prop" as const, id: entity.id, label: entity.name })),
+   ...state.project.characters
+     .filter((character) => !character.dossier?.archivedIntoCharacterId)
+     .map((entity) => ({ kind: "character" as const, id: entity.id, label: characterVariantDisplayName(entity) || entity.name })),
+   ...state.project.locations.map((entity) => ({ kind: "location" as const, id: entity.id, label: entity.name })),
+   ...state.project.props.map((entity) => ({ kind: "prop" as const, id: entity.id, label: entity.name })),
   ];
   const legacyEntityAssetIds = new Set([
-    ...state.project.characters.flatMap((entity) => entity.assetIds),
-    ...state.project.locations.flatMap((entity) => entity.assetIds),
-    ...state.project.props.flatMap((entity) => entity.assetIds),
+   ...state.project.characters.flatMap((entity) => entity.assetIds),
+   ...state.project.locations.flatMap((entity) => entity.assetIds),
+   ...state.project.props.flatMap((entity) => entity.assetIds),
   ]);
   useEffect(() => {
     const defaultRole: NonNullable<ReferenceAsset["referenceRole"]> =
@@ -22597,12 +22703,12 @@ function AssetsView(ctx: AppContext) {
         requestedProjectId,
         (project) => ({
           ...project,
-          assets: [...created, ...derivedAll, ...project.assets],
+          assets: [...created,...derivedAll,...project.assets],
           characters:
             uploadKind === "character" && uploadEntityId
               ? project.characters.map((item) =>
                   item.id === uploadEntityId
-                    ? { ...item, assetIds: [...ids, ...item.assetIds.filter((id) => !ids.includes(id))] }
+                    ? {...item, assetIds: [...ids,...item.assetIds.filter((id) => !ids.includes(id))] }
                     : item,
                 )
               : project.characters,
@@ -22610,7 +22716,7 @@ function AssetsView(ctx: AppContext) {
             uploadKind === "location" && uploadEntityId
               ? project.locations.map((item) =>
                   item.id === uploadEntityId
-                    ? { ...item, assetIds: [...ids, ...item.assetIds.filter((id) => !ids.includes(id))] }
+                    ? {...item, assetIds: [...ids,...item.assetIds.filter((id) => !ids.includes(id))] }
                     : item,
                 )
               : project.locations,
@@ -22618,7 +22724,7 @@ function AssetsView(ctx: AppContext) {
             uploadKind === "prop" && uploadEntityId
               ? project.props.map((item) =>
                   item.id === uploadEntityId
-                    ? { ...item, assetIds: [...ids, ...item.assetIds.filter((id) => !ids.includes(id))] }
+                    ? {...item, assetIds: [...ids,...item.assetIds.filter((id) => !ids.includes(id))] }
                     : item,
                 )
               : project.props,

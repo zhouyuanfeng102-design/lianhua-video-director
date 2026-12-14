@@ -28,7 +28,7 @@ export const LANDSCAPE_IMAGE_NEGATIVE_PROMPT = 'people, characters, crowd, human
 export const landscapePropStates = (scenes: readonly Scene[], props: readonly Prop[], mentionedInShot?: (prop: Prop) => boolean): string => {
   const ids = new Set(scenes.flatMap((scene) => scene.propIds || []));
   return props.filter((prop) => prop.stateRules?.trim() && (ids.has(prop.id) || mentionedInShot?.(prop)))
-    .map((prop) => `${prop.name}：${prop.stateRules}`).join('\n');
+   .map((prop) => `${prop.name}：${prop.stateRules}`).join('\n');
 };
 
 /** Mixed original notes remain data, not direct positive scene instructions.
@@ -43,7 +43,7 @@ export const buildLandscapeImageSource = (fields: Readonly<Record<string, string
     fixedProps: fields.fixedProps || '',
     anchor: fields.anchor || '',
     style: fields.style || '',
-    ...(fields.scenePropStates ? { scenePropStates: fields.scenePropStates } : {}),
+   ...(fields.scenePropStates ? { scenePropStates: fields.scenePropStates } : {}),
   };
   return [
     LANDSCAPE_IMAGE_DIRECTION,

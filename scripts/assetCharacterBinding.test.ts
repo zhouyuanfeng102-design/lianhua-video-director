@@ -132,8 +132,8 @@ test('没有资产人物编号的图不会因为槽位安到别人身上', () =>
   const project = fixture();
   const selected = addVideoDraftAssets(draftFor(project), ['free'], project.assets);
   selected.references = selected.references.map((reference) => reference.assetId === 'free'
-    ? { ...reference, role: 'character', characterIds: ['b'] } : reference);
-  const result = prepareVideoH3ReferenceDraft(project, selected, { backend: 'api', api: { ...api, provider: 'runninghub' } });
+    ? {...reference, role: 'character', characterIds: ['b'] } : reference);
+  const result = prepareVideoH3ReferenceDraft(project, selected, { backend: 'api', api: {...api, provider: 'runninghub' } });
   assert.notEqual(result.characterStates.find((person) => person.characterId === 'b')?.status, 'bound');
   assert.equal((result.characterStates.find((person) => person.characterId === 'b')?.slots || []).length, 0);
 });
@@ -141,7 +141,7 @@ test('没有资产人物编号的图不会因为槽位安到别人身上', () =>
 test('身份句已在该镜前面且图片已有人物编号时直接关联，不等图片量', () => {
   const project = bindAssetCharacter(fixture(), 'frame', 'b');
   const selected = addVideoDraftAssets(draftFor(project), ['frame'], project.assets);
-  const bare: VideoTaskApiConfig = { ...api, provider: 'runninghub' };
+  const bare: VideoTaskApiConfig = {...api, provider: 'runninghub' };
   const result = prepareVideoH3ReferenceDraft(project, selected, { backend: 'api', api: bare });
   assert.equal(result.characterStates.find((person) => person.characterId === 'b')?.status, 'selected');
   assert.deepEqual(result.characterStates.find((person) => person.characterId === 'b')?.slots, [1]);

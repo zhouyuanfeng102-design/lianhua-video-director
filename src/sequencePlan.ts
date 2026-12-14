@@ -4,10 +4,12 @@ import type {
   VideoSequencePlan,
   VideoShot,
 } from './types';
+import { assertSequenceSegmentDurationContract } from './sequenceDurationContract';
 import {
   extractStoryBeats,
   hasAiSequenceShotLinks,
   MAX_SEQUENCE_SEGMENT_DURATION_SEC,
+  validateSequencePlan,
 } from './storySegmentation';
 import type { StoryBeat } from './storySegmentation';
 import {
@@ -16,7 +18,7 @@ import {
   retimeMasterShotPrompt,
 } from './masterTimeline';
 import { stripDialogueTurns } from './semanticEvents';
-import { isSemanticSequencePlan, semanticSequenceSourceFingerprint, validateSemanticSequencePlan } from './semanticSequencePlan';
+import { isSemanticSequencePlan, requireCustomSegmentDuration, semanticSequenceSourceFingerprint, validateSemanticSequencePlan } from './semanticSequencePlan';
 import type { SemanticSequenceResponseSegment } from './semanticSequencePlan';
 
 const SECOND_PRECISION = 100;
@@ -78,6 +80,59 @@ export const legacySequencePlanReviewFingerprint = (plan: VideoSequencePlan): st
 /** Stable review identity shared by the UI and startup migrations. */
 export const sequencePlanReviewFingerprint = (plan: VideoSequencePlan): string =>
   buildSequencePlanReviewFingerprint(plan, true, true);
+
+/** Review identity with every semantic segment put back on the planning grid.
+ * A confirmed plan can change one segment's seconds without a new full-plan
+ * review. Story text, boundaries and the grid length still change this value. */
+export const semanticCustomDurationReviewFingerprint = (plan: VideoSequencePlan): string => {
+  if (!isSemanticSequencePlan(plan)) return sequencePlanReviewFingerprint(plan);
+  const grid = plan.segmentDurationSec;
+  if (!plan.segments.some((segment) => segment.durationSec !== grid)) {
+    return sequencePlanReviewFingerprint(plan);
+  }
+  let cursor = 0;
+  const segments = plan.segments.map((segment, position) => {
+    const globalStartSec = roundSeconds(cursor);
+    const globalEndSec = roundSeconds(globalStartSec + grid);
+    cursor = globalEndSec;
+    return {
+      ...segment,
+      index: position + 1,
+      durationSec: grid,
+      globalStartSec,
+      globalEndSec,
+    };
+  });
+  return sequencePlanReviewFingerprint({
+    ...plan,
+    totalDurationSec: roundSeconds(cursor),
+    segments,
+  });
+};
+
+/** Keep a duration-only edit inside an already confirmed semantic plan. */
+export const confirmSemanticCustomDurationReview = (plan: VideoSequencePlan): VideoSequencePlan => {
+  if (!isSemanticSequencePlan(plan) || !plan.reviewConfirmedFingerprint) return plan;
+  const current = sequencePlanReviewFingerprint(plan);
+  if (plan.reviewConfirmedFingerprint === current) return plan;
+  if (plan.reviewConfirmedFingerprint !== semanticCustomDurationReviewFingerprint(plan)) return plan;
+  return {...plan, reviewConfirmedFingerprint: current };
+};
+
+/** Semantic segments may use their own seconds. Legacy plans stay on the
+ * fixed grid that their master timeline was cut with. */
+export const assertGeneratableSequenceStructure = (plan: VideoSequencePlan): void => {
+  if (isSemanticSequencePlan(plan)) {
+    const issue = validateSequencePlan(plan)[0];
+    if (issue) throw new Error(issue);
+    return;
+  }
+  assertSequenceSegmentDurationContract(
+    plan.segments,
+    plan.totalDurationSec,
+    plan.segmentDurationSec,
+  );
+};
 
 export interface MasterShotSlice {
   sourceShotIds: string[];
@@ -1502,23 +1557,28 @@ export const validateAndNormalizeSequencePlan = (
 
   if (isSemanticSequencePlan(input)) {
     const segmentDurationSec = roundSeconds(input.segmentDurationSec);
+    let cursor = 0;
     const segments = input.segments.map((source, position) => {
       const segment = cloneSegment(source, position);
-      if (!Number.isFinite(segment.durationSec) || Math.abs(segment.durationSec - segmentDurationSec) > EPSILON) {
-        throw new Error(`第 ${position + 1} 段必须保持所选 ${segmentDurationSec} 秒；需要增减段数时，请由 AI 重新规划语义分段。`);
+      if (!Number.isFinite(segment.durationSec) || segment.durationSec <= 0) {
+        throw new Error(`第 ${position + 1} 段时长必须大于 0 秒`);
       }
+      const durationSec = roundSeconds(segment.durationSec);
+      const globalStartSec = roundSeconds(cursor);
+      const globalEndSec = roundSeconds(globalStartSec + durationSec);
+      cursor = globalEndSec;
       return {
         ...segment,
         index: position + 1,
-        durationSec: segmentDurationSec,
-        globalStartSec: roundSeconds(position * segmentDurationSec),
-        globalEndSec: roundSeconds((position + 1) * segmentDurationSec),
+        durationSec,
+        globalStartSec,
+        globalEndSec,
       };
     });
     const normalized: VideoSequencePlan = {
       ...input,
       segmentDurationSec,
-      totalDurationSec: roundSeconds(segments.length * segmentDurationSec),
+      totalDurationSec: roundSeconds(cursor),
       ...(input.semanticPlanningSnapshot !== undefined
         ? { semanticPlanningSnapshot: structuredClone(input.semanticPlanningSnapshot) }
         : {}),
@@ -1634,6 +1694,37 @@ const valuesEqual = (left: unknown, right: unknown): boolean => (
     : left === right
 );
 
+/** Change one semantic segment's seconds. Later segments keep their own
+ * length and story; only their global clock moves. Saved prompts stay put. */
+export const resizeSemanticSequenceSegment = (
+  input: VideoSequencePlan,
+  segmentId: string,
+  durationSec: number,
+): VideoSequencePlan => {
+  if (!isSemanticSequencePlan(input)) throw new Error('只有语义分段可以单独调整当前段时长。');
+  const nextDuration = requireCustomSegmentDuration(durationSec);
+  const plan = validateAndNormalizeSequencePlan(input);
+  const index = segmentIndexById(plan, segmentId);
+  if (plan.segments[index].durationSec === nextDuration) return plan;
+  const segments = plan.segments.map((segment, position) => {
+    if (position !== index) return segment;
+    const { failureReason: _ignored,...rest } = segment;
+    return {...rest, durationSec: nextDuration, status: 'stale' as const };
+  });
+  let cursor = 0;
+  const timed = segments.map((segment, position) => {
+    const globalStartSec = roundSeconds(cursor);
+    const globalEndSec = roundSeconds(globalStartSec + segment.durationSec);
+    cursor = globalEndSec;
+    return {...segment, index: position + 1, globalStartSec, globalEndSec };
+  });
+  return validateAndNormalizeSequencePlan({
+    ...plan,
+    totalDurationSec: roundSeconds(cursor),
+    segments: timed,
+  });
+};
+
 /**
  * Apply a user edit by segment ID. An explicit edit is allowed on a locked
  * segment, but its lock is retained so batch generation still cannot replace it.
@@ -1669,6 +1760,9 @@ export const updateSequenceSegment = (
       }
       normalizedValue = roundSeconds(value);
       if (normalizedValue <= 0) throw new Error('durationSec 精确到 0.01 秒后必须大于 0');
+      if (isSemanticSequencePlan(plan) && normalizedValue !== target.durationSec) {
+        throw new Error(`第 ${index + 1} 段必须保持所选 ${plan.segmentDurationSec} 秒；单段秒数请用单独的时长调整。`);
+      }
     } else {
       if (typeof value !== 'string') throw new Error(`${key} 必须是字符串`);
       normalizedValue = value;
@@ -1976,10 +2070,10 @@ export const replaceSemanticSegmentSpan = (
     throw new Error('新视频段 ID 无效');
   }
   if (freshIds.some((id) => plan.segments.some((segment) => segment.id === id))) throw new Error('新视频段 ID 与现有段重复');
-  const anchored = drafts.map((draft) => ({ ...draft, semanticSource: structuredClone(draft.semanticSource) }));
-  anchored[0] = { ...anchored[0], entryState: removed[0].entryState };
-  anchored[anchored.length - 1] = { ...anchored[anchored.length - 1], exitState: removed[removed.length - 1].exitState };
-  if (anchored.length === 2) anchored[1] = { ...anchored[1], entryState: anchored[0].exitState };
+  const anchored = drafts.map((draft) => ({...draft, semanticSource: structuredClone(draft.semanticSource) }));
+  anchored[0] = {...anchored[0], entryState: removed[0].entryState };
+  anchored[anchored.length - 1] = {...anchored[anchored.length - 1], exitState: removed[removed.length - 1].exitState };
+  if (anchored.length === 2) anchored[1] = {...anchored[1], entryState: anchored[0].exitState };
   const created: VideoSegment[] = anchored.map((draft, index) => ({
     id: freshIds[index],
     index: 1,
@@ -2000,13 +2094,13 @@ export const replaceSemanticSegmentSpan = (
     continuityPack: draft.continuityPack,
     status: 'planned',
   }));
-  plan.segments.splice(startIndex, removeCount, ...created);
+  plan.segments.splice(startIndex, removeCount,...created);
   const totalDurationSec = roundSeconds(plan.segments.length * plan.segmentDurationSec);
   plan.totalDurationSec = totalDurationSec;
   if (plan.durationMode === 'fixed') {
     plan.requestedTotalDurationSec = totalDurationSec;
     if (plan.semanticPlanningSnapshot) {
-      plan.semanticPlanningSnapshot = { ...plan.semanticPlanningSnapshot, requestedTotalDurationSec: totalDurationSec };
+      plan.semanticPlanningSnapshot = {...plan.semanticPlanningSnapshot, requestedTotalDurationSec: totalDurationSec };
     }
   }
   return validateAndNormalizeSequencePlan(plan);

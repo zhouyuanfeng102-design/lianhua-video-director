@@ -139,7 +139,7 @@ export const adoptedVideoExpressionForBoard = (
   board: Pick<Storyboard, 'shots' | 'sceneStaging'>,
   options: { includeSceneStaging?: boolean } = {},
 ) => ({
-  ...(options.includeSceneStaging !== false && board.sceneStaging?.length
+ ...(options.includeSceneStaging !== false && board.sceneStaging?.length
     ? { sceneStaging: structuredClone(board.sceneStaging) } : {}),
   adoptedVisualExpression: board.shots.map(({ id, index, camera, lighting }) => ({
     shotId: id, shotIndex: index, camera, lighting,

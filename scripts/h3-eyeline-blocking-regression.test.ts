@@ -42,9 +42,9 @@ const fixedCamera = [
   '固定近中景，从玉小刚肩旁稍偏侧拍，小舞停在数步外看向他的脸，玉小刚肩缘留在画面左侧',
 ];
 const fixedCanonical = canonical(fixedCamera)
-  .replace('小舞停下并笑开', '小舞认出玉小刚后停下并笑开')
-  .replace('两人停在离玉小刚数步的路上，槐树与玉小刚在前方', '小舞停在玉小刚数步外，宁荣荣仍在她侧后半步')
-  .replace('小舞面朝玉小刚，目光落在他身上；宁荣荣随小舞停下',
+ .replace('小舞停下并笑开', '小舞认出玉小刚后停下并笑开')
+ .replace('两人停在离玉小刚数步的路上，槐树与玉小刚在前方', '小舞停在玉小刚数步外，宁荣荣仍在她侧后半步')
+ .replace('小舞面朝玉小刚，目光落在他身上；宁荣荣随小舞停下',
     '小舞面朝玉小刚，目光落在他身上；宁荣荣在小舞侧后半步停下');
 const shotThreeStaging = '小舞停在数步外，目光落在玉小刚脸上。宁荣荣在小舞侧后半步停下，视线留在小舞身上。';
 
@@ -157,7 +157,7 @@ const converter: ConverterPreset = {
 const stages: string[] = [];
 const result = await regenerateSequenceReferencePrompt({
   board: {
-    ...board,
+   ...board,
     sequencePlanId: plan.id,
     segmentId: currentSegment.id,
     segmentIndex: 1,
@@ -225,10 +225,10 @@ const result = await regenerateSequenceReferencePrompt({
     assert.ok(translation.slots.some(({ sourceText }) => sourceText.includes('视线留在')));
     return JSON.stringify({
       slots: translation.slots.map((slot) => ({ id: slot.id, text: slot.sourceText
-        .replace('从玉小刚肩旁稍偏侧拍', 'filmed slightly to the side from over Yu Xiaogang’s shoulder')
-        .replace('小舞停在数步外，目光落在玉小刚脸上', 'Xiao Wu stops several steps away, looking at Yu Xiaogang’s face')
-        .replace('宁荣荣在小舞侧后半步停下，视线留在小舞身上', 'Ning Rongrong stops half a step behind Xiao Wu and keeps her eyes on Xiao Wu')
-        .replace('视线留在', 'keeps her eyes on ') })),
+       .replace('从玉小刚肩旁稍偏侧拍', 'filmed slightly to the side from over Yu Xiaogang’s shoulder')
+       .replace('小舞停在数步外，目光落在玉小刚脸上', 'Xiao Wu stops several steps away, looking at Yu Xiaogang’s face')
+       .replace('宁荣荣在小舞侧后半步停下，视线留在小舞身上', 'Ning Rongrong stops half a step behind Xiao Wu and keeps her eyes on Xiao Wu')
+       .replace('视线留在', 'keeps her eyes on ') })),
     });
   },
 });

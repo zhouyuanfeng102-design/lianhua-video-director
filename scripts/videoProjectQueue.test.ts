@@ -36,7 +36,7 @@ const webTask = (id: string, projectId: string, phase: 'post-started' | 'acknowl
   },
 });
 const apiPostStarted = webTask('api-boundary', 'project', 'post-started');
-apiPostStarted.videoJob!.snapshot.connection.api = { ...webApi(), provider: 'generic', endpoint: 'https://api.queue-fixture.test/generate' };
+apiPostStarted.videoJob!.snapshot.connection.api = {...webApi(), provider: 'generic', endpoint: 'https://api.queue-fixture.test/generate' };
 assert.equal(videoTaskLacksWebRemoteId(webTask('web-boundary', 'project', 'post-started')), true);
 assert.equal(videoTaskOccupiesGenerationSlot(webTask('web-boundary', 'project', 'post-started')), false);
 assert.equal(videoTaskHasUnresolvedSubmission(webTask('web-boundary', 'project', 'post-started')), true);
@@ -49,7 +49,7 @@ const harness = (tasks: VideoGenerationTask[], extraProjects: Project[] = []) =>
   const projectId = holder.state.project.id;
   for (const task of tasks) if (task.videoJob) task.videoJob.snapshot.projectId = projectId;
   holder.state.project.generationTasks = tasks;
-  holder.state.projects = [holder.state.project, ...extraProjects];
+  holder.state.projects = [holder.state.project,...extraProjects];
   const urls: string[] = [];
   const desktop: VideoGenerationDesktop = {
     videoRequest: async () => { throw new Error('ordinary API is not used'); },
@@ -87,7 +87,7 @@ const harness = (tasks: VideoGenerationTask[], extraProjects: Project[] = []) =>
 
 const foreignProject = (task: VideoGenerationTask): Project => {
   const initial = createInitialState();
-  return { ...initial.project, id: task.videoJob!.snapshot.projectId, name: '其他项目', generationTasks: [task], assets: [] };
+  return {...initial.project, id: task.videoJob!.snapshot.projectId, name: '其他项目', generationTasks: [task], assets: [] };
 };
 
 const waiting = webTask('segment-2', createInitialState().project.id, 'post-started');

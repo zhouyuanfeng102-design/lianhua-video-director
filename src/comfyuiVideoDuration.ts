@@ -71,4 +71,4 @@ export const mergeComfyVideoDurationBinding = (
   parameters: Record<string, ComfyVideoInputBinding> | undefined,
   inferred: ComfyVideoInputBinding | undefined,
 ): Record<string, ComfyVideoInputBinding> => inferred && !Object.prototype.hasOwnProperty.call(parameters || {}, 'duration')
-  ? { ...parameters, duration: inferred } : parameters || {};
+  ? {...parameters, duration: inferred } : parameters || {};

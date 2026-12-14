@@ -406,14 +406,14 @@ export const retargetVideoTaskSegmentIndexes = (
     const predecessorIndex = tail ? indexById.get(tail.predecessorSegmentId) : undefined;
     const adjacent = predecessorIndex != null && segmentIndex === predecessorIndex + 1;
     const previousTail = tail ? {
-      ...tail, segmentIndex, predecessorSegmentIndex: adjacent ? predecessorIndex! : segmentIndex - 1,
+     ...tail, segmentIndex, predecessorSegmentIndex: adjacent ? predecessorIndex! : segmentIndex - 1,
     } : undefined;
     return {
-      ...task, segmentIndex,
-      ...(snapshot ? { videoJob: { ...task.videoJob!, snapshot: {
-        ...snapshot,
-        ...(previousTail ? { previousTail } : {}),
-        draft: { ...snapshot.draft, ...(source ? { source: { ...source, segmentIndex } } : {}) },
+     ...task, segmentIndex,
+     ...(snapshot ? { videoJob: {...task.videoJob!, snapshot: {
+       ...snapshot,
+       ...(previousTail ? { previousTail } : {}),
+        draft: {...snapshot.draft,...(source ? { source: {...source, segmentIndex } } : {}) },
       } } } : {}),
     };
   });

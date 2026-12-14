@@ -88,7 +88,7 @@ export function VideoGenerationSettings({ settings, onChange, getCurrentSettings
   useEffect(() => { if (comfy.promptPath && comfy.promptPath !== '/prompt') setPathMode('custom'); }, [comfy.promptPath]);
   const patchApi = (patch: Partial<VideoTaskApiConfig>) => update((current) => {
     const next = patch.provider === 'minimax_h3' && current.videoTaskApi.provider !== 'minimax_h3'
-      ? { ...defaultMiniMaxH3VideoApi, ...patch } : { ...current.videoTaskApi, ...patch };
+      ? {...defaultMiniMaxH3VideoApi,...patch } : {...current.videoTaskApi,...patch };
     if (!Object.prototype.hasOwnProperty.call(patch, 'parameterCapabilities')
       && (['provider', 'baseUrl', 'endpoint', 'statusEndpointTemplate', 'apiKey', 'authHeader', 'authScheme'] as const)
         .some((key) => Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== current.videoTaskApi[key])) delete next.parameterCapabilities;
@@ -177,17 +177,17 @@ export function VideoGenerationSettings({ settings, onChange, getCurrentSettings
   const changeApiProtocol = (provider: VideoTaskApiConfig['provider']) => {
     if (provider === 'runninghub') applyRunningHubPreset();
     else if (provider === 'rhtv_web') addRhTvProfile();
-    else if (provider === 'minimax_h3') patchApi({ ...defaultMiniMaxH3VideoApi, apiKey: api.apiKey });
-    else if (provider === 'minimax') patchApi({ ...defaultMiniMaxVideoApi, apiKey: api.apiKey });
+    else if (provider === 'minimax_h3') patchApi({...defaultMiniMaxH3VideoApi, apiKey: api.apiKey });
+    else if (provider === 'minimax') patchApi({...defaultMiniMaxVideoApi, apiKey: api.apiKey });
     else if (api.provider === 'minimax_h3') patchApi({ provider, baseUrl: '', endpoint: '', statusEndpointTemplate: '', imageUploadEndpoint: '', videoUploadEndpoint: '', requestTemplate: '', fileEndpointTemplate: '', cancelEndpointTemplate: '', model: '' });
     else patchApi(api.provider === 'rhtv_web' ? { provider, baseUrl: '', endpoint: '', statusEndpointTemplate: '', imageUploadEndpoint: '', cancelEndpointTemplate: '' } : { provider });
   };
   const changeApiAddress = (baseUrl: string) => {
     const config = currentSettings().videoTaskApi;
-    const automatic = genericVideoApiEndpoints({ ...config, baseUrl: genericVideoApiBaseUrl(config), endpoint: '', statusEndpointTemplate: '' });
+    const automatic = genericVideoApiEndpoints({...config, baseUrl: genericVideoApiBaseUrl(config), endpoint: '', statusEndpointTemplate: '' });
     patchApi({ baseUrl,
-      ...(config.endpoint && config.endpoint === automatic.submit ? { endpoint: '' } : {}),
-      ...(config.statusEndpointTemplate && config.statusEndpointTemplate === automatic.status ? { statusEndpointTemplate: '' } : {}),
+     ...(config.endpoint && config.endpoint === automatic.submit ? { endpoint: '' } : {}),
+     ...(config.statusEndpointTemplate && config.statusEndpointTemplate === automatic.status ? { statusEndpointTemplate: '' } : {}),
     });
   };
   const importWorkflow = async (event: ChangeEvent<HTMLInputElement>) => {

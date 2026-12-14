@@ -6,7 +6,7 @@ import { deliveryTargets } from './deliveryTargets.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targets = deliveryTargets(process.argv.slice(2));
 function run(script, args) {
-  const result = spawnSync(process.execPath, [path.join(root, script), ...args], {
+  const result = spawnSync(process.execPath, [path.join(root, script),...args], {
     cwd: root, stdio: 'inherit', windowsHide: true,
   });
   if (result.error) throw result.error;

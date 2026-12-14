@@ -95,6 +95,7 @@ import {
   alignSequenceSegmentsToMasterShotBoundaries,
   legacySequencePlanReviewFingerprint,
   SequenceBoundaryAlignmentLockedError,
+  confirmSemanticCustomDurationReview,
   sequencePlanReviewFingerprint,
 } from './sequencePlan';
 import {
@@ -664,11 +665,11 @@ const LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0: ConverterPreset = {
   updatedAt: 0,
 };
 const LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0_REQUIRED_DIALOGUES: ConverterPreset = {
-  ...LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0,
+ ...LEGACY_UNIFIED_VIDEO_CONVERTER_V1_4_0,
   systemPrompt: LEGACY_DEFAULT_VIDEO_CONVERSION_SYSTEM_V1_4_0
-    .split(VIDEO_DIALOGUE_RULE)
-    .join(LEGACY_VIDEO_DIALOGUE_RULE)
-    .replace(AUDIO_PROMPT_RULE, LEGACY_EXPLICIT_MUSIC_AUDIO_RULE),
+   .split(VIDEO_DIALOGUE_RULE)
+   .join(LEGACY_VIDEO_DIALOGUE_RULE)
+   .replace(AUDIO_PROMPT_RULE, LEGACY_EXPLICIT_MUSIC_AUDIO_RULE),
   updatedAt: 0,
 };
 
@@ -878,7 +879,7 @@ export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_1: StoryExpansionPreset = {
 };
 
 export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_2: StoryExpansionPreset = {
-  ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_1,
+ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_1,
   systemPrompt: LEGACY_STORY_EXPANSION_GENERAL_V1_5_1.systemPrompt
     .replace(
       '已经进入且双方还连着的成人身体接触，不按打斗的发力、路径和每一击展开，连续过程只用髋和腰贴着对方的缓慢、小幅度、温柔的连续起伏，相接处一直贴着，这串起伏从头到尾保持缓慢，两套句子不并列。',
@@ -893,7 +894,7 @@ export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_2: StoryExpansionPreset = {
 };
 
 export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_3: StoryExpansionPreset = {
-  ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_2,
+ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_2,
   systemPrompt: LEGACY_STORY_EXPANSION_GENERAL_V1_5_2.systemPrompt
     .replace(
       '肉棒沿阴道进出：进到他的腹股沟贴上她的骨盆，他的肉棒仍连在他的腹股沟上，再进到贴上。',
@@ -908,7 +909,7 @@ export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_3: StoryExpansionPreset = {
 };
 
 export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_4: StoryExpansionPreset = {
-  ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_3,
+ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_3,
   systemPrompt: LEGACY_STORY_EXPANSION_GENERAL_V1_5_3.systemPrompt
     .replace(
       '肉棒沿阴道进出：进的时候龟头朝她骨盆里面走，根留在他的腹股沟，进到他的腹股沟贴上她的骨盆；他的肉棒仍连在他的腹股沟上，并且仍朝她骨盆里面；再进到贴上，龟头仍朝她骨盆里面。',
@@ -923,7 +924,7 @@ export const LEGACY_STORY_EXPANSION_GENERAL_V1_5_4: StoryExpansionPreset = {
 };
 
 export const defaultStoryExpansionPresets: StoryExpansionPreset[] = [{
-  ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_4,
+ ...LEGACY_STORY_EXPANSION_GENERAL_V1_5_4,
   systemPrompt: LEGACY_STORY_EXPANSION_GENERAL_V1_5_4.systemPrompt
     .replace(
       '她的嘴唇留在这根肉棒上，沿着这根肉棒移到他的腹股沟，舌面留在肉棒下面；头再退回，嘴唇仍留在这根肉棒上。',
@@ -1547,7 +1548,7 @@ const migrateVideoConversionSourceRules = (
   const isRequiredDialogueTimeline = (candidate: RuleSet): boolean => (
     Boolean(requiredDialogueTimeline)
     && isUntouchedBuiltInPreset(
-      { ...candidate, enabled: requiredDialogueTimeline!.enabled },
+      {...candidate, enabled: requiredDialogueTimeline!.enabled },
       requiredDialogueTimeline!,
       ruleFields,
     )
@@ -1558,7 +1559,7 @@ const migrateVideoConversionSourceRules = (
         || legacyVideoConversionFactoryPresets.ruleSets.some((legacy) => isUntouchedBuiltInPreset(rule, legacy, ruleFields));
       const keptSwitch = !factoryMatch && isRequiredDialogueTimeline(rule);
       return factoryMatch || keptSwitch
-        ? { ...currentTimelineRuleSet, ...(keptSwitch ? { enabled: rule.enabled } : {}), updatedAt: now() }
+        ? {...currentTimelineRuleSet,...(keptSwitch ? { enabled: rule.enabled } : {}), updatedAt: now() }
         : rule;
     }),
     converterPresets: converterPresets.map((preset) => (
@@ -2198,7 +2199,7 @@ const normalizeGenerationTasks = (incoming: unknown, projectId: string): Generat
       ...normalizeStoryboardImageFrameMetadata(task),
       ...normalizePrivateReferenceMetadata(task.referenceScope, task.nsfwPrivatePart),
       status: keepObserving ? 'running' : status,
-      ...(keepObserving || !preparationStage ? {} : { preparationStage }),
+     ...(keepObserving || !preparationStage ? {} : { preparationStage }),
       prompt: typeof task.prompt === 'string' ? task.prompt : '',
       ...(typeof task.negativePrompt === 'string' && task.negativePrompt
         ? { negativePrompt: task.negativePrompt }
@@ -2292,14 +2293,14 @@ const normalizeGenerationTasks = (incoming: unknown, projectId: string): Generat
       ...(typeof task.bindingWarning === 'string' && task.bindingWarning
         ? { bindingWarning: task.bindingWarning }
         : {}),
-      ...(remoteTaskId ? { remoteTaskId } : {}),
+     ...(remoteTaskId ? { remoteTaskId } : {}),
       ...(typeof task.resultUrl === 'string' && task.resultUrl
         ? { resultUrl: task.resultUrl }
         : {}),
       ...(typeof task.resultAssetId === 'string' && task.resultAssetId
         ? { resultAssetId: task.resultAssetId }
         : {}),
-      ...(keepObserving
+     ...(keepObserving
         ? {}
         : interrupted
         ? { error: preparationStage
@@ -2819,7 +2820,7 @@ const repairProjectSequenceResults = (project: Project): Project => {
             segmentId?: string;
           }>,
         );
-        if (isSemanticSequencePlan(resultRepaired)) return resultRepaired;
+        if (isSemanticSequencePlan(resultRepaired)) return confirmSemanticCustomDurationReview(resultRepaired);
         if (
           resultRepaired.planningStage !== 'segmented'
           || !resultRepaired.segments.length
@@ -3139,19 +3140,19 @@ const normalizePersistedProject = (
       normalized[format] = {
         targetId: format,
         promptZh: output.promptZh,
-        ...(typeof output.promptEn === 'string' && output.promptEn ? { promptEn: output.promptEn } : {}),
+       ...(typeof output.promptEn === 'string' && output.promptEn ? { promptEn: output.promptEn } : {}),
         durationSec: typeof output.durationSec === 'number' && Number.isFinite(output.durationSec) && output.durationSec > 0
           ? output.durationSec : 30,
         sourceFingerprint: output.sourceFingerprint,
-        ...(typeof output.boardSourceFingerprint === 'string' && output.boardSourceFingerprint
+       ...(typeof output.boardSourceFingerprint === 'string' && output.boardSourceFingerprint
           ? { boardSourceFingerprint: output.boardSourceFingerprint } : {}),
         referenceManifest: Array.isArray(output.referenceManifest) ? output.referenceManifest : [],
         warnings: Array.isArray(output.warnings) ? output.warnings.filter((item): item is string => typeof item === 'string') : [],
         generatedAt: typeof output.generatedAt === 'number' && Number.isFinite(output.generatedAt) ? output.generatedAt : 0,
         entityId: typeof output.entityId === 'string' ? output.entityId : '',
-        ...(typeof output.englishSourceFingerprint === 'string' ? { englishSourceFingerprint: output.englishSourceFingerprint } : {}),
-        ...(typeof output.englishError === 'string' && output.englishError ? { englishError: output.englishError } : {}),
-        ...(handoff?.promptFormat === format ? { sequencePromptHandoff: handoff } : {}),
+       ...(typeof output.englishSourceFingerprint === 'string' ? { englishSourceFingerprint: output.englishSourceFingerprint } : {}),
+       ...(typeof output.englishError === 'string' && output.englishError ? { englishError: output.englishError } : {}),
+       ...(handoff?.promptFormat === format ? { sequencePromptHandoff: handoff } : {}),
       };
     }
     return Object.keys(normalized).length ? normalized : undefined;
@@ -3164,7 +3165,7 @@ const normalizePersistedProject = (
     // Pull this field out before spreading the saved board. Otherwise an
     // invalid persisted value survives whenever normalization returns
     // undefined, because the original `...board` field is copied first.
-    const { seedance25Output: rawSeedance25Output, modelPromptOutputs: rawModelPromptOutputs, sceneStaging: rawSceneStaging, ...boardFields } = board;
+    const { seedance25Output: rawSeedance25Output, modelPromptOutputs: rawModelPromptOutputs, sceneStaging: rawSceneStaging,...boardFields } = board;
     const seedance25Output = normalizeSeedance25Output(rawSeedance25Output);
     const modelPromptOutputs = normalizeModelPromptOutputs(rawModelPromptOutputs);
     const hasSourceIds = Array.isArray(board.sourceSceneIds);
@@ -3246,12 +3247,12 @@ const normalizePersistedProject = (
         : {}),
       ...(typeof board.targetModelId === 'string' ? { targetModelId: board.targetModelId } : {}),
       ...(seedance25Output ? { seedance25Output } : {}),
-      ...(modelPromptOutputs ? { modelPromptOutputs } : {}),
+     ...(modelPromptOutputs ? { modelPromptOutputs } : {}),
       ...(Array.isArray(board.revisions) ? {
         revisions: board.revisions.map((revision: any) => {
           // Apply the same discard rule to revision snapshots. A malformed
           // value must not leak back through the revision spread.
-          const { seedance25Output: rawRevisionSeedance25Output, modelPromptOutputs: rawRevisionModelPromptOutputs, ...revisionFields } = isRecord(revision) ? revision : {};
+          const { seedance25Output: rawRevisionSeedance25Output, modelPromptOutputs: rawRevisionModelPromptOutputs,...revisionFields } = isRecord(revision) ? revision : {};
           const normalizedRevisionSeedance25Output = normalizeSeedance25Output(rawRevisionSeedance25Output);
           const normalizedRevisionModelPromptOutputs = normalizeModelPromptOutputs(rawRevisionModelPromptOutputs);
           return {
@@ -3277,7 +3278,7 @@ const normalizePersistedProject = (
               : {}),
             ...(typeof revision?.targetModelId === 'string' ? { targetModelId: revision.targetModelId } : {}),
             ...(normalizedRevisionSeedance25Output ? { seedance25Output: normalizedRevisionSeedance25Output } : {}),
-            ...(normalizedRevisionModelPromptOutputs ? { modelPromptOutputs: normalizedRevisionModelPromptOutputs } : {}),
+           ...(normalizedRevisionModelPromptOutputs ? { modelPromptOutputs: normalizedRevisionModelPromptOutputs } : {}),
           };
         }),
       } : {}),

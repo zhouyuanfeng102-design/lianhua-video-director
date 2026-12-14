@@ -338,7 +338,7 @@ export function VideoTaskCard({ task, assets, runtime: fallbackRuntime, runtimeS
   const isTerminal = ['succeeded', 'failed', 'stopped'].includes(stage) || (stage === 'submission-unknown' && !automaticallyRecovering);
   const executionClock = state?.startedAt !== undefined ? state
     : stage === 'running' && typeof state?.submittedAt === 'number'
-      ? { ...state, startedAt: state.submittedAt } : state;
+      ? {...state, startedAt: state.submittedAt } : state;
   const executionElapsed = videoExecutionElapsedMs(executionClock, now, isTerminal ? task.updatedAt : undefined);
   const executionOpen = typeof executionClock?.startedAt === 'number'
     && ![executionClock.generatedAt, executionClock.completedAt].some((value) => (
@@ -603,7 +603,7 @@ function VideoSegmentSceneHint({ project, board, selection, context, automaticId
   const groups = useMemo(() => buildVideoSceneReferenceGroups(project, board), [project, board]);
   const assets = useMemo(() => new Map(project.assets.map((asset) => [asset.id, asset])), [project.assets]);
   const usages = videoReferenceUsage(selection.references, {
-    ...context, slotRoles: offsetVideoReferenceSlotRoles(selection.referenceSlotRoles, offset),
+   ...context, slotRoles: offsetVideoReferenceSlotRoles(selection.referenceSlotRoles, offset),
   }, offset).map((reference, index) => ({ reference, slot: videoReferenceSlotIndex(reference, index) + offset + 1,
     locationId: videoSceneReferenceLocation(project, reference.assetId) }));
   return <section className="vd-segment-scene-hint" aria-label="本段场景">
@@ -745,7 +745,7 @@ function VideoBatchImagePicker({ row, draft, references, referenceSlotRoles, ima
   return <>
     <VideoPickerDialog title={`第 ${row.segmentIndex} 段 · 选择参考图`} className="vd-batch-image-dialog" onClose={onClose} headerContent={<div className="vd-segment-picker-hints">
       <VideoSegmentCharacterHint hint={characterHints} states={characterStates} promptFormat={draft.source?.promptFormat} />
-      <VideoSegmentSceneHint project={project} board={storyboard} selection={selection} automaticIds={slotOffset || !samePickerSelection(initialSelection, selection) ? undefined : draft.automaticSceneReferenceAssetIds} context={{ ...usageContext, parameters: draft.parameters }} offset={slotOffset} onChange={setSelection} />
+      <VideoSegmentSceneHint project={project} board={storyboard} selection={selection} automaticIds={slotOffset || !samePickerSelection(initialSelection, selection) ? undefined : draft.automaticSceneReferenceAssetIds} context={{...usageContext, parameters: draft.parameters }} offset={slotOffset} onChange={setSelection} />
     </div>}>
       {usageContext.backend === 'api' && (!usageContext.api?.provider || usageContext.api.provider === 'generic') && <>
         <VideoApiParameterReader settings={settings} profileId={draft.apiProfileId} frozen={Boolean(draft.reuseTaskId)} autoRead onChange={onVideoApiParametersChange} />
@@ -1131,7 +1131,7 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
     .filter((entry) => entry.planId === planId)
     .map((entry) => [entry.segmentId, entry])), [retryEntries, planId]);
   const skipSceneDefaults = useMemo(() => Object.fromEntries(
-    [...Object.entries(automaticTails), ...Object.entries(tailCharacterModes)].filter(([, mode]) => !mode.sceneReferenceDefaults),
+    [...Object.entries(automaticTails),...Object.entries(tailCharacterModes)].filter(([, mode]) => !mode.sceneReferenceDefaults),
   ), [automaticTails, tailCharacterModes]);
   const baseRows = useMemo(() => {
     if (!plan) return [];
@@ -1228,7 +1228,7 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
     || Object.prototype.hasOwnProperty.call(referenceOverrides, segmentId);
   const characterDrafts = useMemo(() => new Map(baseRows.filter((row) => tailCharacterModes[row.segmentId]).flatMap((row) => [row.zh, row.en]
     .filter((candidate): candidate is VideoBatchChoiceCandidate => Boolean(candidate))
-    .map((candidate) => [candidate.key, rememberVideoRow(tailDraftsCache, candidate.key, [batchRowsCache.current.sourceProject, candidate.draft, hasEditedTailReferences(candidate.segmentId)], () => prepareVideoTailCharacterDraft(project, candidate.draft, { preserveSlots: hasEditedTailReferences(candidate.segmentId) }))] as const))), [baseRows, project, tailCharacterModes, referenceOverrides]);
+   .map((candidate) => [candidate.key, rememberVideoRow(tailDraftsCache, candidate.key, [batchRowsCache.current.sourceProject, candidate.draft, hasEditedTailReferences(candidate.segmentId)], () => prepareVideoTailCharacterDraft(project, candidate.draft, { preserveSlots: hasEditedTailReferences(candidate.segmentId) }))] as const))), [baseRows, project, tailCharacterModes, referenceOverrides]);
   const prepareCharacterCandidate = (candidate: VideoBatchChoiceCandidate) => {
     const cached = characterDrafts.get(candidate.key);
     if (cached) return cached;
@@ -1251,7 +1251,7 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
     if (!connection || connection.backend !== 'comfyui' || !connection.workflow) return connection;
     const cached = frozenConnections.current.get(connection);
     if (cached) return cached;
-    const frozen = { ...connection, workflow: freezeComfyVideoWorkflow(connection.workflow, true) };
+    const frozen = {...connection, workflow: freezeComfyVideoWorkflow(connection.workflow, true) };
     frozenConnections.current.set(connection, frozen);
     return frozen;
   };
@@ -1297,7 +1297,7 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
           || !draft.reuseTaskId && reviewFrozenFormats && retryEntriesBySegment.has(row.segmentId)
           || draft.prompt !== candidate.draft.prompt
           || JSON.stringify(draft.references) !== JSON.stringify(candidate.draft.references);
-        const bound = needsImageBinding ? prepareVideoH3ReferenceDraft(project, bindingInput, { ...usageContextForDraft(draft),
+        const bound = needsImageBinding ? prepareVideoH3ReferenceDraft(project, bindingInput, {...usageContextForDraft(draft),
           previousTailIndex: automatic?.selectionMode === 'ai-assisted' ? undefined : automatic?.placement.index }).draft : bindingInput;
         draft = automatic ? { ...bound, references: draft.references } : bound;
         const audioApi = usageContextForDraft(draft).api;
@@ -1661,7 +1661,7 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
         if (!selected.some((entry) => entry.segmentId === predecessor.id && entry.segmentIndex === predecessor.index)) {
           throw new Error(`请同时选中准确的第 ${predecessor.index} 段；不会自动增选收费段。`);
         }
-        preparedEntries.push({ row, ...prepared });
+        preparedEntries.push({ row,...prepared });
       });
       delete nextAutomatic[ordered[0].segmentId];
       if (nextModes[ordered[0].segmentId]?.kind === 'automatic') delete nextModes[ordered[0].segmentId];
@@ -1897,7 +1897,7 @@ export function VideoDirectorView(props: VideoDirectorViewProps) {
   const chapterId = props.chapterId || activeChapter(props.project)?.id;
   const changeCustomMode = (active: boolean) => {
     setCustomModeActive(active);
-    const next = { ...(props.customVideoDraft || defaultCustomVideoDraft()), active };
+    const next = {...(props.customVideoDraft || defaultCustomVideoDraft()), active };
     if (JSON.stringify(next) !== JSON.stringify(props.customVideoDraft)) props.onCustomVideoDraftChange?.(next);
   };
   // The controller remains outside this keyed view. Leaving a chapter unmounts
@@ -2026,7 +2026,7 @@ function ChapterVideoDirectorView({ project, chapterId, chapterDraft, onChapterD
   const selectDraftSource = (format: VideoPromptFormat, language: 'zh' | 'en') => {
     const choice = videoPromptChoices(project, chapterId, format).find((entry) => entry.storyboardId === draft.source?.storyboardId && entry.language === language);
     if (!choice) { setError(`该段尚无当前${videoPromptFormatLabel(format)}${language === 'zh' ? '中文' : '英文'}稿，请在提示词导演台生成后再选择。现有正文已保留。`); return; }
-    const base = draft.manualReferenceStoryboardId === choice.storyboardId ? draft : { ...draft, references: [], referenceSlotRoles: undefined };
+    const base = draft.manualReferenceStoryboardId === choice.storyboardId ? draft : {...draft, references: [], referenceSlotRoles: undefined };
     setDraft(applyVideoPromptChoice(base, choice, project, true, settings));
     setPromptFormat(format); setError(''); setNotice(`已带入${videoPromptFormatLabel(format)}${language === 'zh' ? '中文' : '英文'}正文与源稿参考图，请核对后生成视频。`);
   };
@@ -2094,7 +2094,7 @@ function ChapterVideoDirectorView({ project, chapterId, chapterDraft, onChapterD
       const launchFormat = launchRequest.promptFormat || defaultVideoPromptFormat(project, launchRequest.storyboardId);
       const launchChoices = videoPromptChoices(project, chapterId, launchFormat);
       const choice = launchChoices.find((entry) => entry.storyboardId === launchRequest.storyboardId && entry.language === (launchRequest.language || 'zh'));
-      if (choice) next = applyVideoPromptChoice({ ...next, reuseTaskId: undefined }, choice, project, true, settings);
+      if (choice) next = applyVideoPromptChoice({...next, reuseTaskId: undefined }, choice, project, true, settings);
       else {
         const previewFormat = launchFormat;
         const saved = videoPromptReferencePreviews(project, chapterId, previewFormat).find((entry) => entry.storyboardId === launchRequest.storyboardId && entry.language === (launchRequest.language || 'zh'));
@@ -2197,7 +2197,7 @@ function ChapterVideoDirectorView({ project, chapterId, chapterDraft, onChapterD
       onLanguage={(value) => selectDraftSource(draft.source?.promptFormat || defaultVideoPromptFormat(project, draft.source?.storyboardId), value as 'zh' | 'en')}
       references={draft.references}
       assets={project.assets}
-      onRemoveReference={(reference, index) => patchDraft({ ...removeVideoReference(draft, reference.assetId, effectiveReferences[index]?.role), reuseTaskId: undefined, manualReferenceStoryboardId: draft.source?.storyboardId })}
+      onRemoveReference={(reference, index) => patchDraft({...removeVideoReference(draft, reference.assetId, effectiveReferences[index]?.role), reuseTaskId: undefined, manualReferenceStoryboardId: draft.source?.storyboardId })}
       onPickImages={() => { setPickedSelection(useCurrentVideoDraftImages(draft, draft.references.map((reference) => reference.assetId), images)); setPicker('images'); }}
       summary={videoOutputParameterSummary(draft.parameters, activeApi) || activeApi?.model || '时长 / 模型 / 分辨率沿用当前连接'}
       prompt={delivery.draft.prompt}
@@ -2232,7 +2232,7 @@ function ChapterVideoDirectorView({ project, chapterId, chapterDraft, onChapterD
           const slot = draft.backend === 'comfyui' ? activeWorkflow?.mapping.images[slotIndex] : undefined;
           const boundaryRole = mappedBoundaryRole(referenceUsageContext, slotIndex);
           const assetRoleWarning = assetRoleMismatchNotice(asset, effectiveReferences[index]?.role);
-          return <li className="vd-reference-row" key={reference.assetId}><span className="vd-reference-order">{slotIndex + 1}</span><button type="button" className="vd-reference-thumb" onClick={() => asset && setPreviewAsset(asset)} aria-label={`预览 ${asset?.name || '缺失图片'}`}>{asset && assetPreviewUrl(asset) ? <img src={assetPreviewUrl(asset)} alt={asset.name} loading="lazy" /> : <span>图片缺失</span>}</button><div className="vd-reference-info"><ReferenceImageName name={asset?.name || reference.assetId} /><small className="vd-image-slot-badge">{referenceSlotLabels[index]}</small>{(!asset || asset.missing) && <span className="vd-error">{reusedSnapshot ? '原任务图片快照缺失，请明确重新选择图片' : '原文件缺失，请替换此图'}</span>}{boundaryRole && boundaryRole !== effectiveReferences[index].role && <small className="vd-reference-usage-warning">提示：旧工作流把此槽标为{imageRoleLabel(boundaryRole)}，当前分段用途为{imageRoleLabel(effectiveReferences[index].role)}；仅提示，不阻止生成。</small>}{assetRoleWarning && <small className="vd-reference-usage-warning">{assetRoleWarning}</small>}{slot && <small>工作流槽 {slotIndex + 1}：{slot.nodeId}.{slot.inputName}</small>}</div><div className="vd-reference-actions"><button type="button" className="btn small" aria-label={`移除图片 ${slotIndex + 1}`} onClick={() => patchDraft({ ...removeVideoReference(draft, reference.assetId, effectiveReferences[index]?.role), reuseTaskId: undefined, manualReferenceStoryboardId: draft.source?.storyboardId })}>移除</button></div></li>;
+          return <li className="vd-reference-row" key={reference.assetId}><span className="vd-reference-order">{slotIndex + 1}</span><button type="button" className="vd-reference-thumb" onClick={() => asset && setPreviewAsset(asset)} aria-label={`预览 ${asset?.name || '缺失图片'}`}>{asset && assetPreviewUrl(asset) ? <img src={assetPreviewUrl(asset)} alt={asset.name} loading="lazy" /> : <span>图片缺失</span>}</button><div className="vd-reference-info"><ReferenceImageName name={asset?.name || reference.assetId} /><small className="vd-image-slot-badge">{referenceSlotLabels[index]}</small>{(!asset || asset.missing) && <span className="vd-error">{reusedSnapshot ? '原任务图片快照缺失，请明确重新选择图片' : '原文件缺失，请替换此图'}</span>}{boundaryRole && boundaryRole !== effectiveReferences[index].role && <small className="vd-reference-usage-warning">提示：旧工作流把此槽标为{imageRoleLabel(boundaryRole)}，当前分段用途为{imageRoleLabel(effectiveReferences[index].role)}；仅提示，不阻止生成。</small>}{assetRoleWarning && <small className="vd-reference-usage-warning">{assetRoleWarning}</small>}{slot && <small>工作流槽 {slotIndex + 1}：{slot.nodeId}.{slot.inputName}</small>}</div><div className="vd-reference-actions"><button type="button" className="btn small" aria-label={`移除图片 ${slotIndex + 1}`} onClick={() => patchDraft({...removeVideoReference(draft, reference.assetId, effectiveReferences[index]?.role), reuseTaskId: undefined, manualReferenceStoryboardId: draft.source?.storyboardId })}>移除</button></div></li>;
         })}</ol> : <div className="vd-empty">{activeApi?.provider === 'runninghub' ? '尚未选图。所有映射图片槽将明确清空；云端工作流需支持无图生成，不会沿用旧图。' : '尚未选图。支持纯文本生成的接口可以不选；本地 H3 可选参考图按本次选图发送，首尾帧及其他输入沿用工作流配置。'}</div>}
         <VideoReferenceVacancies selection={draft} usageContext={referenceUsageContext} />
         <p className="field-hint">在“从图片资产库选择”的“槽位用途”栏中按本段设置用途；不修改原分镜或素材分类。用途不匹配只提示，不阻止生成。</p>
@@ -2261,13 +2261,13 @@ function ChapterVideoDirectorView({ project, chapterId, chapterDraft, onChapterD
         <div className="vd-toolbar"><label className="field vd-grow"><span>搜索剧情、场景或段号</span><input type="search" value={promptQuery} onChange={(event) => setPromptQuery(event.target.value)} placeholder="名称、段号、提示词内容" /></label><label className="field"><span>描述语言</span><select aria-label="描述语言" value={promptLanguage} onChange={(event) => setPromptLanguage(event.target.value as 'all' | 'zh' | 'en')}><option value="all">全部已有稿件</option><option value="zh">中文</option><option value="en">英文描述</option></select></label></div>
       </div>
       <div className="vd-prompt-picker"><div className="vd-choice-list">{visibleChoices.length ? visibleChoices.map((choice) => <button type="button" className={`vd-choice ${pickedPromptId === choice.id ? 'selected' : ''}`} aria-pressed={pickedPromptId === choice.id} key={choice.id} onClick={() => setPickedPromptId(choice.id)}><strong>{choice.label}</strong><span>{choice.segmentIndex ? `长剧情 · 第 ${choice.segmentIndex} 段` : '单段'} · {choice.durationSec} 秒 · {choice.language === 'zh' ? '中文' : '英文描述'}</span><small>{choice.version} · {new Date(choice.updatedAt).toLocaleString('zh-CN')}</small></button>) : <div className="vd-empty">当前章节没有符合条件的已有提示词。</div>}</div><div className="vd-choice-preview">{pickedChoice ? <><h3>{pickedChoice.label}{pickedChoice.segmentIndex ? ` · 第 ${pickedChoice.segmentIndex} 段` : ''}</h3><>{savedPickedPreview ? <SavedReferencePromptPreview key={savedPickedPreview.id} preview={savedPickedPreview} onOpenPrompt={onOpenPrompt ? (id, source) => { setPicker(undefined); onOpenPrompt(id, source); } : undefined} /> : <pre className="vd-prompt-preview">{pickedChoice.prompt}</pre>}</></> : <div className="vd-empty">选择一项预览完整提示词。</div>}</div></div>
-      <div className="vd-modal-footer"><label className="check-row"><input type="checkbox" checked={includeReferences} onChange={(event) => setIncludeReferences(event.target.checked)} />一并带入该提示词已有的图片参考（保留当前选图）</label><button className="btn primary" type="button" disabled={!pickedChoice || Boolean(savedPickedPreview)} onClick={() => { if (pickedChoice && !savedPickedPreview) { setDraft((current) => applyVideoPromptChoice(includeReferences ? { ...current, reuseTaskId: undefined } : current, pickedChoice, project, includeReferences, settings)); setNotice('已复制所选单段提示词；一并带入的图片使用当前资产。原稿和对白未改动，也没有提交生成。'); setPicker(undefined); } }}>使用这段提示词</button></div>
+      <div className="vd-modal-footer"><label className="check-row"><input type="checkbox" checked={includeReferences} onChange={(event) => setIncludeReferences(event.target.checked)} />一并带入该提示词已有的图片参考（保留当前选图）</label><button className="btn primary" type="button" disabled={!pickedChoice || Boolean(savedPickedPreview)} onClick={() => { if (pickedChoice && !savedPickedPreview) { setDraft((current) => applyVideoPromptChoice(includeReferences ? {...current, reuseTaskId: undefined } : current, pickedChoice, project, includeReferences, settings)); setNotice('已复制所选单段提示词；一并带入的图片使用当前资产。原稿和对白未改动，也没有提交生成。'); setPicker(undefined); } }}>使用这段提示词</button></div>
     </VideoPickerDialog>}
     {picker === 'images' && <VideoPickerDialog title="从图片资产库选择生成参考图" className="vd-reference-picker-dialog" onClose={() => setPicker(undefined)} headerContent={pickedCharacterHint && <div className="vd-segment-picker-hints">
       <VideoSegmentCharacterHint hint={pickedCharacterHint} states={pickedCharacterStates} promptFormat={pickedImageDraft.source?.promptFormat} />
       <VideoSegmentSceneHint project={project} board={project.storyboards.find((board) => board.id === pickedImageDraft.source?.storyboardId)}
         selection={pickedSelection} automaticIds={!draft.manualReferenceStoryboardId && samePickerSelection(pickedSelection, videoReferenceSelection(draft.references, draft.referenceSlotRoles)) ? draft.automaticSceneReferenceAssetIds : undefined}
-        context={{ ...pickedUsageContext, parameters: pickedImageDraft.parameters }} onChange={setPickedSelection} />
+        context={{...pickedUsageContext, parameters: pickedImageDraft.parameters }} onChange={setPickedSelection} />
     </div>}>
       {draft.backend === 'api' && (!pickedImageApi?.provider || pickedImageApi.provider === 'generic') && <>
         <VideoApiParameterReader settings={settings} profileId={pickedImageDraft.apiProfileId} autoRead onChange={onVideoApiParametersChange} />
@@ -2286,7 +2286,7 @@ function ChapterVideoDirectorView({ project, chapterId, chapterDraft, onChapterD
       </div>} />
       <div className="vd-modal-footer"><span>已选 {pickedAssetIds.length} 张 · 图片和槽位用途一起保存，仅用于本段</span><button className="btn primary" type="button" disabled={pickedCompression.busy} onClick={() => {
         if (draft.reuseTaskId || !samePickerSelection(pickedSelection, videoReferenceSelection(draft.references, draft.referenceSlotRoles))) {
-          setDraft((current) => ({ ...current, references: pickedSelection.references, referenceSlotRoles: pickedSelection.referenceSlotRoles,
+          setDraft((current) => ({...current, references: pickedSelection.references, referenceSlotRoles: pickedSelection.referenceSlotRoles,
             manualReferenceStoryboardId: current.source?.storyboardId, reuseTaskId: undefined }));
           setNotice('已使用本段选图与用途并同步本次参考说明；剧情、对白、镜头时间和参数保留，不调用文本或视觉 AI。');
         }

@@ -190,6 +190,7 @@ export function VideoWorkbenchView({ project, controller, onOpenVideoDirector, o
   const currentProject = useRef(project); currentProject.current = project;
   const currentDraftId = useRef(draft.id); currentDraftId.current = draft.id;
   const addingRun = useRef<{ scope: { projectId: string }; cancelled: boolean }>();
+  const pendingInsertedClipId = useRef('');
 
   const source = videos.find((asset) => asset.id === sourceId);
   const selectedClip = draft.clips.find((clip) => clip.id === selectedClipId);
@@ -247,6 +248,16 @@ export function VideoWorkbenchView({ project, controller, onOpenVideoDirector, o
     if (selectedClipId && !draft.clips.some((clip) => clip.id === selectedClipId)) setSelectedClipId('');
   }, [draft.clips, selectedClipId]);
   useEffect(() => {
+    const id = pendingInsertedClipId.current;
+    if (!id) return;
+    const index = draft.clips.findIndex((clip) => clip.id === id);
+    if (index < 0) return;
+    pendingInsertedClipId.current = '';
+    setSelectedClipId(id);
+    clipPages.revealIndex(index);
+  }, [draft.clips, localNotice, localError]);
+  useEffect(() => { pendingInsertedClipId.current = ''; }, [project.id]);
+  useEffect(() => {
     if (!selectedClip) { setEditRange({ start: 0, end: 0 }); return; }
     setEditRange({ start: selectedClip.inSec, end: selectedClip.outSec });
   // Reset when undo/redo or another edit changes the selected clip's boundaries.
@@ -302,24 +313,39 @@ export function VideoWorkbenchView({ project, controller, onOpenVideoDirector, o
     if (addingRun.current || busy || !available || !assetIds.length) return;
     const run = { scope: projectScope.current, cancelled: false };
     const draftId = draft.id;
+    const clipsAtClick = currentProject.current.videoWorkbench?.draft?.clips || draft.clips;
+    const anchorIndex = clipsAtClick.findIndex((clip) => clip.id === selectedClipId);
+    let anchorId = anchorIndex >= 0 ? selectedClipId : '';
+    const placement = anchorIndex >= 0 ? `第 ${anchorIndex + 1} 段后面` : '时间线末尾';
+    let lastInsertedId = '';
     addingRun.current = run; setAddingSources({ completed: 0, total: assetIds.length }); setLocalError(''); setLocalNotice('');
     try {
       const result = await appendWorkbenchVideoSelection({ assetIds,
         getAssets: () => currentProject.current.assets,
         isCurrent: () => mountedRef.current && projectScope.current === run.scope && currentDraftId.current === draftId && !run.cancelled,
-        addAsset: (assetId) => controller.addAssets([assetId]),
+        addAsset: async (assetId) => {
+          try {
+            const insertedId = await controller.insertAssetAt(assetId, anchorId ? { clipId: anchorId, side: 'after' } : undefined);
+            anchorId = insertedId;
+            lastInsertedId = insertedId;
+          } catch (error) {
+            if (error instanceof Error && error.message === '插入位置对应的片段不存在。') run.cancelled = true;
+            throw error;
+          }
+        },
         onProgress: (completed, total) => { if (mountedRef.current && projectScope.current === run.scope) setAddingSources({ completed, total }); },
       });
       if (!mountedRef.current || projectScope.current !== run.scope) return;
+      if (lastInsertedId) pendingInsertedClipId.current = lastInsertedId;
       if (clearSuccessfulSelection) {
         const added = new Set(result.addedIds);
         setVideoSelection((selection) => normalizeWorkbenchVideoSelection({ ...selection,
           assetIds: selection.assetIds.filter((id) => !added.has(id)) }, project.id, currentProject.current.assets));
       }
-      const summary = `已添加 ${result.addedIds.length} / ${result.requestedIds.length} 个视频到时间线末尾；原片段未覆盖。`
+      const summary = `已添加 ${result.addedIds.length} / ${result.requestedIds.length} 个视频到${placement}；原片段未覆盖。`
         + (result.failed.length ? `失败 ${result.failed.length} 个。` : '')
         + (result.unattemptedIds.length ? `已停止，剩余 ${result.unattemptedIds.length} 个未处理。` : '')
-        + (clearSuccessfulSelection && (result.failed.length || result.unattemptedIds.length) ? '未成功且仍有效的素材保留勾选；重试会追加到末尾，可用上下移调整顺序。' : '')
+        + (clearSuccessfulSelection && (result.failed.length || result.unattemptedIds.length) ? '未成功且仍有效的素材保留勾选；重试会按当时选中的分段插入，没有选中分段时接到末尾。' : '')
         + (result.failed.length ? '\n' + result.failed.map((failure) => `${failure.name}：${failure.message}`).join('\n') : '');
       if (result.failed.length) setLocalError(summary); else setLocalNotice(summary);
     } catch (error) {
@@ -503,18 +529,18 @@ export function VideoWorkbenchView({ project, controller, onOpenVideoDirector, o
             <label className="vwb-check" title="选择当前筛选条件下的全部有效视频，包含其他分页"><input type="checkbox" aria-label="全选筛选结果（跨全部分页）" checked={allFilteredVideosSelected} aria-checked={someFilteredVideosSelected && !allFilteredVideosSelected ? 'mixed' : allFilteredVideosSelected} ref={(element) => { if (element) element.indeterminate = someFilteredVideosSelected && !allFilteredVideosSelected; }} disabled={busy || !selectableFilteredVideos.length} onChange={(event) => {
               const checked = event.target.checked;
               setVideoSelection((selection) => selectWorkbenchVideoResults(selection, project.id, videos, filteredVideos.map((asset) => asset.id), checked));
-              setLocalNotice('全选作用于筛选结果的全部分页；添加时按素材清单从上到下（新到旧）追加，不覆盖已有时间线。');
+              setLocalNotice('全选作用于筛选结果的全部分页。添加时按素材清单从上到下（新到旧）排列。右边有选中分段时插到该段后面，没有选中分段时接到末尾，不覆盖已有时间线。');
             }} /><span>全选筛选结果<small>跨全部分页</small></span></label>
             <button type="button" className="btn small ghost" disabled={busy || !selectedVideoIds.size} onClick={() => setVideoSelection({ projectId: project.id, assetIds: [] })}>取消选择</button>
-            <button type="button" className="btn small vwb-add-selected" title="按当前素材清单从上到下（新到旧）追加；包括其他分页已选素材，保留已有时间线" disabled={busy || !available || !selectedVideoIds.size} onClick={() => { void addVideoSources(orderedWorkbenchSelection(validVideoSelection, project.id, videos), true); }}>{addingSources ? `添加中 ${addingSources.completed}/${addingSources.total}` : `添加已选（${selectedVideoIds.size}）`}</button>
+            <button type="button" className="btn small vwb-add-selected" title="按素材清单从上到下（新到旧）插到右边选中的分段后面。没有选中分段时接到末尾。包括其他分页，不覆盖已有片段" disabled={busy || !available || !selectedVideoIds.size} onClick={() => { void addVideoSources(orderedWorkbenchSelection(validVideoSelection, project.id, videos), true); }}>{addingSources ? `添加中 ${addingSources.completed}/${addingSources.total}` : `添加已选（${selectedVideoIds.size}）`}</button>
           </div>
           <div ref={sourcePages.listRef} className="vwb-source-list">
             {sourcePages.items.map((asset) => <article key={asset.id} className={'vwb-source' + (sourcePages.wideNames.has(asset.id) ? ' vwb-source--full-width-name' : '') + (sourceId === asset.id ? ' selected' : '') + (selectedVideoIds.has(asset.id) ? ' checked' : '') + (asset.missing ? ' missing' : '')}>
-              <input className="vwb-source-check" type="checkbox" aria-label={'选择素材 ' + asset.name} checked={selectedVideoIds.has(asset.id)} disabled={busy || !selectableWorkbenchVideo(asset)} onChange={(event) => { const checked = event.target.checked; setVideoSelection((selection) => selectWorkbenchVideoResults(selection, project.id, videos, [asset.id], checked)); setLocalNotice('已选素材按清单从上到下（新到旧）追加；预览、单独添加和多选勾选互不影响。'); }} />
+              <input className="vwb-source-check" type="checkbox" aria-label={'选择素材 ' + asset.name} checked={selectedVideoIds.has(asset.id)} disabled={busy || !selectableWorkbenchVideo(asset)} onChange={(event) => { const checked = event.target.checked; setVideoSelection((selection) => selectWorkbenchVideoResults(selection, project.id, videos, [asset.id], checked)); setLocalNotice('已选素材按清单从上到下（新到旧）排列。右边有选中分段时插到该段后面，没有选中分段时接到末尾。预览、单独添加和多选勾选互不影响。'); }} />
               <button type="button" className="vwb-source-select vwb-source-cover" aria-label={'预览视频 ' + asset.name} onClick={() => chooseSource(asset)}><StaticThumbnail asset={asset} assets={project.assets} /></button>
               <button type="button" className="vwb-source-select vwb-source-copy" onClick={() => chooseSource(asset)} aria-pressed={sourceId === asset.id} title={asset.name}><strong style={sourcePages.nameSizes[asset.id] ? { fontSize: sourcePages.nameSizes[asset.id] } : undefined}>{asset.name}</strong><small title={'来源章节：' + chapterLabelForAsset(asset)}>{sourceMetadata(asset)}</small></button>
               {sourcePages.wideNames.has(asset.id) && <small className="vwb-source-extra-meta">{sourceMetadata(asset)}</small>}
-              <button type="button" className="vwb-icon-button vwb-source-add" title="单独加入时间线，不改变多选勾选" aria-label={'加入时间线 ' + asset.name} disabled={busy || !selectableWorkbenchVideo(asset) || !available} onClick={() => { void addVideoSources([asset.id], false); }}><Plus size={15} /></button>
+              <button type="button" className="vwb-icon-button vwb-source-add" title="插到右边选中的分段后面。没有选中分段时接到时间线末尾。不改变多选勾选" aria-label={'加入时间线 ' + asset.name} disabled={busy || !selectableWorkbenchVideo(asset) || !available} onClick={() => { void addVideoSources([asset.id], false); }}><Plus size={15} /></button>
             </article>)}
             {!filteredVideos.length && <div className="vwb-empty"><Film size={25} /><span>{videos.length ? '没有符合搜索条件的视频' : '导入视频，或到视频导演台生成。'}</span>{!videos.length && <button type="button" className="btn small" onClick={() => onOpenVideoDirector({})}>打开视频导演台</button>}</div>}
           </div>
@@ -701,8 +727,8 @@ export function VideoWorkbenchView({ project, controller, onOpenVideoDirector, o
     </footer>
 
     {framePreview && <div className="vwb-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setFramePreview(undefined); }}><div ref={dialogRef} className="vwb-modal vwb-frame-modal" role="dialog" aria-modal="true" aria-label={'抽帧预览 ' + framePreview.name}><div className="vwb-row"><strong title={framePreview.name}>{framePreview.name}</strong><button ref={dialogCloseRef} type="button" className="btn small" onClick={() => setFramePreview(undefined)}>关闭</button></div><img src={assetPreviewUrl(framePreview)} alt={framePreview.name} /><p className="vwb-help">来源时间 {formatTime(framePreview.sourceTimeSec)} · {framePreview.width || '?'} × {framePreview.height || '?'}</p></div></div>}
-    {coverOpen && !coverPicker && <div className="vwb-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCoverOpen(false); }}><div ref={dialogRef} className="vwb-modal vwb-cover-modal" role="dialog" aria-modal="true" aria-label="成片封面（导出后的第 1 帧）"><div className="vwb-row"><strong>成片封面（导出后的第 1 帧）</strong><button ref={dialogCloseRef} type="button" className="btn small" onClick={() => setCoverOpen(false)}>关闭</button></div><p className="vwb-help">只影响这次导出的 MP4。按当前输出尺寸等比加边。画面淡入从第 2 帧开始，封面保持完整亮度。</p><div className="vwb-cover-preview" style={{ aspectRatio: draft.output.width + ' / ' + draft.output.height }}>{(() => { const coverAsset = coverImageAssets.find((asset) => asset.id === draft.cover?.assetId); const preview = coverAsset && !coverAsset.missing ? assetPreviewUrl(coverAsset) : ''; return preview ? <img src={preview} alt="封面预览" /> : <span>{draft.cover ? '封面图片缺失' : '未设置封面'}</span>; })()}</div><div className="vwb-cover-actions"><button type="button" className="btn small" disabled={busy} onClick={() => coverFileInput.current?.click()}><Upload size={12} />上传图片</button><button type="button" className="btn small" disabled={busy} onClick={() => setCoverPicker(true)}>从资产库选择</button><button type="button" className="btn small" disabled={busy || !available || !previewSource || previewSource.missing} onClick={() => { if (previewSource) void runAction(() => controller.captureCoverFrame(previewSource.id, currentTime)); }}>用当前画面</button><button type="button" className="btn small ghost" disabled={busy || !draft.cover} onClick={() => controller.updateDraft((current) => { const next = { ...current }; delete next.cover; return next; })}>清除封面</button></div><input ref={coverFileInput} className="vwb-cover-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" onChange={importCoverFile} /></div></div>}
-    {coverPicker && <ReferenceImagePickerModal open assets={coverLibraryImages} selectedAssetId={draft.cover?.assetId || ''} title="从资产库选择封面" hint="只列出当前项目里有本地文件的图片，包括抽帧图。" confirmLabel="用作封面" onClose={() => setCoverPicker(false)} onConfirm={(asset) => { controller.updateDraft((current) => ({ ...current, cover: { assetId: asset.id, checksum: asset.checksum, origin: 'library' } })); setCoverPicker(false); }} />}
+    {coverOpen && !coverPicker && <div className="vwb-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCoverOpen(false); }}><div ref={dialogRef} className="vwb-modal vwb-cover-modal" role="dialog" aria-modal="true" aria-label="成片封面（导出后的第 1 帧）"><div className="vwb-row"><strong>成片封面（导出后的第 1 帧）</strong><button ref={dialogCloseRef} type="button" className="btn small" onClick={() => setCoverOpen(false)}>关闭</button></div><p className="vwb-help">只影响这次导出的 MP4。按当前输出尺寸等比加边。画面淡入从第 2 帧开始，封面保持完整亮度。</p><div className="vwb-cover-preview" style={{ aspectRatio: draft.output.width + ' / ' + draft.output.height }}>{(() => { const coverAsset = coverImageAssets.find((asset) => asset.id === draft.cover?.assetId); const preview = coverAsset && !coverAsset.missing ? assetPreviewUrl(coverAsset) : ''; return preview ? <img src={preview} alt="封面预览" /> : <span>{draft.cover ? '封面图片缺失' : '未设置封面'}</span>; })()}</div><div className="vwb-cover-actions"><button type="button" className="btn small" disabled={busy} onClick={() => coverFileInput.current?.click()}><Upload size={12} />上传图片</button><button type="button" className="btn small" disabled={busy} onClick={() => setCoverPicker(true)}>从资产库选择</button><button type="button" className="btn small" disabled={busy || !available || !previewSource || previewSource.missing} onClick={() => { if (previewSource) void runAction(() => controller.captureCoverFrame(previewSource.id, currentTime)); }}>用当前画面</button><button type="button" className="btn small ghost" disabled={busy || !draft.cover} onClick={() => controller.updateDraft((current) => { const next = {...current }; delete next.cover; return next; })}>清除封面</button></div><input ref={coverFileInput} className="vwb-cover-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" onChange={importCoverFile} /></div></div>}
+    {coverPicker && <ReferenceImagePickerModal open assets={coverLibraryImages} selectedAssetId={draft.cover?.assetId || ''} title="从资产库选择封面" hint="只列出当前项目里有本地文件的图片，包括抽帧图。" confirmLabel="用作封面" onClose={() => setCoverPicker(false)} onConfirm={(asset) => { controller.updateDraft((current) => ({...current, cover: { assetId: asset.id, checksum: asset.checksum, origin: 'library' } })); setCoverPicker(false); }} />}
     {messageDialog && <div className="vwb-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setMessageDialog(undefined); }}><div ref={dialogRef} className="vwb-modal vwb-message-modal" role="dialog" aria-modal="true" aria-label={messageDialog.title}><div className="vwb-row"><strong title={messageDialog.title}>{messageDialog.title}</strong><button ref={dialogCloseRef} type="button" className="btn small" onClick={() => setMessageDialog(undefined)}>关闭</button></div><div className="vwb-message-text">{detailPages[messagePage] || detailPages[0]}</div><Pagination label="消息详情" total={detailPages.length} page={Math.min(messagePage, detailPages.length - 1)} pageCount={detailPages.length} onPage={setMessagePage} /></div></div>}
   </div>;
 }

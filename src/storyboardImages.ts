@@ -413,11 +413,11 @@ const imageSafeGlobalLock = (storyboard: Storyboard): string => {
 // The legacy camera field can describe both the initial view and its later
 // travel. Keep the authored initial framing up to the first change of moment.
 const beforeFrameChange = (value?: string): string => (value || '')
-  .split(/随后|紧?接着|然后|(?:最终|最后)(?=落在|停在|移至|拉至|切至)|(?:至)?本段\s*\d+(?:\.\d+)?\s*(?:秒|[–—~-])|\b(?:then|afterwards|finally|from \d+(?:\.\d+)? to \d+(?:\.\d+)? seconds)\b|<d>|<sound>/iu)[0]
-  .replace(/[\s，,；;]+$/u, '').trim();
+ .split(/随后|紧?接着|然后|(?:最终|最后)(?=落在|停在|移至|拉至|切至)|(?:至)?本段\s*\d+(?:\.\d+)?\s*(?:秒|[–—~-])|\b(?:then|afterwards|finally|from \d+(?:\.\d+)? to \d+(?:\.\d+)? seconds)\b|<d>|<sound>/iu)[0]
+ .replace(/[\s，,；;]+$/u, '').trim();
 
 const openingClause = (value: string): string => beforeFrameChange(value)
-  .split(/(?:[。！？；;\n]|[.!?](?=\s|$))/u)[0].trim();
+ .split(/(?:[。！？；;\n]|[.!?](?=\s|$))/u)[0].trim();
 
 /** New H3 deliveries store the exact still. Older deliveries stored the
  * subject's opening pose separately from the source shot's camera and cast. */
@@ -434,21 +434,21 @@ export const storyboardOpeningFrameSource = (
     const description = performance?.visualDescription?.trim();
     const pairedDescription = description && official.includes(description) ? description : '';
     const body = (pairedDescription || official
-      .replace(/^\[Shot\s*\d+\]\s*(?:At \d{2}:\d{2}\.\d{3}[,，\s]*)?/u, '')
-      .replace(/^(?:人物身份|声音身份|Character identity|Voice identity)\s*[：:].*$/gimu, ''))
-      .trim().replace(/^(?:画面风格\s*[：:][^。\n]*。|Picture style\s*:[^\n]*?\.)(?:\s*)/iu, '');
+     .replace(/^\[Shot\s*\d+\]\s*(?:At \d{2}:\d{2}\.\d{3}[,，\s]*)?/u, '')
+     .replace(/^(?:人物身份|声音身份|Character identity|Voice identity)\s*[：:].*$/gimu, ''))
+     .trim().replace(/^(?:画面风格\s*[：:][^。\n]*。|Picture style\s*:[^\n]*?\.)(?:\s*)/iu, '');
     const opening = openingClause(body);
     const proseCamera = beforeFrameChange(body).match(/(?:^|[。！？；;\n]|[.!?]\s+)\s*((?:起始机位|镜头|摄影机|机位|(?:the )?camera\b)[^。！？；;\n]*)/iu)?.[1];
     const camera = openingClause((pairedDescription ? shot.camera : '') || proseCamera || shot.camera);
     const cast = (storyboard.h3CharacterParticipation?.characters || [])
-      .filter((entry) => entry.shotIndex === shot.index && entry.evidence && official.includes(entry.evidence));
+     .filter((entry) => entry.shotIndex === shot.index && entry.evidence && official.includes(entry.evidence));
     // Being visible later in the shot says nothing about the cut-in. Only an
     // exclusively offscreen participant supplies a whole-shot visibility fact.
     const offscreen = cast.filter((entry) => entry.presence === 'offscreen'
       && !cast.some((other) => other.characterId === entry.characterId && other.presence === 'visible'));
     return [opening, line('切入机位与可见范围', camera !== opening ? camera : ''),
       line('本镜画外人物', [...new Set(offscreen.map((entry) => entry.name))].join('、'))]
-      .filter(Boolean).join('\n');
+     .filter(Boolean).join('\n');
   }
   const space = structuredVisibleSpace(storyboard, shot, promptFormat) || shot.space;
   const camera = authoritativeShotDescription(storyboard, shot, promptFormat).match(/(?:^|[；;\n])\s*镜头\s*[：:]\s*([^；;\n]*)/u)?.[1];
@@ -1209,10 +1209,10 @@ const storyboardLandscapeEnvironment = (
     ? stagedShotSceneIds
     : stagedBoardSceneIds.length
       ? stagedBoardSceneIds
-      : uniqueIds([storyboard.sceneId, ...(storyboard.sourceSceneIds || [])]);
+      : uniqueIds([storyboard.sceneId,...(storyboard.sourceSceneIds || [])]);
   const sceneById = new Map([
-    ...(storyboard.sourceSceneSnapshots || []),
-    ...(context?.scenes || []),
+   ...(storyboard.sourceSceneSnapshots || []),
+   ...(context?.scenes || []),
   ].map((scene) => [scene.id, scene] as const));
   const scenes = sceneIds.map((id) => sceneById.get(id)).filter((scene): scene is Scene => Boolean(scene));
   const locationIds = new Set(uniqueIds(scenes.flatMap((scene) => [
@@ -1221,9 +1221,9 @@ const storyboardLandscapeEnvironment = (
   ])));
   const locations = (context?.locations || []).filter((location) => locationIds.has(location.id));
   const locationAssetIds = new Set(uniqueIds([
-    ...locations.flatMap((location) => location.assetIds),
-    ...(context?.assets || [])
-      .filter((asset) => {
+   ...locations.flatMap((location) => location.assetIds),
+   ...(context?.assets || [])
+     .filter((asset) => {
         const binding = asset.referenceEntityBinding;
         return (asset.sourceEntityKind === 'location' && locationIds.has(asset.sourceEntityId || ''))
           || (binding?.kind === 'location' && locationIds.has(binding.entityId));
@@ -1231,13 +1231,13 @@ const storyboardLandscapeEnvironment = (
       .map((asset) => asset.id),
   ]));
   const explicitlySelectedSceneAssetIds = new Set(uniqueIds([
-    ...scenes.flatMap((scene) => scene.storyReferenceAssetIds || []),
-    ...shot.referenceAssetIds,
-    ...(storyboard.globalReferenceAssetIds || []),
+   ...scenes.flatMap((scene) => scene.storyReferenceAssetIds || []),
+   ...shot.referenceAssetIds,
+   ...(storyboard.globalReferenceAssetIds || []),
   ]));
   const assetsById = new Map((context?.assets || []).map((asset) => [asset.id, asset] as const));
-  const referenceAssetIds = uniqueIds([...locationAssetIds, ...explicitlySelectedSceneAssetIds])
-    .filter((id) => {
+  const referenceAssetIds = uniqueIds([...locationAssetIds,...explicitlySelectedSceneAssetIds])
+   .filter((id) => {
       const asset = assetsById.get(id);
       if (!asset || !hasUsableStoryboardReferencePixels(asset) || isNsfwPrivateProfileAsset(asset)
         || asset.referenceScope === 'nsfw-private-profile') return false;
@@ -1257,7 +1257,7 @@ const storyboardLandscapeEnvironment = (
     });
   const locationNames = locations.map((location) => location.name).filter(Boolean);
   const locationDescriptions = locations
-    .map((location) => line(location.name, location.description))
+   .map((location) => line(location.name, location.description))
     .filter(Boolean);
   // A legacy sequence shot can have a synthetic scene ID and no linked prop IDs.
   // Use its adopted action to locate recorded prop states, without adding that action to the empty image.
@@ -1274,7 +1274,7 @@ const storyboardLandscapeEnvironment = (
     weather: locations.map((location) => line(location.name, location.timeWeather)).filter(Boolean).join('\n'),
     lighting: [
       line('本镜环境光线', shot.lighting),
-      ...locations.map((location) => line(location.name, location.lighting)),
+     ...locations.map((location) => line(location.name, location.lighting)),
     ].filter(Boolean).join('\n'),
     palette: locations.map((location) => line(location.name, location.palette)).filter(Boolean).join('\n'),
     fixedProps: locations.map((location) => line(location.name, location.fixedProps)).filter(Boolean).join('\n'),
@@ -1321,7 +1321,7 @@ const buildStoryboardLandscapeImageRequest = (
       `画面规格：${cleanText(storyboard.aspectRatio) || '16:9'}，单幅无人风景场景。`,
     ].filter(Boolean).join('\n'),
     currentFrameSpatialSource: spatialSource,
-    ...canvasForAspectRatio(storyboard.aspectRatio),
+   ...canvasForAspectRatio(storyboard.aspectRatio),
   };
 };
 
@@ -1502,7 +1502,7 @@ const storyboardImageContinuityContext = (
   ): string[] => [
     ...entities.flatMap((item) => item.assetIds || []),
     ...context.assets
-      .filter((asset) => {
+     .filter((asset) => {
         const entityIds = new Set(entities.map((item) => item.id));
         const binding = asset.referenceEntityBinding;
         return (asset.sourceEntityKind === kind && entityIds.has(asset.sourceEntityId || ''))
@@ -1686,17 +1686,17 @@ export const buildStoryboardImageAssetVisualAnchor = (
     })
     .filter(Boolean);
   return [
-    ...(officialShot && purpose !== 'first-frame' ? [
+   ...(officialShot && purpose !== 'first-frame' ? [
       '本图生成依据是以下最终 H3 镜头文字，不是对已生成像素的重新观测；旧结构化资料与参考图构图不能反向覆盖其中的空间事实。',
       'H3 主体定义供标签与姓名对应，下面本次提供的人物固定身份与外貌是当前项目资料；后续编辑过的外貌以当前资料为准，不按旧 H3 外貌回滚，也不因此更换本镜空间站位。',
       line('最终 H3 对应镜头原文（按本张选定时刻取景）', officialShot),
       line('最终 H3 主体标签对应', officialSource?.subjectDefinitions),
     ] : []),
     line('AI 选定的本张静帧', request.imageFrameDescription),
-    ...(purpose === 'first-frame' ? [line('切入画面', storyboardOpeningFrameSource(storyboard, shot, context.promptFormat)),
+   ...(purpose === 'first-frame' ? [line('切入画面', storyboardOpeningFrameSource(storyboard, shot, context.promptFormat)),
       '下列身份资料仅供切入画面中已可见的人物使用。'] : []),
     ...characterLines,
-    ...(purpose === 'first-frame' || (purpose === 'last-frame' && officialShot) ? [] : [
+   ...(purpose === 'first-frame' || (purpose === 'last-frame' && officialShot) ? [] : [
       line('本镜画面主体与站位', shot.subject),
       line('结构化镜头空间关系', shot.space),
       line('结构化镜头人物朝向与运动方向', shot.direction),
@@ -1795,7 +1795,7 @@ const buildRequest = (
       // The converter's shared rules interpret these facts. Do not copy its
       // spatial/pose contracts into every selected frame's source payload.
       ...purposeLines,
-      ...(officialShot && purpose !== 'first-frame' ? [
+     ...(officialShot && purpose !== 'first-frame' ? [
         line('最终 H3 主体标签对应', officialSource?.subjectDefinitions),
         line('最终 H3 整体视觉前言', officialSource?.visualPreamble),
       ] : []),
@@ -1912,10 +1912,10 @@ export const buildSelectedStoryboardLandscapeImageRequests = (
     ...(context?.generationTaskNames || []),
   ]);
   return storyboard.shots
-    .filter((shot) => selected.has(shot.id))
-    .map((shot) => {
+   .filter((shot) => selected.has(shot.id))
+   .map((shot) => {
       const request = buildRequest(storyboard, shot, 'landscape-scene', context);
-      return { ...request, name: allocateName(request.name) };
+      return {...request, name: allocateName(request.name) };
     });
 };
 

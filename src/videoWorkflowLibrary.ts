@@ -161,7 +161,7 @@ export const copyVideoWorkflowPreset = (source: ComfyVideoWorkflowPreset, workfl
 export const saveVideoWorkflowPreset = (config: ComfyVideoConfig, draft: ComfyVideoWorkflowPreset, now = Date.now()): ComfyVideoConfig => {
   if (!draft.name.trim()) throw new Error('请填写工作流名称后再保存。');
   assertSafeVideoWorkflowJson(draft.workflowJson);
-  const saved = { ...clone(draft), workflowJson: normalizeComfyVideoWorkflowJson(draft.workflowJson), name: draft.name.trim(), updatedAt: now };
+  const saved = {...clone(draft), workflowJson: normalizeComfyVideoWorkflowJson(draft.workflowJson), name: draft.name.trim(), updatedAt: now };
   const existing = config.workflows.find((item) => item.id === draft.id);
   if (existing && config.activeWorkflowId === draft.id && !isVideoWorkflowReady(saved)) {
     throw new Error('当前正在使用的工作流不能保存为未配置状态。请补全映射，或复制为新的草稿；原工作流未改动。');

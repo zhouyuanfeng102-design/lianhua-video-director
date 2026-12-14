@@ -294,7 +294,7 @@ export const generateDirectStoryboardImages = async (
         ...(imagePromptTrace || {}),
         conversionSource: request?.conversionSource || '', width: size.width, height: size.height,
         sizeOverride: size.sizeOverride, resolutionPlan: size.resolutionPlan,
-        ...(directPromptConversion ? { conversionIdentityContext: request?.purpose === 'first-frame' ? firstFrameIdentityContext : conversionIdentityContext,
+       ...(directPromptConversion ? { conversionIdentityContext: request?.purpose === 'first-frame' ? firstFrameIdentityContext : conversionIdentityContext,
           converterSystemPrompt: imagePromptConverterRules } : {}),
         backend: api.backend, model: api.backend === 'comfyui'
           ? api.comfyuiWorkflows?.find((item) => item.id === api.activeComfyuiWorkflowId)?.name || 'ComfyUI Workflow'

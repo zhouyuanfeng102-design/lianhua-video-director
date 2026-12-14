@@ -131,7 +131,7 @@ export const resolveChapterAnalysisEntities = (
     return Boolean(value && entries.some((entry) => entry.id === value));
   };
   const dropUnknownIdentity = (record: Record<string, unknown>, kind: ChapterEntityKind): Record<string, unknown> => {
-    const next = { ...record };
+    const next = {...record };
     if (!knownId(next.existingEntityId, catalog[catalogKey(kind)])) delete next.existingEntityId;
     if (!knownId(next.baseCharacterId, catalog.characters)) delete next.baseCharacterId;
     return next;
@@ -141,7 +141,7 @@ export const resolveChapterAnalysisEntities = (
     const originalName = canonicalName(raw, kind);
     const result = matchChapterEntity(raw, catalog[catalogKey(kind)], kind);
     if (result.conflict && !conflicts.some((item) => item.kind === kind && item.name === result.conflict!.name)) conflicts.push(result.conflict);
-    if (!result.match) return dropUnknownIdentity({ ...raw, name: originalName }, kind);
+    if (!result.match) return dropUnknownIdentity({...raw, name: originalName }, kind);
     return dropUnknownIdentity({
       ...raw, name: result.match.name, existingEntityId: result.match.id,
       aliases: strings([...strings(raw.aliases), ...result.match.aliases, originalName !== result.match.name ? originalName : '']),
@@ -165,7 +165,7 @@ export const resolveChapterAnalysisEntities = (
   const reference = (raw: unknown, kind: ChapterEntityKind) => {
     const known = maps.get(kind)?.get(canonicalName(raw, kind));
     if (!known) return normalize(raw, kind);
-    const next: Record<string, unknown> = { ...(typeof raw === 'object' ? raw : {}), name: known.name,
+    const next: Record<string, unknown> = {...(typeof raw === 'object' ? raw : {}), name: known.name,
       ...(known.formLabel ? { formLabel: known.formLabel, baseName: known.baseName } : {}),
     };
     if (known.existingEntityId) next.existingEntityId = known.existingEntityId;

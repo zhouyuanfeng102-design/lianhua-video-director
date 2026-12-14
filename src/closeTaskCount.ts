@@ -15,7 +15,7 @@ export const countOpenGenerationTasks = (
 ): number => {
   const seen = new Set<string>();
   let count = 0;
-  for (const project of [source.project, ...(source.projects || [])]) {
+  for (const project of [source.project,...(source.projects || [])]) {
     if (!project?.id || seen.has(project.id)) continue;
     seen.add(project.id);
     for (const task of project.generationTasks || []) {

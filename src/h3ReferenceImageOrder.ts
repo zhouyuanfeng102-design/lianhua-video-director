@@ -88,8 +88,8 @@ export const readH3ReferenceImageOrders = (graph: unknown): H3ReferenceImageOrde
     let entries: Array<[string, unknown]>;
     if (node.classType === 'MiniMaxH3ImageToVideo') {
       entries = (['first_frame', 'last_frame'] as const)
-        .filter((inputName) => inputName in node.inputs)
-        .map((inputName): [string, unknown] => [inputName, node.inputs[inputName]]);
+       .filter((inputName) => inputName in node.inputs)
+       .map((inputName): [string, unknown] => [inputName, node.inputs[inputName]]);
     } else if (node.classType === 'MiniMaxH3ReferenceToVideo') {
       // Autogrow's flattened inputs retain insertion order, as does execute(ref_images).values().
       entries = Object.entries(node.inputs).flatMap(([inputName, value]): Array<[string, unknown]> => {

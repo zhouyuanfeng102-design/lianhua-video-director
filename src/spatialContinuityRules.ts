@@ -1,5 +1,7 @@
 
 
+import { NAMED_AIM_AND_REALTIME_ENTRY_RULE } from './videoInteractionRules';
+
 /** Exact previous request blocks; compatibility only, never composed into current rules. */
 export const LEGACY_SPATIAL_COORDINATE_RULE_V2_5_1 = "逐镜区分三种参照：人物自身左右（该人物身体的左/右侧，包括左手、右颊等身体归属）、固定地标和人物关系形成的世界站位、观众画面左右（screen-left/screen-right）。不得用无归属的“左边/右边”代替三者，也不得把“在甲自身左侧”直接翻成“画面左侧”。正面面对摄影机时甲自身左侧通常投影到画面右侧，背面时相反；这只是几何示例，不是所有斜侧、俯仰或移动机位都机械套用的模板。先按剧情、接触对象和已确认的身体朝向理解真实位置，再由你根据本镜相机所在位置与朝向推导投影。多人镜头以稳定姓名分别交代必要的画面左/中/右或前后层次、朝向、相对哪位人物的哪一侧；接触动作写清谁的哪只手接触谁的哪一侧，不把身体左右随切镜互换。不确定的原文左右由规划AI结合剧情明确一种自洽解释并持续承接，不每镜重新猜测，也不冒称已观察未提供的图片。";
 export const LEGACY_SPATIAL_CONTINUITY_REVIEW_RULE_V2_5_1 = "在写每镜动作之前，先沿用当前场景已建立的具名人物、直接受力物、具名目标与固定地标，确定进入关系；在动作结束处写出退出关系，下一镜从该末态继续。交战关系包含双方位置、彼此朝向和注意目标、武器与支撑状态、是否进入攻击可达范围；攻击、接挡、闪避、后退和追击依次改变这些状态。距离和场地大小优先服从原文及已确认调度，缺失时根据武器可达、动作意图、障碍和必要移动安排可见关系，不擅自添加精确米数。远处的对手需要通过可见接近进入接触距离，退开后再攻击要有重新接近或既有远程手段；每次切镜只承接状态，不重新抽签双方前后关系。物体静止、受力启动、飞行、被挡或被避及最终落点也属于连续状态，切镜不让物体重新起飞、换向或让人物另换位置。支撑地面、接触对象、路径地标与最终目标分别表达，不用门口、墙或画面前方代替已确认的具名目标。\n由这份连续世界状态形成主交互轴线，再按当前机位写出身体侧别、画面投影和在画/画外状态。摄影机位于交互轴哪一侧、看向双方何处或哪个交点须落实到现有空间/镜头文字；左右前方机位变化不必然越轴，须根据实际轴线判断，也不能只写“不越轴”却不交代摄影机在哪一侧。切镜、推拉或近景裁切只改变可见范围和投影，不等于人物走位或距离变化；不能为突出当前主角把他自动搬到另一侧，不能凭镜像画面互换人物、身体侧别或地标。保留有剧情依据的转身、走位、反打和摄影机运动；画面左右确需变化时在已有镜头内明确其空间原因和变化后的映射，不机械固定每个人永远在屏幕某侧，不编造转身/换座/新镜头来圆场。镜头跟随双方运动观察攻防，双方的位置、视线和朝向继续由对手与动作决定；画外人物只保留空间关系，不因另一镜出镜或有身份资料就在当前镜添人。\n名单排序、资料排序、参考图上传顺序不是人物在画面中的左右顺序。说话人和攻防动作归属按稳定身份确定，不按“左边的人”反推身份；同一镜若同时写人物自身侧别、画面左右和接触部位，三者必须在该机位下自洽，不能正面朝摄影机却把其自身左侧直接再写成画面左侧。只补充当前动作与辨认所需的定位，已具名且关系明确时不堆叠多份左右描述；只有文字资料而没有真实参考像素时，不声称已从尾帧确认站位。将前镜退出与本镜进入的关系直接写进最终逐镜正文，而不是只输出“轴线一致”、审查口号或让用户手工换左右。";
@@ -24,29 +26,29 @@ export const LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0 = [
 
 /** Applied only to built-in instruction templates when composing them. */
 export const scopeBuiltinWalkingExamples = (template: string): string => template
-  .replace('鞋底落在踏步或地面上。手扶时，', '鞋底沿各阶段实际支撑面移动，上楼时经梯口踏上平台。原文写扶栏时，')
-  .replace('英文写成 Her sole meets the stair tread or the floor. The railing stays beside her. Her palm meets the side toward her, and the rail top stays at her hand.', '原文写手扶栏杆时，英文写成 The railing stays beside her. Her palm rests on the near side of the rail.')
-  .replace('平地且路上没有实体时，英文写成 She keeps stepping', '已选沿平地迎面后退跟拍时，英文写成 She keeps stepping')
-  .replace(
+ .replace('鞋底落在踏步或地面上。手扶时，', '鞋底沿各阶段实际支撑面移动，上楼时经梯口踏上平台。原文写扶栏时，')
+ .replace('英文写成 Her sole meets the stair tread or the floor. The railing stays beside her. Her palm meets the side toward her, and the rail top stays at her hand.', '原文写手扶栏杆时，英文写成 The railing stays beside her. Her palm rests on the near side of the rail.')
+ .replace('平地且路上没有实体时，英文写成 She keeps stepping', '已选沿平地迎面后退跟拍时，英文写成 She keeps stepping')
+ .replace(
     'The camera moves backward in front of her at her pace. Her face stays toward the person ahead。没有前方的人时，脸留在行进方向。',
     'The camera moves backward in front of her at her pace. Her face stays toward the person ahead, and that person remains ahead of her, behind the camera。没有前方的人时，脸留在行进方向。',
   )
-  .replace('迈出的那只脚的鞋底落到这一镜的地面上', '只有这一阶段走平地且脚入画时，迈出的那只脚的鞋底落到这一镜的地面上');
+ .replace('迈出的那只脚的鞋底落到这一镜的地面上', '只有这一阶段走平地且脚入画时，迈出的那只脚的鞋底落到这一镜的地面上');
 
 export const scopeBuiltinEyelineExamples = (template: string): string => template
-  .replace(
+ .replace(
     '两人相对时，眼睛互相看着。英文写成 Her eyes meet his eyes。',
     '逐事件写清每个人此刻的具名视线目标和目标变化时点。只有两人此刻确实彼此注视时，才写目光相交；看向同伴、镜头或画外目标时各自保留原有目标。英文写成 Her eyes stay on Tang San. Tang San looks toward the doorway。',
   )
-  .replace(
+ .replace(
     '反打时她面向镜头，桌子朝镜头伸，原来在她身后的墙仍在她身后。英文写成 In the reverse shot she faces the lens. The table runs toward the lens. The wall that was behind her stays behind her。',
     '反打改变摄影机的观察侧别，不自动改变人物朝向或视线目标；按本拍已成立的具名关系从对话对象肩旁观察人物。剧情明确直视镜头、主观视点或回看摄影机时才把视线落在镜头。英文写成 The camera holds on her from behind Tang San\'s shoulder. She keeps her eyes on Tang San。',
   )
-  .replace(
+ .replace(
     '两人相对时英译写成 Her eyes meet his eyes。',
     '逐事件保留每个人此刻的具名视线目标和目标变化时点。仅当本拍明确是彼此注视时写目光相交；看向同伴、镜头或画外目标时分别保留该目标。英文写成 Her eyes stay on Tang San. Tang San looks toward the doorway。',
   )
-  .replace(
+ .replace(
     '反打英译写成 In the reverse shot she faces the lens. The table runs toward the lens. The wall that was behind her stays behind her。',
     '反打改变摄影机的观察侧别，不自动改变人物朝向或视线目标；按已成立关系从对话对象肩旁观察。只有原文明确直视镜头、主观视点或回看摄影机时才让人物看向镜头。英文写成 The camera holds on her from behind Tang San\'s shoulder. She keeps her eyes on Tang San。',
   );
@@ -73,15 +75,16 @@ export const NAMED_APPROACH_CAMERA_RULE = [
 
 export const SCENE_STAGING_GENERATION_RULE = [
   scopeBuiltinEyelineExamples(scopeBuiltinWalkingExamples(LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0))
-    .split('参考图只提供这一个身体的脸和衣服').join('参考图只提供这一个身体的脸和头发。这一镜的衣着写在人物身份里')
-    .split('The reference image keeps the face and clothes of that body').join('The reference image keeps the face and hair of that body. The identity sentence names the clothes of this shot'),
+   .split('参考图只提供这一个身体的脸和衣服').join('参考图只提供这一个身体的脸和头发。这一镜的衣着写在人物身份里')
+   .split('The reference image keeps the face and clothes of that body').join('The reference image keeps the face and hair of that body. The identity sentence names the clothes of this shot'),
   "安排摄影前，分别确定同行者彼此的队形、沿路径的共同目的地、停点，以及每个人随事件推进的具名视线目标。‘某人侧后半步’描述同行者之间的位置，不能代替他们与目的地人物的关系。切镜从前镜退出状态承接。",
   NAMED_APPROACH_CAMERA_RULE,
+  NAMED_AIM_AND_REALTIME_ENTRY_RULE,
 ].join('\n\n');
 
 export const SPATIAL_COORDINATE_RULE = "分别表达主体自身左右、由固定地标与主体关系确定的世界位置，以及当前摄影机投影出的screen-left/screen-right与前后景。先采用该事件的世界站位和身体朝向，再根据已定机位写出必要投影；某主体身体的前方不等于摄影机前景，运动方向不等于最终落点。接触部位绑定身体所属者，机位改变可以改变画面左右，但不互换真实身体侧别。只写当前行动与辨认需要的定位，不按名单或上传顺序推定站位，不强加固定坐标或米数。";
 
-export const SPATIAL_CONTINUITY_REVIEW_RULE = "同一场面的每镜从前镜退出状态进入：保留具名人物、受力物、固定地标、距离、支撑、握持及运动阶段中当前事件所需的关系；真实移动、转身、受力与明确转场逐项改变这些状态。落地后沿落地点继续，仍在飞行就从现有位置和方向继续；切镜不重新发起已发生的动作。只在当前获准源头安排缺失关系，已有稿转换直接采用其末态，不为摄影方便另排人物或动作。";
+export const SPATIAL_CONTINUITY_REVIEW_RULE = "同一场面的每镜从前镜退出状态进入：保留具名人物、受力物、固定地标、距离、支撑、握持及运动阶段中当前事件所需的关系；真实移动、转身、受力与明确转场逐项改变这些状态。落地后沿落地点继续，仍在飞行就按原文的实时速度从现有位置和方向继续，不把下落或很短的凝滞写成填满这一镜的姿势；切镜不重新发起已发生的动作。只在当前获准源头安排缺失关系，已有稿转换直接采用其末态，不为摄影方便另排人物或动作。";
 
 export const SPATIAL_TRANSLATION_RULE = "空间翻译只传递sourcePrompt已采用的世界站位、主体自身左右、身体与头部朝向、视线和动作对象、路径及终点、接触归属和进入退出状态，再传递摄影机位置、cameraTarget及其画面投影。区分主体身体前方与foreground、on A's own left与screen-left、face the opponent与face the camera；camera follows不变成人物追随镜头转身。保留源稿可见范围、画外状态及合理反打造成的投影变化。资料和sceneStaging只作理解证据，不填补新动作、改机位或重排结果；原有格式、标签和切点保持。";
 

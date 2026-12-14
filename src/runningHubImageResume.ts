@@ -33,10 +33,10 @@ export const recordRunningHubImageTaskId = (
   task: Pick<ImageGenerationTask, 'id' | 'createdAt' | 'kind'>,
 ) => async (remoteTaskId: string): Promise<void> => {
   update((current) => applyOwnedProjectUpdate(current, projectId, (project) => ({
-    ...project,
+   ...project,
     generationTasks: project.generationTasks.map((candidate) => (
       candidate.id === task.id && isImageGenerationTask(candidate) && candidate.createdAt === task.createdAt && candidate.status !== 'cancelled'
-        ? { ...candidate, remoteTaskId, updatedAt: Date.now() }
+        ? {...candidate, remoteTaskId, updatedAt: Date.now() }
         : candidate
     )),
   })));
@@ -107,16 +107,16 @@ const saveObservedImage = (
     };
     const attach = <T extends { id: string; assetIds: string[] }>(items: T[]): T[] => (
       live.sourceEntityId ? items.map((item) => item.id === live.sourceEntityId ? {
-        ...item, assetIds: [asset.id, ...item.assetIds.filter((id) => id !== asset.id)],
+       ...item, assetIds: [asset.id,...item.assetIds.filter((id) => id !== asset.id)],
       } : item) : items
     );
     saved = true;
     return {
-      ...project,
-      assets: [asset, ...project.assets],
-      ...(live.assetKind === 'character' ? { characters: attach(project.characters) } : {}),
-      ...(live.assetKind === 'location' ? { locations: attach(project.locations) } : {}),
-      ...(live.assetKind === 'prop' ? { props: attach(project.props) } : {}),
+     ...project,
+      assets: [asset,...project.assets],
+     ...(live.assetKind === 'character' ? { characters: attach(project.characters) } : {}),
+     ...(live.assetKind === 'location' ? { locations: attach(project.locations) } : {}),
+     ...(live.assetKind === 'prop' ? { props: attach(project.props) } : {}),
       generationTasks: settleImageGenerationTask(project.generationTasks, live, {
         status: 'succeeded',
         resultAssetId: asset.id,
@@ -173,7 +173,7 @@ export const useRunningHubImageResume = ({
             const saved = await runImageTask(projectId, task, async (signal) => {
               const result = await observeRunningHubImageTask(config, remoteTaskId, {
                 request: (url, init) => requestHttp(url, { method: init.method, headers: init.headers, body: init.body, signal: init.signal }),
-                ...(window.lianhuaDesktop?.downloadImage ? { downloadImage: (url: string) => window.lianhuaDesktop!.downloadImage(url) } : {}),
+               ...(window.lianhuaDesktop?.downloadImage ? { downloadImage: (url: string) => window.lianhuaDesktop!.downloadImage(url) } : {}),
               }, signal);
               if (signal.aborted || isGenerationTaskRevoked(projectId, task)) return false;
               const managed = result.dataUrl && window.lianhuaDesktop?.storeGeneratedImage
@@ -190,7 +190,7 @@ export const useRunningHubImageResume = ({
               const live = owner.generationTasks.find((item) => item.id === task.id && isImageGenerationTask(item) && item.createdAt === task.createdAt);
               if (!live || !isImageGenerationTask(live) || live.status !== 'running' || isGenerationTaskRevoked(projectId, live)) return owner;
               return {
-                ...owner,
+               ...owner,
                 generationTasks: settleImageGenerationTask(owner.generationTasks, live, { status: 'failed', error: message }, Date.now(), projectId),
               };
             }));

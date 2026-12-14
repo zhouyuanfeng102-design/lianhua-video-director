@@ -612,14 +612,14 @@ test('automatic first-slot vacancy keeps slotIndex separate from the dense place
 test('a small split renumbers a saved video without losing the previous segment file', () => {
   const value = project({ generationTasks: [task()] });
   const shifted = value.sequencePlans[0].segments.map((item) => item.id === 'segment-1'
-    ? { ...item, index: 2, globalStartSec: 15, globalEndSec: 30 }
+    ? {...item, index: 2, globalStartSec: 15, globalEndSec: 30 }
     : item.id === 'segment-2'
-      ? { ...item, index: 3, globalStartSec: 30, globalEndSec: 45 }
-      : { ...item, index: 4, globalStartSec: 45, globalEndSec: 60 });
+      ? {...item, index: 3, globalStartSec: 30, globalEndSec: 45 }
+      : {...item, index: 4, globalStartSec: 45, globalEndSec: 60 });
   value.sequencePlans[0].segments = shifted;
   value.storyboards = value.storyboards.map((board) => {
     const owner = shifted.find((item) => item.storyboardId === board.id);
-    return owner ? { ...board, segmentIndex: owner.index } : board;
+    return owner ? {...board, segmentIndex: owner.index } : board;
   });
   value.generationTasks = retargetVideoTaskSegmentIndexes(value.generationTasks, value.sequencePlans[0]);
   const found = lookupPreviousSegmentVideos(value, { sequencePlanId: 'plan', segmentId: 'segment-2' });

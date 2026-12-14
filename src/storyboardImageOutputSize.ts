@@ -38,7 +38,7 @@ export const normalizeStoryboardImageOutputSize = (input: unknown): StoryboardIm
   const aspect = STORYBOARD_IMAGE_ASPECTS.includes(candidate.aspect as ImageOutputAspect)
     ? candidate.aspect as ImageOutputAspect : undefined;
   return { mode, width: dimension(candidate.width), height: dimension(candidate.height),
-    ...(aspect ? { aspect } : {}),
+   ...(aspect ? { aspect } : {}),
     ...(candidate.resolutionVersion === 1 ? { resolutionVersion: 1 as const } : {}) };
 };
 
@@ -98,7 +98,7 @@ export const resolveStoryboardImageOutputSize = (
     const nativeAspect = resolved.resolutionPlan?.logicalAspectRatio;
     const nominalMatches = storyboardAspect && nativeAspect && Math.abs(Number(nativeAspect.split(':')[0]) / Number(nativeAspect.split(':')[1]) - storyboardAspect.ratio) < 1e-8;
     const differs = storyboardAspect && !nominalMatches && Math.abs(resolved.width * storyboardAspect.height - resolved.height * storyboardAspect.width) > 1e-8;
-    return { ...resolved, ...(differs ? { warning: [resolved.warning, `自定义画幅与分镜推荐比例${storyboardAspect.label}不同；按实际像素提交。`].filter(Boolean).join(' ') } : {}), layoutNote: label
+    return {...resolved,...(differs ? { warning: [resolved.warning, `自定义画幅与分镜推荐比例${storyboardAspect.label}不同；按实际像素提交。`].filter(Boolean).join(' ') } : {}), layoutNote: label
       ? `自定义比例 ${label}${nativeAspect && nativeAspect !== label ? ` · 原生${nativeAspect}画幅` : ''}${differs ? ` · 与分镜比例 ${storyboardAspect.label} 不同，按自定义像素提交` : ''}`
       : '自定义宽高按输入原样提交，不自动降档' };
   }
@@ -122,7 +122,7 @@ export const resolveStoryboardImageOutputSize = (
   }
   const resolved = resolveImageResolution({ tier: preference.mode.toUpperCase() as '1K' | '2K' | '4K', logicalAspectRatio: aspect.label, config: api });
   const computedShortSide = resolved.width > 0 && resolved.height > 0 && Math.min(resolved.width, resolved.height) < 64;
-  return { ...resolved, ...cloudContext, sizeOverride: true, layoutNote: `${cloudContext.workflowAspect ? '比例由云端工作流决定，分镜画布仅作估算' : `按${aspectSource} ${aspect.label}`} · ${resolved.layoutNote}`,
+  return {...resolved,...cloudContext, sizeOverride: true, layoutNote: `${cloudContext.workflowAspect ? '比例由云端工作流决定，分镜画布仅作估算' : `按${aspectSource} ${aspect.label}`} · ${resolved.layoutNote}`,
     issue: computedShortSide
       ? `按${aspectSource}比例计算的短边不足64像素，请提高分辨率或使用自定义尺寸；不会暗中更改画面比例。`
       : resolved.issue };

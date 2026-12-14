@@ -66,7 +66,7 @@ const statusLabel = (task: VideoGenerationTask, stage = task.videoJob?.stage): s
 };
 
 const taskResults = (task: VideoGenerationTask, assets: ReferenceAsset[]): ReferenceAsset[] => {
-  const ids = [...new Set([...(task.videoJob?.resultAssetIds || []), ...(task.resultAssetId ? [task.resultAssetId] : [])])];
+  const ids = [...new Set([...(task.videoJob?.resultAssetIds || []),...(task.resultAssetId ? [task.resultAssetId] : [])])];
   return ids.map((id) => assets.find((asset) => asset.id === id)).filter((asset): asset is ReferenceAsset => Boolean(asset && (asset.mediaType === 'video' || asset.type === 'video')));
 };
 
@@ -76,7 +76,7 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
   const draft = savedDraft.draft;
   const parameterText = savedDraft.parameterText || JSON.stringify(draft.parameters || {}, null, 2);
   const source = videoDraftSource(draft);
-  const apiState = useMemo(() => videoConfiguredApiState(settings, { ...draft, parameters: draft.parameters || {} }), [settings, draft]);
+  const apiState = useMemo(() => videoConfiguredApiState(settings, {...draft, parameters: draft.parameters || {} }), [settings, draft]);
   const api = apiState.api;
   const workflowId = draft.reuseTaskId ? draft.workflowId : restoreComfyVideoWorkflowId(settings.comfyuiVideo, draft.workflowId);
   const workflow = resolveComfyVideoWorkflow(settings.comfyuiVideo, workflowId);
@@ -88,7 +88,7 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
   const imageAssets = project.assets.filter((asset) => !asset.missing && asset.mediaType !== 'video' && asset.mediaType !== 'audio'
     && asset.type !== 'video' && asset.type !== 'audio' && Boolean(assetPreviewUrl(asset)));
   const customTasks = project.generationTasks.filter(isVideoGenerationTask).filter((task) => !task.historyOnly && task.videoJob?.snapshot.draft.origin === 'custom')
-    .sort((left, right) => left.createdAt - right.createdAt);
+   .sort((left, right) => left.createdAt - right.createdAt);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [assetQuery, setAssetQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -131,13 +131,13 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
   useEffect(() => { setPickerOpen(false); setIssue(''); setNotice(''); }, [project.id]);
 
   const saveDraft = (nextDraft: VideoGenerationDraft, nextParameterText: string, drafts = new Map(savedDraft.parameterDrafts)) => {
-    const nextApi = videoConfiguredApiState(settings, { ...nextDraft, parameters: {} }).api;
+    const nextApi = videoConfiguredApiState(settings, {...nextDraft, parameters: {} }).api;
     drafts.set(JSON.stringify([videoParameterConnectionKey(nextDraft), nextApi?.provider || '', nextApi?.model || '']), nextParameterText);
-    onDraftChange({ ...savedDraft, version: 1, draft: nextDraft, parameterText: nextParameterText, parameterDrafts: [...drafts],
+    onDraftChange({...savedDraft, version: 1, draft: nextDraft, parameterText: nextParameterText, parameterDrafts: [...drafts],
       parameterConnectionKey: JSON.stringify([videoParameterConnectionKey(nextDraft), nextApi?.provider || '', nextApi?.model || '']) });
   };
   const parameterKey = (candidate: VideoGenerationDraft) => {
-    const candidateApi = videoConfiguredApiState(settings, { ...candidate, parameters: {} }).api;
+    const candidateApi = videoConfiguredApiState(settings, {...candidate, parameters: {} }).api;
     return JSON.stringify([videoParameterConnectionKey(candidate), candidateApi?.provider || '', candidateApi?.model || '']);
   };
   const currentParameterKey = parameterKey(draft);
@@ -147,23 +147,23 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
     drafts.set(savedDraft.parameterConnectionKey, parameterText);
     const text = drafts.get(currentParameterKey) || '{}';
     const parsed = readVideoParameterText(text);
-    onDraftChange({ ...savedDraft, parameterConnectionKey: currentParameterKey, parameterText: text,
-      parameterDrafts: [...drafts], draft: { ...draft, parameters: parsed.value } });
+    onDraftChange({...savedDraft, parameterConnectionKey: currentParameterKey, parameterText: text,
+      parameterDrafts: [...drafts], draft: {...draft, parameters: parsed.value } });
   }, [currentParameterKey, savedDraft.parameterConnectionKey]);
 
   const patch = (next: Partial<VideoGenerationDraft>, nextParameterText = parameterText) => {
-    const nextDraft = { ...draft, ...next, origin: 'custom' as const, promptMode: 'raw' as const };
+    const nextDraft = {...draft,...next, origin: 'custom' as const, promptMode: 'raw' as const };
     saveDraft(nextDraft, nextParameterText);
   };
 
   const selectedSource = (nextSource: VideoGenerationSource) => {
     const connectionPatch = videoSourceDraftPatch(nextSource, settings);
-    const nextDraft = { ...draft, ...connectionPatch, h3MediaMode: undefined, reuseTaskId: undefined };
+    const nextDraft = {...draft,...connectionPatch, h3MediaMode: undefined, reuseTaskId: undefined };
     const drafts = new Map(savedDraft.parameterDrafts);
     drafts.set(parameterKey(draft), parameterText);
     const nextParameterText = drafts.get(parameterKey(nextDraft)) || '{}';
     const parsed = readVideoParameterText(nextParameterText);
-    saveDraft({ ...nextDraft, parameters: parsed.issue ? {} : parsed.value }, nextParameterText, drafts);
+    saveDraft({...nextDraft, parameters: parsed.issue ? {} : parsed.value }, nextParameterText, drafts);
   };
 
   const chooseConnection = (value: string) => {
@@ -171,12 +171,12 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
       : source === 'comfyui' ? { workflowId: value || undefined, apiProfileId: undefined, runningHubWorkflowId: undefined, runningHubWebAppId: undefined }
         : source === 'runninghub' ? { runningHubWorkflowId: value || undefined, apiProfileId: undefined, runningHubWebAppId: undefined, workflowId: undefined }
           : { runningHubWebAppId: value || undefined, apiProfileId: undefined, runningHubWorkflowId: undefined, workflowId: undefined };
-    const nextDraft = { ...draft, ...connectionPatch, reuseTaskId: undefined };
+    const nextDraft = {...draft,...connectionPatch, reuseTaskId: undefined };
     const drafts = new Map(savedDraft.parameterDrafts);
     drafts.set(parameterKey(draft), parameterText);
     const nextParameterText = drafts.get(parameterKey(nextDraft)) || '{}';
     const parsed = readVideoParameterText(nextParameterText);
-    saveDraft({ ...nextDraft, parameters: parsed.issue ? {} : parsed.value }, nextParameterText, drafts);
+    saveDraft({...nextDraft, parameters: parsed.issue ? {} : parsed.value }, nextParameterText, drafts);
   };
   useEffect(() => {
     if (source !== 'comfyui' || draft.reuseTaskId || busy || draft.workflowId === workflowId) return;
@@ -195,9 +195,9 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
 
   const patchReferences = (references: VideoImageReference[]) => {
     if (api?.provider === 'minimax_h3' && !h3Keyframe) references = references
-      .map((reference, index) => ({ reference, index }))
-      .sort((a, b) => videoReferenceSlotIndex(a.reference, a.index) - videoReferenceSlotIndex(b.reference, b.index))
-      .map(({ reference }, slotIndex) => ({ ...reference, slotIndex }));
+     .map((reference, index) => ({ reference, index }))
+     .sort((a, b) => videoReferenceSlotIndex(a.reference, a.index) - videoReferenceSlotIndex(b.reference, b.index))
+     .map(({ reference }, slotIndex) => ({...reference, slotIndex }));
     const referenceSlotRoles: ReferenceRole[] = [];
     for (let index = 0; index < references.length; index += 1) referenceSlotRoles[videoReferenceSlotIndex(references[index], index)] = references[index].role;
     patch({ references, referenceSlotRoles, h3MediaMode: undefined, reuseTaskId: undefined });
@@ -219,7 +219,7 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
     const references = [...byId.values()];
     const referenceSlotRoles: ReferenceRole[] = [];
     for (let index = 0; index < references.length; index += 1) referenceSlotRoles[videoReferenceSlotIndex(references[index], index)] = references[index].role;
-    latest.current.onDraftChange({ ...current, draft: { ...current.draft, references, referenceSlotRoles, h3MediaMode: undefined, reuseTaskId: undefined } });
+    latest.current.onDraftChange({...current, draft: {...current.draft, references, referenceSlotRoles, h3MediaMode: undefined, reuseTaskId: undefined } });
   };
 
   const importImages = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -242,7 +242,7 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
     if (parameters.issue) { setIssue(parameters.issue); return; }
     setBusy(true); setIssue(''); setNotice('');
     try {
-      await controller.start({ ...draft, ...(source === 'comfyui' ? { workflowId } : {}), origin: 'custom', promptMode: 'raw', source: undefined,
+      await controller.start({...draft,...(source === 'comfyui' ? { workflowId } : {}), origin: 'custom', promptMode: 'raw', source: undefined,
         parameters: parameters.value,
         audioSelectionMode: draft.audioReferences?.length ? 'override' : 'none', reuseTaskId: undefined });
       setNotice('已提交自定义视频任务。');
@@ -251,7 +251,7 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
   };
 
   const visibleImages = imageAssets.filter((asset) => `${asset.name} ${asset.fileName || ''} ${asset.tags.join(' ')}`
-    .toLocaleLowerCase('zh-CN').includes(assetQuery.trim().toLocaleLowerCase('zh-CN')));
+   .toLocaleLowerCase('zh-CN').includes(assetQuery.trim().toLocaleLowerCase('zh-CN')));
   const selectItems = (label: string, value: string, options: Array<{ id: string; label: string; disabled?: boolean }>) =>
     <label className="field"><span>{label}</span><select value={value} onChange={(event) => chooseConnection(event.target.value)}>
       {!options.some((option) => option.id === '') && <option value="">请选择</option>}{options.map((option) => <option key={option.id} value={option.id} disabled={option.disabled}>{option.label}</option>)}
@@ -321,13 +321,13 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
           </select></label>
           {source === 'api' && selectItems('视频 API 配置', draft.apiProfileId || '', [
             { id: '', label: `当前连接 · ${settings.videoTaskApi.model || '未命名模型'}` },
-            ...(settings.videoApiProfiles || []).map((item) => ({ id: item.id, label: `${item.name} · ${item.model || '未命名模型'}` })),
+           ...(settings.videoApiProfiles || []).map((item) => ({ id: item.id, label: `${item.name} · ${item.model || '未命名模型'}` })),
           ])}
           {source === 'runninghub' && selectItems('RunningHub 工作流', draft.runningHubWorkflowId || '', (settings.runningHubVideo?.workflows || []).map((item) => ({ id: item.id, label: item.name })))}
           {source === 'runninghub-web' && selectItems('RH 网页应用', draft.runningHubWebAppId || '', (settings.runningHubWeb?.apps || []).map((item) => ({ id: item.id, label: `${item.name} · ${item.site === 'cn' ? '国内站' : '国际站'}`, disabled: !isRunningHubWebAppReady(item) })))}
           {source === 'comfyui' && selectItems('ComfyUI 工作流', workflowId || '', [
-            ...(workflowId && !workflow ? [{ id: workflowId, label: '原选工作流已不存在，请重新选择', disabled: true }] : []),
-            ...(settings.comfyuiVideo?.workflows || []).map((item) => ({ id: item.id, label: `${item.name} · ${item.mapping.images.length} 个图槽` })),
+           ...(workflowId && !workflow ? [{ id: workflowId, label: '原选工作流已不存在，请重新选择', disabled: true }] : []),
+           ...(settings.comfyuiVideo?.workflows || []).map((item) => ({ id: item.id, label: `${item.name} · ${item.mapping.images.length} 个图槽` })),
           ])}
         </div>
         <button type="button" className="btn primary custom-video-submit" disabled={busy || uploadBusy || !draft.prompt.trim()} onClick={() => void submit()}><Send size={15} />{busy ? '提交中' : '生成视频'}</button>
@@ -342,7 +342,7 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
           {api?.provider === 'minimax_h3' && <label className="field custom-video-h3-mode"><span>H3 输入模式</span><select aria-label="自定义 H3 输入模式" value={h3Mode} onChange={(event) => {
         const mode = event.target.value as 'reference' | 'keyframe';
         setEmptyH3Mode(mode);
-        patchReferences(draft.references.map((reference, index) => ({ ...reference, slotIndex: index,
+        patchReferences(draft.references.map((reference, index) => ({...reference, slotIndex: index,
           role: mode === 'keyframe' ? index === 0 ? 'first-frame' : 'last-frame' : reference.role === 'first-frame' || reference.role === 'last-frame' ? 'general' : reference.role })));
       }}><option value="reference">多素材参考 / 文生视频</option><option value="keyframe" disabled={draft.references.length > 2 || Boolean(draft.audioReferences?.length || draft.videoReferences?.length)}>首尾帧 / 文生视频</option></select>
         <small>首尾帧模式使用最多两张边界图；多素材参考模式可选择人物图、音频和视频。移除参考音视频后可切换首尾帧。</small>
@@ -361,13 +361,13 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
               <label className="field"><span>输入槽{comfyPictureNumbers?.[index] !== undefined ? ` · Picture ${comfyPictureNumbers[index]}` : ''}</span><select aria-label={`图片 ${index + 1} 输入槽`} value={videoReferenceSlotIndex(reference, index)} onChange={(event) => {
                 const slotIndex = Number(event.target.value);
                 const previousSlot = videoReferenceSlotIndex(reference, index);
-                patchReferences(draft.references.map((item, position) => position === index ? { ...item, slotIndex, ...(h3Keyframe ? { role: slotIndex === 0 ? 'first-frame' as const : 'last-frame' as const } : {}) }
-                  : videoReferenceSlotIndex(item, position) === slotIndex ? { ...item, slotIndex: previousSlot, ...(h3Keyframe ? { role: previousSlot === 0 ? 'first-frame' as const : 'last-frame' as const } : {}) } : item));
+                patchReferences(draft.references.map((item, position) => position === index ? {...item, slotIndex,...(h3Keyframe ? { role: slotIndex === 0 ? 'first-frame' as const : 'last-frame' as const } : {}) }
+                  : videoReferenceSlotIndex(item, position) === slotIndex ? {...item, slotIndex: previousSlot,...(h3Keyframe ? { role: previousSlot === 0 ? 'first-frame' as const : 'last-frame' as const } : {}) } : item));
               }}>{Array.from({ length: api?.provider === 'minimax_h3' && !h3Keyframe ? draft.references.length : Math.max(imageSlotCount || draft.references.length, videoReferenceSlotIndex(reference, index) + 1) }, (_, slotIndex) =>
                 <option key={slotIndex} value={slotIndex}>图片槽 {slotIndex + 1}</option>)}</select></label>
               <label className="field"><span>图片用途</span><select aria-label={`图片槽 ${videoReferenceSlotIndex(reference, index) + 1} 用途`} value={reference.role} disabled={h3Keyframe} onChange={(event) => {
                 const role = event.target.value as ReferenceRole;
-                patchReferences(draft.references.map((item, position) => position === index ? { ...item, role } : item));
+                patchReferences(draft.references.map((item, position) => position === index ? {...item, role } : item));
               }}>{!roleOptions.some((role) => role.value === reference.role) && <option value={reference.role}>{reference.role}</option>}{roleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}</select></label>
               <button type="button" className="custom-video-remove" aria-label={`移除图片槽 ${videoReferenceSlotIndex(reference, index) + 1}`} title="移除图片" onClick={() => {
                 patchReferences(draft.references.filter((_, position) => position !== index));
@@ -379,10 +379,10 @@ export function CustomVideoWorkbenchPanel({ project, settings, controller, draft
 
       <label className="field custom-video-name"><span>视频名称（可选）</span><input value={draft.name} onChange={(event) => patch({ name: event.target.value })} placeholder="用于任务和资产名称" /></label>
 
-      {!h3Keyframe && <VideoMotionReferenceEditor project={project} draft={{ ...draft, origin: 'custom', promptMode: 'raw' }} api={api} workflow={workflow} scope="自定义生成" onChange={(value) => patch(value)} />}
+      {!h3Keyframe && <VideoMotionReferenceEditor project={project} draft={{...draft, origin: 'custom', promptMode: 'raw' }} api={api} workflow={workflow} scope="自定义生成" onChange={(value) => patch(value)} />}
       {!h3Keyframe && (audioCapacity > 0 || Boolean(draft.audioReferences?.length)) && <details className="custom-video-audio"><summary>参考音频 · 本次 {draft.audioReferences?.length || 0} 条</summary>
         <p className="custom-video-note">只使用此处明确选择的音频；不继承项目声音预设。音色及原音的使用效果由模型或工作流决定。</p>
-        <div className="custom-video-audio-grid">{Array.from({ length: Math.max(audioCapacity, ...(draft.audioReferences || []).map((reference) => reference.slotIndex + 1), 0) }, (_, slotIndex) => {
+        <div className="custom-video-audio-grid">{Array.from({ length: Math.max(audioCapacity,...(draft.audioReferences || []).map((reference) => reference.slotIndex + 1), 0) }, (_, slotIndex) => {
           const reference = draft.audioReferences?.find((item) => item.slotIndex === slotIndex);
           const bindingId = api?.provider === 'minimax_h3' ? `minimax-h3-audio-${slotIndex + 1}`
             : api?.provider === 'rh_web' ? `rh-web-audio-${slotIndex + 1}` : videoAudioBindingId(api, slotIndex);

@@ -311,7 +311,7 @@ export const buildDirectStoryboardImageBatchRequests = (
       referenceRole: purpose === 'storyboard-shot' ? 'composition' : purpose,
       imageVariant: purpose === 'storyboard-shot' ? 'storyboard-frame' : purpose,
       referenceAssetIds: [...referenceAssetIds], primaryReferenceAssetIds: [...referenceAssetIds],
-      ...(purpose === 'first-frame' ? { currentFrameSpatialSource: opening } : {}),
+     ...(purpose === 'first-frame' ? { currentFrameSpatialSource: opening } : {}),
       // A cached converter result is already a final picture prompt. Do not
       // put local production constraints back into it after conversion.
       directPrompt: purpose === 'first-frame' ? buildDirectStoryboardImagePromptWithReferences(

@@ -114,7 +114,7 @@ const fixture = () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const noop = () => {};
-  const dependencies = { ...effects, ...entities, ...chapters, ...storyReferences, matchingStoryVisualConversion, sourceContentHash,
+  const dependencies = {...effects,...entities,...chapters,...storyReferences, matchingStoryVisualConversion, sourceContentHash,
     textApiForProject: (api: TextApiConfig) => api, busy: false, storyInput: content, storyName: '第一章',
     stateRef, workspaceEpochRef: { current: 1 }, storyAnalysisOperationRef: { current: 0 }, storyAnalysisAbortRef: { current: null },
     storyAnalysisIdentityRef: { current: '' }, storyAnalysisRequestIdentityRef: { current: '' }, storyExpansionAbortRef: { current: null },

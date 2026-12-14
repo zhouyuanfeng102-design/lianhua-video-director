@@ -58,7 +58,7 @@ export const isStandardVideoApi = (config: AddressConfig & Partial<Pick<VideoTas
 export const reelBoxVideoOrigin = 'https://h3.coolhs.com';
 export const isReelBoxVideoApi = (config?: Partial<AddressConfig & Pick<VideoTaskApiConfig, 'provider' | 'requestTemplate'>>): boolean => {
   if (!config || (config.provider && config.provider !== 'generic') || config.requestTemplate?.trim()) return false;
-  const endpoint = genericVideoSubmitEndpoint({ ...config, endpoint: config.endpoint || '' });
+  const endpoint = genericVideoSubmitEndpoint({...config, endpoint: config.endpoint || '' });
   if (!isStandardVideosUrl(endpoint)) return false;
   const url = new URL(endpoint);
   return url.origin === reelBoxVideoOrigin && /^\/v1\/videos\/?$/u.test(url.pathname);
@@ -80,16 +80,16 @@ export const buildStandardVideoApiBody = (
   const { seconds, duration } = draft.parameters;
   const model = config.model?.trim();
   const size = videoApiRequestSize(draft.parameters);
-  return { prompt: draft.prompt, ...(model ? { model } : {}), ...(size ? { size } : {}),
-    ...(seconds != null || duration != null ? { seconds: String(seconds ?? duration) } : {}),
-    ...(images.length ? { input_reference: images } : {}),
+  return { prompt: draft.prompt,...(model ? { model } : {}),...(size ? { size } : {}),
+   ...(seconds != null || duration != null ? { seconds: String(seconds ?? duration) } : {}),
+   ...(images.length ? { input_reference: images } : {}),
   };
 };
 
 export const buildStandardVideoMultipart = (
   url: string, body: ReturnType<typeof buildStandardVideoApiBody>, headers: Record<string, string>,
 ): Omit<VideoDesktopRequest, 'requestId'> => {
-  const { input_reference = [], ...fields } = body;
+  const { input_reference = [],...fields } = body;
   return {
     url, method: 'POST',
     headers: Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'content-type')),

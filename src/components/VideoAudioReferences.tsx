@@ -76,7 +76,7 @@ export function VideoAudioReferenceEditor({ project, draft, api, scope, disabled
   const activeFrozen = draft.reuseTaskId ? frozenAudios : undefined;
   const textConstraints = useMemo(() => videoAudioTextConstraintState(draft.prompt), [draft.prompt]);
   const inheritedSamples = useMemo(() => speakingIds.filter((id) => Boolean(videoAudioCharacterPreset(project, id))).length, [project, speakingIds]);
-  const issues = useMemo(() => validateVideoAudioReferences(project, { ...draft, audioReferences: references }, selectedApi, activeFrozen), [project, draft, references, selectedApi, activeFrozen]);
+  const issues = useMemo(() => validateVideoAudioReferences(project, {...draft, audioReferences: references }, selectedApi, activeFrozen), [project, draft, references, selectedApi, activeFrozen]);
   const { importing, importError, importAudio } = useAudioImport(onImportAudio);
   const patchReferences = (next: VideoAudioReference[]) => onChange({ audioSelectionMode: 'override', audioReferences: next, reuseTaskId: undefined });
   const changeMode = (next: 'project' | 'override' | 'none') => onChange({

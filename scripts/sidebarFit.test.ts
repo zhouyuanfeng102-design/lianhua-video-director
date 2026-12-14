@@ -11,8 +11,8 @@ const base = { availableWidth: 173, availableHeight: 640, naturalWidth: 167, nat
 
 assert.equal(fit({ ...base, availableHeight: 900 }).scale, 1, 'a tall window must release its previous shrink');
 assert.equal(fit(base).scale, 0.906, 'height fit rounds down with a 2 px safety margin');
-assert.equal(fit({ ...base, naturalWidth: 220, availableHeight: 900 }).scale, 0.82, 'text that would shrink below 0.82 keeps a readable scale and scrolls');
-assert.equal(fit({ ...base, naturalWidth: 220, availableHeight: 900 }).contentHeight, 704, 'an unreadable shrink keeps the natural nav height for scrolling');
+assert.equal(fit({...base, naturalWidth: 220, availableHeight: 900 }).scale, 0.82, 'text that would shrink below 0.82 keeps a readable scale and scrolls');
+assert.equal(fit({...base, naturalWidth: 220, availableHeight: 900 }).contentHeight, 704, 'an unreadable shrink keeps the natural nav height for scrolling');
 
 let combinations = 0;
 for (const availableWidth of [167, 173, 173 + 1 / 64]) {

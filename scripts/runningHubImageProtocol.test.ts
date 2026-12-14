@@ -276,10 +276,10 @@ check('old ImageBatchMulti snapshots migrate documented slots on a copy and pres
 
 const placeholderSlotIds = ['51', '49', '50', '43', '19', '23', '199', '200', '201'];
 const placeholderFixture = (): RunningHubVideoWorkflow => ({
-  ...createRunningHubVideoWorkflow('隔离九图空槽测试'), remoteId: '2128792802933874689',
+ ...createRunningHubVideoWorkflow('隔离九图空槽测试'), remoteId: '2128792802933874689',
   requestTemplate: JSON.stringify({ nodeInfoList: [
     { nodeId: '619', fieldName: 'value', fieldValue: 'original prompt' },
-    ...placeholderSlotIds.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: `${nodeId}.png`, description: null })),
+   ...placeholderSlotIds.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: `${nodeId}.png`, description: null })),
     { nodeId: '856', fieldName: 'value', fieldValue: 'false' },
   ], instanceType: 'default', usePersonalQueue: false }),
   mapping: { prompt: [{ nodeId: '619', inputName: 'value' }], images: placeholderSlotIds.map((nodeId) => ({ nodeId, inputName: 'image' })) },
@@ -303,9 +303,9 @@ check('nine-image GetImageSize app keeps example.png on unused slots and migrate
   assert.notEqual(migrated, old); assert.deepEqual(old, historical);
   assert.deepEqual(migrated.runningHubMappedFields!.filter((field) => field.kind === 'image').map((field) => field.emptyValue), Array(9).fill('example.png'));
   assert.equal(migrateRunningHubVideoApiImageProtocol(migrated), migrated);
-  assert.deepEqual(placeholderSlotIds.map((nodeId) => value(buildVideoApiBody(migrated, selection, uploaded([0, 1, 2])), nodeId)), ['openapi/upload-0.png', 'openapi/upload-1.png', 'openapi/upload-2.png', ...Array(6).fill('example.png')]);
-  const wrongApp = { ...old, runningHubAppId: '2128792802933874688' };
-  const wrongEndpoint = { ...old, endpoint: 'https://runninghub.example.test/openapi/v2/run/workflow/2128792802933874689' };
+  assert.deepEqual(placeholderSlotIds.map((nodeId) => value(buildVideoApiBody(migrated, selection, uploaded([0, 1, 2])), nodeId)), ['openapi/upload-0.png', 'openapi/upload-1.png', 'openapi/upload-2.png',...Array(6).fill('example.png')]);
+  const wrongApp = {...old, runningHubAppId: '2128792802933874688' };
+  const wrongEndpoint = {...old, endpoint: 'https://runninghub.example.test/openapi/v2/run/workflow/2128792802933874689' };
   const fewer = structuredClone(old); fewer.runningHubMappedFields = fewer.runningHubMappedFields!.filter((field) => field.nodeId !== '201');
   for (const untouched of [wrongApp, wrongEndpoint, fewer]) assert.equal(migrateRunningHubVideoApiImageProtocol(untouched), untouched);
 });

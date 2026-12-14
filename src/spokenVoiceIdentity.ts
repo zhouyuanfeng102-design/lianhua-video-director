@@ -74,11 +74,11 @@ const voiceSexInText = (value: string): '女性' | '男性' | '' => {
 };
 
 const mannerBesideSex = (value: string): string => value
-  .replace(/(?:幼年|少年|青年|中年|年长)?(?:女性|男性)发声身份/gu, '')
-  .replace(/(?:女|男)声/gu, '')
-  .replace(/^[，,、\s]+|[，,、\s]+$/gu, '')
-  .replace(/[，,]{2,}/gu, '，')
-  .trim();
+ .replace(/(?:幼年|少年|青年|中年|年长)?(?:女性|男性)发声身份/gu, '')
+ .replace(/(?:女|男)声/gu, '')
+ .replace(/^[，,、\s]+|[，,、\s]+$/gu, '')
+ .replace(/[，,]{2,}/gu, '，')
+ .trim();
 
 const voiceAgeBand = (value: string): string => {
   if (/幼年|婴儿|幼儿|孩童|儿童/u.test(value)) return '幼年';
@@ -153,10 +153,10 @@ export const translatedSpokenVoice = (source: string, translated: string): strin
   if (!found) return translated;
   const [label, english] = found;
   const text = translated.split(label).join(' ')
-    .replace(/[，,、]{2,}/gu, '，')
-    .replace(/^[，,、\s]+|[，,、\s]+$/gu, '')
-    .replace(/\s{2,}/gu, ' ')
-    .trim();
+   .replace(/[，,、]{2,}/gu, '，')
+   .replace(/^[，,、\s]+|[，,、\s]+$/gu, '')
+   .replace(/\s{2,}/gu, ' ')
+   .trim();
   if (new RegExp(english.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'iu').test(text)) return text;
   const sexPhrase = /\b(?:an older|a middle-aged|a teenage|a little|a young|an|a)\s+(?:woman|man|girl|boy)\b/iu;
   if (sexPhrase.test(text)) return text.replace(sexPhrase, english);

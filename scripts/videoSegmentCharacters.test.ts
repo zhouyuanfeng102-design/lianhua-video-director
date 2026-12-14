@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { videoSegmentCharacterHints } from '../src/videoSegmentCharacters';
 import { resolveSeedanceCharacterParticipation } from '../src/characterParticipation';
-import type { Character, Project, Storyboard, VideoSegment, VideoSequencePlan } from '../src/types';
+import { addDefaultVideoCharacterReferences } from '../src/videoDefaultCharacterReferences';
+import { prepareVideoH3ReferenceDraft } from '../src/videoH3ReferenceBinding';
+import type { Character, ModelPromptOutput, Project, Storyboard, VideoSegment, VideoSequencePlan } from '../src/types';
+import type { VideoGenerationDraft } from '../src/videoGenerationTypes';
 
 const character = (id: string, name: string, aliases: string[] = [], assetIds: string[] = []): Character => ({
   id, name, aliases, assetIds, gender: '', apparentAge: '', race: '', appearance: '', outfit: '',
@@ -120,12 +123,12 @@ const boardWith = (prompt: string, patch: Partial<Storyboard> = {}): Storyboard 
   const result = videoSegmentCharacterHints(project, frozen, current, undefined, shotPrompt('[Shot 1] 夏提雅站在门口。'));
   assert.equal(result.characters[0]?.name, fullShalltear.name, 'frozen identity remains unchanged');
   assert.equal(result.characters[0]?.referenceImageCount, 1, 'current same-ID assets remain available');
-  const boundOnly = { ...project, assets: [...project.assets, {
+  const boundOnly = {...project, assets: [...project.assets, {
     id: 'portrait-only', name: '只写在图片上的人物参考', type: 'reference', mediaType: 'image', tags: [],
     characterReferenceId: result.characters[0]?.id,
   }] } as unknown as Project;
   assert.equal(videoSegmentCharacterHints(boundOnly, frozen, current, undefined, shotPrompt('[Shot 1] 夏提雅站在门口。')).characters[0]?.referenceImageCount, 2, 'a portrait bound on the image itself counts even when it is absent from the character asset list');
-  const provenanceOnly = { ...baseProject([{ ...fullShalltear, name: '后来改名', assetIds: [] }]), assets: [{
+  const provenanceOnly = {...baseProject([{...fullShalltear, name: '后来改名', assetIds: [] }]), assets: [{
     id: 'plate', name: '只写来源人物的资料图', type: 'character', role: 'character', mediaType: 'image', tags: [],
     sourceEntityId: result.characters[0]?.id, sourceEntityKind: 'character',
   }] } as unknown as Project;
@@ -209,6 +212,75 @@ const seedancePrompt = (subjects: string, timeline: string, references = '无参
   const result = resolveSeedanceCharacterParticipation(prompt, people);
   assert.deepEqual(result.characters.filter((entry) => entry.presence === 'visible'), [], 'an ambiguous visual form, relative or archived dossier is not guessed');
   assert.ok(result.ambiguousNames.includes('云歌'));
+}
+
+{
+  const h3 = shotPrompt('[Shot 1] 夏提雅站在门口。');
+  const modelOutput = (format: 'wan3' | 'happywan', englishFingerprint = 'model-source'): ModelPromptOutput => ({
+    targetId: format, promptZh: '总体概述：夜里的通道。素材绑定：无外部素材。',
+    promptEn: 'Overview: a night passage. Asset binding: no external media.',
+    durationSec: 45, sourceFingerprint: 'model-source', boardSourceFingerprint: 'board-source',
+    referenceManifest: [], warnings: [], generatedAt: 1, entityId: 'board-1',
+    englishSourceFingerprint: englishFingerprint,
+  });
+  const boardFor = (format: 'wan3' | 'happywan', englishFingerprint = 'model-source') => boardWith(h3, {
+    modelPromptOutputs: { [format]: modelOutput(format, englishFingerprint) },
+  });
+  const projectFor = (board: Storyboard) => ({...baseProject([fullShalltear]), assets: [{
+    id: 'shalltear-ref', name: '夏提雅参考图', type: 'character', role: 'character', mediaType: 'image',
+    dataUrl: 'data:image/png;base64,AAAA', tags: [], missing: false, characterReferenceId: 'shalltear',
+  }], storyboards: [board] } as unknown as Project);
+  for (const format of ['happywan', 'wan3'] as const) {
+    const board = boardFor(format);
+    const project = projectFor(board);
+    const english = board.modelPromptOutputs![format]!.promptEn!;
+    const hints = videoSegmentCharacterHints(project, undefined, segment(), board, english);
+    assert.deepEqual(hints.characters.map((entry) => entry.id), ['shalltear'], `${format} English uses the source cast instead of English names`);
+    assert.deepEqual(videoSegmentCharacterHints(project, undefined, segment(), board, board.modelPromptOutputs![format]!.promptZh).characters.map((entry) => entry.id),
+      ['shalltear'], `${format} Chinese keeps the source cast when its own prose does not repeat the name`);
+    assert.deepEqual(videoSegmentCharacterHints(project, undefined, segment(), boardFor(format, 'stale'), english).characters, [],
+      `a stale ${format} English pair cannot borrow the source cast`);
+    assert.deepEqual(videoSegmentCharacterHints(project, undefined, segment(), board, `${english}\nEdited.`).characters, [],
+      `edited ${format} English cannot borrow the source cast`);
+    const draft: VideoGenerationDraft = {
+      name: '第 6 段', prompt: english, backend: 'api', parameters: {},
+      references: [{ assetId: 'shalltear-ref', role: 'character', characterIds: ['shalltear'] }],
+      source: { storyboardId: board.id, promptFormat: format, language: 'en', label: '第 6 段' },
+    };
+    const before = draft.prompt;
+    const prepared = prepareVideoH3ReferenceDraft(project, draft, { backend: 'api' });
+    assert.equal(prepared.draft.prompt, before, `${format} association does not rewrite the prompt into H3 picture syntax`);
+    assert.equal(prepared.characterStates.find((entry) => entry.characterId === 'shalltear')?.status, 'bound');
+    assert.deepEqual(prepared.characterStates.find((entry) => entry.characterId === 'shalltear')?.slots, [1]);
+    const empty: VideoGenerationDraft = {...draft, references: [] };
+    const withDefault = addDefaultVideoCharacterReferences(project, empty);
+    assert.deepEqual(withDefault.references.map((reference) => reference.assetId), ['shalltear-ref'],
+      `${format} selects the source character's reference image`);
+  }
+  const squad = character('squad', '装甲重步兵与自律防御傀儡', [], ['squad-ref']);
+  const squadPrompt = shotPrompt('[Shot 1] 入镜状态：@装甲重步兵与自律防御傀儡。数道装甲重步兵从通道拐角涌出，盾牌并排向前推出。自律防御傀儡抬起枪管。');
+  const squadBoard = boardWith(squadPrompt);
+  const squadProject = {...baseProject([fullShalltear, squad]), assets: [{
+    id: 'squad-ref', name: '装甲重步兵与自律防御傀儡', type: 'character', role: 'character', mediaType: 'image',
+    dataUrl: 'data:image/png;base64,AAAA', tags: [], missing: false, sourceEntityId: 'squad', sourceEntityKind: 'character',
+  }] } as unknown as Project;
+  const squadHints = videoSegmentCharacterHints(squadProject, undefined, segment(), squadBoard, squadPrompt);
+  assert.equal(squadHints.characters.find((entry) => entry.id === 'squad')?.presence, 'visible', 'a group named with 与 stays visible when either side enters');
+  assert.ok(!squadHints.mentionedCharacters.some((entry) => entry.id === 'squad'));
+  const quoted = shotPrompt('[Shot 1] 水城雪风站在过道中央，低声说道：<d>[Chinese]装甲重步兵还在后面。</d>');
+  const quotedBoard = boardWith(quoted, { finalPrompt: quoted, officialPromptZh: quoted });
+  assert.deepEqual(videoSegmentCharacterHints({...squadProject, storyboards: [quotedBoard] } as unknown as Project, undefined, segment(), quotedBoard, quoted).mentionedCharacters.map((entry) => entry.id),
+    ['squad'], 'a quoted short group name stays mentioned');
+  const ordinaryEnglish = 'Shalltear stands at the gate.';
+  const ordinaryBoard = boardWith(h3, {
+    finalPrompt: '【0s-10s】主体：夏提雅站在门口。', englishPrompt: ordinaryEnglish,
+    englishPromptSource: '【0s-10s】主体：夏提雅站在门口。',
+  });
+  assert.deepEqual(videoSegmentCharacterHints(projectFor(ordinaryBoard), undefined, segment(), ordinaryBoard, ordinaryEnglish).characters.map((entry) => entry.id),
+    ['shalltear'], 'ordinary English uses the source cast');
+  const staleOrdinary = {...ordinaryBoard, englishPromptSource: 'old' };
+  assert.deepEqual(videoSegmentCharacterHints(projectFor(staleOrdinary), undefined, segment(), staleOrdinary, ordinaryEnglish).characters, [],
+    'ordinary English with a broken source link does not borrow the cast');
 }
 
 console.log('videoSegmentCharacters tests passed: H3 compatibility, Seedance declared quiet subjects, natural time ranges, verified English pairing, exclusions, names, forms and immutability');

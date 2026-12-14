@@ -58,9 +58,9 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
     if (!result.open && result.loggedIn !== true) return;
     const live = current();
     const displayName = result.displayName?.trim() || '';
-    apply({ ...live, accounts: live.accounts.map((item) => item.id === accountId ? {
-      ...item,
-      ...(result.loggedIn && displayName ? { name: displayName } : {}),
+    apply({...live, accounts: live.accounts.map((item) => item.id === accountId ? {
+     ...item,
+     ...(result.loggedIn && displayName ? { name: displayName } : {}),
       session: {
         loggedIn: result.loggedIn === true,
         displayName,
@@ -134,10 +134,10 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await desktop.rhWebControl({ action: 'read', accountId: selectedAccount.id, site: selected.site, url: selected.url });
-      const fields = (result.fields || []).map((item) => ({ ...item, bind: item.bind || 'fixed' }));
+      const fields = (result.fields || []).map((item) => ({...item, bind: item.bind || 'fixed' }));
       const latest = current();
       const target = latest.apps.find((item) => item.id === selected.id) || selected;
-      apply({ ...latest, apps: latest.apps.map((item) => item.id === selected.id ? mergeRunningHubWebRead(target, { fields, instance: result.instance, estimate: result.estimate, name: result.name }) : item) });
+      apply({...latest, apps: latest.apps.map((item) => item.id === selected.id ? mergeRunningHubWebRead(target, { fields, instance: result.instance, estimate: result.estimate, name: result.name }) : item) });
       setMessage(result.fields?.length ? `已在后台读到 ${result.fields.length} 个字段${result.name ? `，应用名是「${result.name}」` : ''}。没有打开网页窗口。原有绑定按字段名保留。` : '网页没有返回字段。');
     } catch (cause) { setError(formatUserFacingError(cause)); }
     finally { setBusy(false); }
@@ -153,7 +153,7 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
     <section className="vgs-card">
       <div className="vgs-card-title rhv-connection-title">
         <div className="rhv-connection-heading"><h3><Globe size={16} /> RH 网页</h3></div>
-        <label className="rhv-enable"><input type="checkbox" aria-label="启用 RH 网页" checked={config.enabled} onChange={(event) => apply({ ...current(), enabled: event.target.checked })} />启用 RH 网页</label>
+        <label className="rhv-enable"><input type="checkbox" aria-label="启用 RH 网页" checked={config.enabled} onChange={(event) => apply({...current(), enabled: event.target.checked })} />启用 RH 网页</label>
       </div>
       {account && <div className="vgs-workflow-summary" aria-live="polite">
         <strong>{account.name} · {account.site === 'cn' ? '国内站' : '国际站'}</strong>
@@ -166,7 +166,7 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
       {!account && <div className="vgs-workflow-summary"><strong>还没有登录位</strong></div>}
       <div className="vgs-workflow-row">
         <label className="field"><span>登录位</span>
-          <select aria-label="RH 网页账号" value={account?.id || ''} onChange={(event) => { setWatching(''); setConfirmingDelete(false); apply({ ...current(), activeAccountId: event.target.value }); }}>
+          <select aria-label="RH 网页账号" value={account?.id || ''} onChange={(event) => { setWatching(''); setConfirmingDelete(false); apply({...current(), activeAccountId: event.target.value }); }}>
             {config.accounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.site === 'cn' ? '国内站' : '国际站'}{item.session?.loggedIn ? ' · 已登录' : ''}</option>)}
           </select>
         </label>
@@ -189,9 +189,9 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
           if (!name) { setError('可以先写一个临时名字。登录成功后会改成网页上的昵称。'); return; }
           const live = current();
           const created = { id: idFor(), name, site: accountSite };
-          const apps = live.apps.map((item) => live.accounts.some((entry) => entry.id === item.accountId) ? item : { ...item, accountId: created.id });
+          const apps = live.apps.map((item) => live.accounts.some((entry) => entry.id === item.accountId) ? item : {...item, accountId: created.id });
           setAccountName('');
-          apply({ ...live, accounts: [...live.accounts, created], activeAccountId: created.id, apps });
+          apply({...live, accounts: [...live.accounts, created], activeAccountId: created.id, apps });
           setMessage(`已添加「${name}」。点「登录」打开网页。`);
         }}>添加</button>
       </div>
@@ -200,7 +200,7 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
       <div className="vgs-card-title"><h3>RH 网页应用库</h3><span>{config.apps.length} 个已保存</span></div>
       <div className="vgs-workflow-row">
         <label className="field"><span>当前网页应用</span>
-          <select aria-label="当前 RH 网页应用" value={app?.id || ''} onChange={(event) => apply({ ...current(), activeAppId: event.target.value || null })}>
+          <select aria-label="当前 RH 网页应用" value={app?.id || ''} onChange={(event) => apply({...current(), activeAppId: event.target.value || null })}>
             <option value="">未选择</option>
             {config.apps.map((item) => <option key={item.id} value={item.id}>{item.name}{isRunningHubWebAppReady(item) ? '' : ' · 待读取'}</option>)}
           </select>
@@ -216,7 +216,7 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
         <div className="vwm-body">
           <aside className="vwm-library">
             <div className="vwm-library-heading"><h3>应用库</h3><span>{config.apps.length} 个</span></div>
-            <div className="vwm-library-list">{config.apps.map((item) => <button type="button" key={item.id} className={`vwm-library-item${item.id === app?.id ? ' selected' : ''}`} onClick={() => { setAddress(item.url); apply({ ...current(), activeAppId: item.id }); }}><strong>{item.name}</strong><span>{item.id === app?.id ? '当前使用' : isRunningHubWebAppReady(item) ? '可用' : '待读取'}</span></button>)}{!config.apps.length && <p className="vwm-empty">还没有应用。在右侧粘贴应用页链接。</p>}</div>
+            <div className="vwm-library-list">{config.apps.map((item) => <button type="button" key={item.id} className={`vwm-library-item${item.id === app?.id ? ' selected' : ''}`} onClick={() => { setAddress(item.url); apply({...current(), activeAppId: item.id }); }}><strong>{item.name}</strong><span>{item.id === app?.id ? '当前使用' : isRunningHubWebAppReady(item) ? '可用' : '待读取'}</span></button>)}{!config.apps.length && <p className="vwm-empty">还没有应用。在右侧粘贴应用页链接。</p>}</div>
           </aside>
           <main className="vwm-editor">
             <label className="field"><span>应用页链接或应用号</span><input aria-label="RH 网页应用地址" value={address} onChange={(event) => setAddress(event.target.value)} /></label>
@@ -224,42 +224,42 @@ export function RunningHubWebSettings({ config, getCurrentConfig, onChange }: Ru
               try {
                 const live = current();
                 const created = createRunningHubWebApp(address, live.activeAccountId || live.accounts[0]?.id || '', live.apps);
-                apply({ ...live, apps: [...live.apps, created], activeAppId: created.id });
+                apply({...live, apps: [...live.apps, created], activeAppId: created.id });
                 setMessage(created.ready ? '已放入这一页上次读到的槽位。可以再点读取网页核对。' : '已添加应用。请登录后读取网页。');
               } catch (cause) { setError(formatUserFacingError(cause)); }
-            }}>添加应用</button><button type="button" className="btn small" disabled={busy || !app} onClick={() => void readPage()}><RefreshCw size={14} />读取网页</button>{app && app.fields.length > 0 && !app.ready && <button type="button" className="btn small" onClick={() => { const live = current(); apply({ ...live, apps: live.apps.map((item) => item.id === app.id ? { ...item, ready: true, updatedAt: Date.now() } : item) }); setMessage('已确认这组字段，可以在导演台生成。'); }}>确认这些字段</button>}</div>
+            }}>添加应用</button><button type="button" className="btn small" disabled={busy || !app} onClick={() => void readPage()}><RefreshCw size={14} />读取网页</button>{app && app.fields.length > 0 && !app.ready && <button type="button" className="btn small" onClick={() => { const live = current(); apply({...live, apps: live.apps.map((item) => item.id === app.id ? {...item, ready: true, updatedAt: Date.now() } : item) }); setMessage('已确认这组字段，可以在导演台生成。'); }}>确认这些字段</button>}</div>
             {app && <div className="vgs-workflow-summary"><strong>{app.name}</strong>{app.estimate && <span>页面预估 {app.estimate}</span>}<span>机型 {app.instance}</span></div>}
             <div className="vwm-section-tabs" role="tablist" aria-label="网页字段类别">
               {([['prompt', '提示词'], ['image', '参考图片槽'], ['audio', '参考音频槽'], ['parameter', '其它参数']] as const).map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={managerTab === value} className={managerTab === value ? 'active' : ''} onClick={() => setManagerTab(value)}>{label}</button>)}
             </div>
-            {managerTab === 'parameter' && app && <label className="field"><span>运行机型</span><select aria-label="运行机型" value={app.instance} onChange={(event) => { const live = current(); apply({ ...live, apps: live.apps.map((item) => item.id === app.id ? { ...item, instance: event.target.value, updatedAt: Date.now() } : item) }); }}><option value="Standard">Standard</option><option value="Plus">Plus</option><option value="Ultra">Ultra</option></select></label>}
+            {managerTab === 'parameter' && app && <label className="field"><span>运行机型</span><select aria-label="运行机型" value={app.instance} onChange={(event) => { const live = current(); apply({...live, apps: live.apps.map((item) => item.id === app.id ? {...item, instance: event.target.value, updatedAt: Date.now() } : item) }); }}><option value="Standard">Standard</option><option value="Plus">Plus</option><option value="Ultra">Ultra</option></select></label>}
             <div className="vgs-fields">
               {(app?.fields || []).filter((field) => managerTab === 'image' ? field.kind === 'image' : managerTab === 'audio' ? field.kind === 'audio' : managerTab === 'prompt' ? field.kind === 'text' && (field.bind === 'prompt' || field.bind === 'idea' || field.label === '提示词' || field.label.includes('触发')) : field.kind !== 'image' && field.kind !== 'audio' && !(field.kind === 'text' && (field.bind === 'prompt' || field.bind === 'idea' || field.label === '提示词' || field.label.includes('触发')))).map((field) => <label className="field" key={field.key}><span>{field.label}</span>
                 <select aria-label={`${field.label}绑定`} value={field.bind} onChange={(event) => {
                   const bind = event.target.value as RunningHubWebBind;
                   const live = current();
-                  apply({ ...live, apps: live.apps.map((item) => item.id === app?.id ? { ...item, fields: item.fields.map((entry) => entry.key === field.key ? { ...entry, bind } : entry), updatedAt: Date.now() } : item) });
+                  apply({...live, apps: live.apps.map((item) => item.id === app?.id ? {...item, fields: item.fields.map((entry) => entry.key === field.key ? {...entry, bind } : entry), updatedAt: Date.now() } : item) });
                 }}>{bindsFor(field).map((bind) => <option key={bind} value={bind}>{bindLabel[bind]}</option>)}</select>
                 {field.kind === 'boolean' ? <select aria-label={`${field.label}的值`} value={field.value === true ? 'true' : 'false'} onChange={(event) => {
                   const live = current();
                   const value = event.target.value === 'true';
-                  apply({ ...live, apps: live.apps.map((item) => item.id === app?.id ? { ...item, fields: item.fields.map((entry) => entry.key === field.key ? { ...entry, value } : entry), updatedAt: Date.now() } : item) });
+                  apply({...live, apps: live.apps.map((item) => item.id === app?.id ? {...item, fields: item.fields.map((entry) => entry.key === field.key ? {...entry, value } : entry), updatedAt: Date.now() } : item) });
                 }}><option value="true">开</option><option value="false">关</option></select>
                 : field.kind === 'select' ? <select aria-label={`${field.label}的值`} value={String(field.value)} onChange={(event) => {
                   const live = current();
                   const value = event.target.value;
-                  apply({ ...live, apps: live.apps.map((item) => item.id === app?.id ? { ...item, fields: item.fields.map((entry) => entry.key === field.key ? { ...entry, value } : entry), updatedAt: Date.now() } : item) });
-                }}>{(field.options?.includes(String(field.value)) || !field.value ? field.options || [] : [String(field.value), ...(field.options || [])]).map((option) => <option key={option} value={option}>{option}</option>)}</select>
+                  apply({...live, apps: live.apps.map((item) => item.id === app?.id ? {...item, fields: item.fields.map((entry) => entry.key === field.key ? {...entry, value } : entry), updatedAt: Date.now() } : item) });
+                }}>{(field.options?.includes(String(field.value)) || !field.value ? field.options || [] : [String(field.value),...(field.options || [])]).map((option) => <option key={option} value={option}>{option}</option>)}</select>
                 : field.kind === 'number' ? <input aria-label={`${field.label}的值`} type="number" value={String(field.value)} onChange={(event) => {
                   const value = Number(event.target.value);
                   if (!Number.isFinite(value)) return;
                   const live = current();
-                  apply({ ...live, apps: live.apps.map((item) => item.id === app?.id ? { ...item, fields: item.fields.map((entry) => entry.key === field.key ? { ...entry, value } : entry), updatedAt: Date.now() } : item) });
+                  apply({...live, apps: live.apps.map((item) => item.id === app?.id ? {...item, fields: item.fields.map((entry) => entry.key === field.key ? {...entry, value } : entry), updatedAt: Date.now() } : item) });
                 }} />
                 : field.kind === 'text' ? <input aria-label={`${field.label}的值`} value={String(field.value)} onChange={(event) => {
                   const live = current();
                   const value = event.target.value;
-                  apply({ ...live, apps: live.apps.map((item) => item.id === app?.id ? { ...item, fields: item.fields.map((entry) => entry.key === field.key ? { ...entry, value } : entry), updatedAt: Date.now() } : item) });
+                  apply({...live, apps: live.apps.map((item) => item.id === app?.id ? {...item, fields: item.fields.map((entry) => entry.key === field.key ? {...entry, value } : entry), updatedAt: Date.now() } : item) });
                 }} />
                 : null}
               </label>)}

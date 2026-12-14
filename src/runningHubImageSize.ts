@@ -107,5 +107,5 @@ export const runningHubImageTierParameters = (
     value = matched[0];
   } else if (numericEdge(resolution.node.fieldValue) !== undefined) value = edges[tier];
   else value = /k$/u.test(String(resolution.node.fieldValue).trim()) ? tier.toLowerCase() : tier;
-  return { resolution: coerceRunningHubVideoNodeValue(resolution.node.fieldValue, value, '生图分辨率'), ...aspectParameter(workflow, aspect) };
+  return { resolution: coerceRunningHubVideoNodeValue(resolution.node.fieldValue, value, '生图分辨率'),...aspectParameter(workflow, aspect) };
 };

@@ -155,20 +155,20 @@ test('切换model/site只读取匹配的上游限制，unknown继续可手填且
 });
 
 test('通用视频 API 的档位保留常用秒数并提交手填值', () => {
-  const api = { ...createInitialState().settings.videoTaskApi, provider: 'generic' as const, baseUrl: 'https://h3.coolhs.com/v1', model: 'reference' };
+  const api = {...createInitialState().settings.videoTaskApi, provider: 'generic' as const, baseUrl: 'https://h3.coolhs.com/v1', model: 'reference' };
   for (const scope of ['single', 'batch'] as const) {
     let parameterText = '{}';
     const prefix = scope === 'batch' ? '批量' : '本次';
     const tree = Output({ scope, source: 'api', parameterText, availableKeys: output.availableVideoParameterKeys('api', api),
-      ...output.videoOutputParameterPresentation(api), onChange: (key, value) => { parameterText = output.changeVideoParameterText(parameterText, key, value).text; } });
+     ...output.videoOutputParameterPresentation(api), onChange: (key, value) => { parameterText = output.changeVideoParameterText(parameterText, key, value).text; } });
     assert.match(textOf(tree), /软件默认 8 秒/u);
     assert.equal(input(tree, `${prefix}视频时长（秒）`).props.disabled, false);
     input(tree, `${prefix}视频时长（秒）`).props.onChange({ target: { value: '7' } });
     const parameters = output.readVideoParameterText(parameterText).value;
     const draft: VideoGenerationDraft = { backend: 'api', name: '测试', prompt: '场景', references: [], parameters };
     assert.equal(buildVideoApiBody(api, draft, []).seconds, '7');
-    assert.equal(buildVideoApiBody({ ...api, baseUrl: 'https://gateway.example.test/api/v1' }, draft, []).seconds, '7');
-    assert.equal(buildVideoApiBody({ ...api, model: 'dmad_30' }, draft, []).seconds, undefined);
+    assert.equal(buildVideoApiBody({...api, baseUrl: 'https://gateway.example.test/api/v1' }, draft, []).seconds, '7');
+    assert.equal(buildVideoApiBody({...api, model: 'dmad_30' }, draft, []).seconds, undefined);
   }
 });
 

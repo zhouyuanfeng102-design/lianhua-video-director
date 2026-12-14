@@ -329,8 +329,8 @@ const savedTailPrompt = [
   'non_diegetic_music: N/A',
 ].join('\n');
 const rewrittenTailPrompt = savedTailPrompt
-  .replace('[Shot 1] 开场旧动作。', '[Shot 1] 从已敞开的门口迈入室内。')
-  .replace('[Shot 2] At 00:10.000, 末镜仍停在玻璃外。', '[Shot 2] At 00:10.000, 末镜被改写成另一动作。');
+ .replace('[Shot 1] 开场旧动作。', '[Shot 1] 从已敞开的门口迈入室内。')
+ .replace('[Shot 2] At 00:10.000, 末镜仍停在玻璃外。', '[Shot 2] At 00:10.000, 末镜被改写成另一动作。');
 const repairedOpening = savedTailPrompt.replace('开场旧动作。', '从已敞开的门口迈入室内。');
 assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, rewrittenTailPrompt), repairedOpening);
 const differentShotCount = rewrittenTailPrompt.replace('overall_soundscape:', '[Shot 3] At 00:12.000, 新增镜头。\noverall_soundscape:');
@@ -338,34 +338,34 @@ assert.equal(retainSavedH3ContinuityTail(savedTailPrompt, differentShotCount), r
 const shotReference = 'subject_definitions:\n<Subject 1> appears in [Shot 2].\nsummary:\n入室。\nretention_analysis:\n场景方位。\ndetailed_description:';
 const fullReference = savedTailPrompt.replace('integrated_multimodal_description:', shotReference);
 assert.equal(retainSavedH3ContinuityTail(fullReference, fullReference.replace('开场旧动作。', '跨过门槛。')
-  .replace('末镜仍停在玻璃外。', '另一个场面。')), fullReference.replace('开场旧动作。', '跨过门槛。'));
+ .replace('末镜仍停在玻璃外。', '另一个场面。')), fullReference.replace('开场旧动作。', '跨过门槛。'));
 const singleShot = savedTailPrompt.replace(/\[Shot 2\].*\n/u, '').replace('overall_soundscape: N/A', 'overall_soundscape: 室内低声交谈。');
 assert.equal(retainSavedH3ContinuityTail(singleShot, singleShot.replace('开场旧动作。', '跨过门槛，脚步落下。')
-  .replace('室内低声交谈。', '响起音乐。').replace('non_diegetic_music: N/A', 'non_diegetic_music: 管弦乐')),
+ .replace('室内低声交谈。', '响起音乐。').replace('non_diegetic_music: N/A', 'non_diegetic_music: 管弦乐')),
   singleShot.replace('开场旧动作。', '跨过门槛，脚步落下。'));
 const unnumberedShot = singleShot.replace('[Shot 1] ', '');
 assert.equal(retainSavedH3ContinuityTail(unnumberedShot, unnumberedShot.replace('开场旧动作。', '跨过门槛。')
-  .replace('室内低声交谈。', '响起音乐。')), unnumberedShot.replace('开场旧动作。', '跨过门槛。'));
+ .replace('室内低声交谈。', '响起音乐。')), unnumberedShot.replace('开场旧动作。', '跨过门槛。'));
 
 const parentPrompt = alignedProject.storyboards[0].officialPromptZh!;
 const shot2At = parentPrompt.indexOf('[Shot 2]');
 assert.ok(shot2At > 0, 'fixture parent has a later shot for the tail basis');
 const openedParent = {
-  ...alignedProject.storyboards[0],
+ ...alignedProject.storyboards[0],
   officialPromptZh: `${parentPrompt.slice(0, shot2At)}开场已接上段。\n${parentPrompt.slice(shot2At)}`,
 };
-openedParent.targetOutput = { ...openedParent.targetOutput!, prompt: openedParent.officialPromptZh };
-const openedProject = { ...alignedProject, storyboards: [openedParent, ...alignedProject.storyboards.slice(1)] };
+openedParent.targetOutput = {...openedParent.targetOutput!, prompt: openedParent.officialPromptZh };
+const openedProject = {...alignedProject, storyboards: [openedParent,...alignedProject.storyboards.slice(1)] };
 assert.equal(getSequencePromptHandoffStatus(aligned, openedProject).kind, 'stale');
 const resealedProject = resealFollowingHandoffIfPreviousTailUnchanged(alignedProject, openedProject, openedParent.id);
 assert.equal(getSequencePromptHandoffStatus(resealedProject.storyboards[1], resealedProject).kind, 'current');
 assert.equal(resealedProject.storyboards[1].officialPromptZh, aligned.officialPromptZh);
 const changedTailParent = {
-  ...alignedProject.storyboards[0],
+ ...alignedProject.storyboards[0],
   officialPromptZh: parentPrompt.replace('REVIEWED_DELIVERY_TAIL', 'REVIEWED_DELIVERY_TAIL_CHANGED'),
 };
-changedTailParent.targetOutput = { ...changedTailParent.targetOutput!, prompt: changedTailParent.officialPromptZh };
-const changedTailProject = { ...alignedProject, storyboards: [changedTailParent, ...alignedProject.storyboards.slice(1)] };
+changedTailParent.targetOutput = {...changedTailParent.targetOutput!, prompt: changedTailParent.officialPromptZh };
+const changedTailProject = {...alignedProject, storyboards: [changedTailParent,...alignedProject.storyboards.slice(1)] };
 const unchangedChild = resealFollowingHandoffIfPreviousTailUnchanged(alignedProject, changedTailProject, changedTailParent.id);
 assert.equal(unchangedChild.storyboards[1].sequencePromptHandoff, aligned.sequencePromptHandoff);
 assert.equal(getSequencePromptHandoffStatus(unchangedChild.storyboards[1], unchangedChild).kind, 'stale');

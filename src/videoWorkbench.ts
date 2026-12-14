@@ -90,7 +90,7 @@ export const normalizeVideoWorkbenchState = (value: unknown, projectId: string):
   const draft: VideoWorkbenchDraft = { id: string(raw.id, fallback.id), name: string(raw.name, fallback.name), clips,
     output: { width: number(output.width, 1920), height: number(output.height, 1080), fps: number(output.fps, 30), fileName: string(output.fileName, '长剧情成片'), fadeInSec: number(output.fadeInSec, 0), fadeOutSec: number(output.fadeOutSec, 0) },
     audio: { bgmAssetId: string(audio.bgmAssetId) || undefined, bgmChecksum: string(audio.bgmChecksum) || undefined, bgmVolume: number(audio.bgmVolume, 0.12), ducking: audio.ducking !== false, fadeInSec: number(audio.fadeInSec, 0.12), fadeOutSec: number(audio.fadeOutSec, 0.12) },
-    ...(cover ? { cover } : {}),
+   ...(cover ? { cover } : {}),
     sequencePlanId: string(raw.sequencePlanId) || undefined, createdAt: number(raw.createdAt, 0), updatedAt: number(raw.updatedAt, 0) };
   const jobs = (Array.isArray(value.jobs) ? value.jobs : []).filter((job): job is Record<string, unknown> => object(job) && typeof job.id === 'string'
     && ['extract', 'render', 'boundaries'].includes(string(job.kind))).map((job) => ({
@@ -404,7 +404,7 @@ export const buildWorkbenchRenderRequest = (project: Project, draft: VideoWorkbe
   return { jobId, projectId: project.id, clips, output: { ...draft.output, fileName: draft.output.fileName.trim() || draft.name || '剪辑成片' },
     audio: { bgm: bgm ? workbenchSource(bgm) : undefined, bgmVolume: draft.audio.bgmVolume, ducking: draft.audio.ducking,
       fadeInSec: draft.audio.fadeInSec, fadeOutSec: draft.audio.fadeOutSec },
-    ...(cover ? { cover } : {}) };
+   ...(cover ? { cover } : {}) };
 };
 
 /** Select one take for each segment. Never silently borrow a different segment or project. */

@@ -326,15 +326,15 @@ test('Gemini semantic requests constrain the required nested source object witho
 });
 
 test('Gemini 3 and 4 use low reasoning effort and thought parts stay out of the answer', async () => {
-  const lite = { ...config(), model: 'pg-gemini-3.5-flash-lite' };
+  const lite = {...config(), model: 'pg-gemini-3.5-flash-lite' };
   const liteRequests = install(() => textReply('lite body'));
   assert.equal(await requestTextModel(lite, 'synthetic system', 'synthetic user', undefined, { disableThinking: true }), 'lite body');
   assert.equal(wire(liteRequests[0]).reasoning_effort, undefined);
-  const older = { ...config(), model: 'gemini-2.5-flash' };
+  const older = {...config(), model: 'gemini-2.5-flash' };
   const olderRequests = install(() => textReply('older body'));
   assert.equal(await requestTextModel(older, 'synthetic system', 'synthetic user', undefined, { disableThinking: true }), 'older body');
   assert.equal(wire(olderRequests[0]).reasoning_effort, undefined);
-  const flash = { ...config(), model: 'pg-抗截断-gemini-3.8-flash' };
+  const flash = {...config(), model: 'pg-抗截断-gemini-3.8-flash' };
   const mixed = install(() => ({ status: 200, body: JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: [
     { type: 'thinking', text: 'PRIVATE_THOUGHT' },
     { thought: true, type: 'text', text: 'PRIVATE_SHELL' },
@@ -513,7 +513,7 @@ test('invalid input D or disabled API does not enter the repair loop', async () 
 
 test('fixed target keeps the requested context but publishes every returned window', async () => {
   const request = fixedInput();
-  const authored = { ...response(5), segmentCount: 6 };
+  const authored = {...response(5), segmentCount: 6 };
   const before = JSON.stringify({ request, authored });
   const requests = install((payload) => { assertFixedDurationRequest(payload); return textReply(authored); });
   const plan = await requestSemanticSequencePlan(config(), request, undefined, options);

@@ -71,7 +71,7 @@ export const videoMotionReferenceNumbers = (references: readonly VideoMotionRefe
 export const renderVideoMotionDraft = (_project: Project, draft: VideoGenerationDraft, context: VideoMotionContext): VideoGenerationDraft => {
   if (draft.reuseTaskId) return draft;
   if (draft.origin === 'custom' && draft.promptMode === 'raw') {
-    return { ...draft, videoReferenceBinding: undefined };
+    return {...draft, videoReferenceBinding: undefined };
   }
   const basePrompt = stripVideoMotionPromptBinding(draft);
   const capability = videoMotionCapability(context);

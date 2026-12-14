@@ -395,7 +395,7 @@ await test('model selection checks authoritative connection and unmounted fetche
 await test('ReelBox and another standard video service use the same editable generic fields', async () => {
   const settings = fixture();
   const reelBoxBase = 'https://h3.coolhs.com/v1';
-  const previous = { ...settings.videoTaskApi, id: 'previous', name: '已保存的连接', createdAt: 1, updatedAt: 1,
+  const previous = {...settings.videoTaskApi, id: 'previous', name: '已保存的连接', createdAt: 1, updatedAt: 1,
     baseUrl: reelBoxBase, endpoint: `${reelBoxBase}/videos`, statusEndpointTemplate: `${reelBoxBase}/videos/{id}`,
     model: 'reference', apiKey: 'RB-test-only' };
   settings.videoApiProfiles = [previous];

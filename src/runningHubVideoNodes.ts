@@ -52,7 +52,7 @@ const runningHubListChoices = (items: readonly unknown[]): { options: string[]; 
     const label = description && description !== '忽略' ? description : name;
     if (label && label !== value) optionLabels[value] = label;
   }
-  return options.length ? { options, ...(Object.keys(optionLabels).length ? { optionLabels } : {}) } : undefined;
+  return options.length ? { options,...(Object.keys(optionLabels).length ? { optionLabels } : {}) } : undefined;
 };
 
 /** RunningHub publishes fieldData as JSON text such as ["FLOAT", {min,max,step}]. */
@@ -65,7 +65,7 @@ export const parseRunningHubVideoFieldData = (value: unknown): RunningHubVideoFi
   const details = record(data[1]) ? data[1] : {};
   const type = typeof data[0] === 'string' ? data[0].toUpperCase() : '';
   const listed = runningHubListChoices(data);
-  if (listed) return normalizeRunningHubVideoFieldControl({ kind: 'select', ...listed });
+  if (listed) return normalizeRunningHubVideoFieldControl({ kind: 'select',...listed });
   if (type === 'COMBO' || Array.isArray(data[0])) return normalizeRunningHubVideoFieldControl({ kind: 'select', options: Array.isArray(data[0]) ? data[0] : details.options });
   if (['FLOAT', 'NUMBER', 'INT', 'INTEGER'].includes(type)) {
     const bounds: Record<string, number> = {};

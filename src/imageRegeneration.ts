@@ -290,10 +290,10 @@ const currentShotRegenerationRequest = (task: ImageGenerationTask, project: Proj
   // may contain the very camera/pose error the user is trying to replace.
   const built = purpose === 'landscape-scene'
     ? buildSelectedStoryboardLandscapeImageRequests(storyboard, [task.sourceShotId || ''], context)
-      .find((item) => item.shotId === task.sourceShotId)
+     .find((item) => item.shotId === task.sourceShotId)
     : buildStoryboardImageRequests(storyboard,
       purpose === 'storyboard-shot' ? 'storyboard-shots' : 'boundary-frames', context)
-      .find((item) => item.shotId === task.sourceShotId && item.purpose === purpose);
+     .find((item) => item.shotId === task.sourceShotId && item.purpose === purpose);
   if (!built) throw new Error('无法读取当前镜头的生图资料；不会复用旧提示词。');
   const request = task.sizeOverride
     ? applyStoryboardImageOutputSize(built, { width: task.width, height: task.height, sizeOverride: true, issue: '', layoutNote: '', resolutionPlan: task.resolutionPlan })

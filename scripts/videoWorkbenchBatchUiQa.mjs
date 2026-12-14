@@ -43,7 +43,8 @@ export async function installWorkbenchBatchFixture(page, baseUrl, sampleFile) {
       const projectId = state.project.id;
       const controller = { draft: engine.draft(projectId), jobs: [], status: engine.status, busy: engine.busy, error: engine.error, progress: engine.progress, probes: engine.probesFor(projectId),
         refreshStatus: () => engine.refreshStatus(), updateDraft: (updater) => engine.updateDraft(projectId, updater), probeAsset: (id) => engine.probeAsset(projectId, id),
-        addAssets: async (ids) => { qa.addCalls.push(ids); return engine.addAssets(projectId, ids); }, importFiles: async () => {}, loadSequence: async () => {},
+        addAssets: async (ids) => { qa.addCalls.push(ids); return engine.addAssets(projectId, ids); },
+        insertAssetAt: (id, position) => engine.insertAssetAt(projectId, id, position), importFiles: async () => {}, loadSequence: async () => {},
         renderTimeline: async () => { qa.renderCalls += 1; return undefined; }, cancel: () => engine.cancel(), extractFrames: async () => [], extractBoundaries: async () => [], retryJob: async () => {} };
       return React.createElement('main', { className: 'app-shell qa-workbench-shell', style: { display: 'block', height: '100dvh', minHeight: 0, padding: 12, boxSizing: 'border-box', '--ui-font-scale': 1.3 } },
         React.createElement(VideoWorkbenchView, { project: state.project, controller, onOpenVideoDirector: () => {}, onOpenAssets: () => {} }));

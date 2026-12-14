@@ -29,7 +29,7 @@ await test('AI text and typed metadata survive evidence/anchor differences and c
 });
 
 await test('a bindings object after non_diegetic_music is metadata, and the H3 body stops there', () => {
-  const trailing = `${body}\n${JSON.stringify({ ...bindings, events: [{ eventId: 'e1', kind: 'action', referenceAnchor: '甲走近乙' }] })}`;
+  const trailing = `${body}\n${JSON.stringify({...bindings, events: [{ eventId: 'e1', kind: 'action', referenceAnchor: '甲走近乙' }] })}`;
   const delivery = readH3DeliveryEnvelope(trailing, options);
   assert.equal(delivery.h3Prompt, body);
   assert.equal(delivery.identityBindings?.characters[0].characterId, 'a');

@@ -38,8 +38,8 @@ export function selectVideoSceneReference(
   if (replaceAssetId !== undefined) {
     if (previous < 0 || !available(videoReferenceSlotIndex(selection.references[previous], previous), 'scene')) return selection;
     // Transport copies and subject overrides belong to the old pixels.
-    return { ...selection, references: selection.references.map((reference, index) => index === previous
-      ? { assetId, role: 'scene', ...(reference.slotIndex !== undefined ? { slotIndex: reference.slotIndex } : {}) } : reference) };
+    return {...selection, references: selection.references.map((reference, index) => index === previous
+      ? { assetId, role: 'scene',...(reference.slotIndex !== undefined ? { slotIndex: reference.slotIndex } : {}) } : reference) };
   }
 
   const occupied = new Set(selection.references.map(videoReferenceSlotIndex));
@@ -53,13 +53,13 @@ export function selectVideoSceneReference(
   const roles = [...(selection.referenceSlotRoles || [])];
   roles[slot] = 'scene';
   const references = selection.references.map((reference, index): VideoImageReference => ({
-    ...reference, slotIndex: videoReferenceSlotIndex(reference, index),
+   ...reference, slotIndex: videoReferenceSlotIndex(reference, index),
   }));
   const insertion = references.findIndex((reference) => reference.slotIndex! > slot);
   references.splice(insertion < 0 ? references.length : insertion, 0, { assetId, role: 'scene', slotIndex: slot });
   return { referenceSlotRoles: roles, references: references.map((reference, index) => {
     if (reference.slotIndex !== index) return reference;
-    const { slotIndex: _index, ...dense } = reference;
+    const { slotIndex: _index,...dense } = reference;
     return dense;
   }) };
 }

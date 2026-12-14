@@ -127,11 +127,11 @@ test('render plan quantizes frame ranges and bounds transitions / music volume',
   assert.throws(() => buildRenderPlan({ clips: [clip, clip], audio: { bgmVolume: 0.9 } }, [source, source]), /背景音乐音量/u);
   assert.throws(() => buildRenderPlan({ clips: [{ ...clip, outSec: 0.2 }, clip] }, [source, source]), /转场过长/u);
   assert.throws(() => buildRenderPlan({ clips: [{ ...clip, inSec: 2, outSec: 1 }] }, [source]), /不足一帧/u);
-  const plain = buildRenderPlan({ clips: [{ ...clip, transitionAfter: { type: 'cut', durationSec: 0 }, outSec: 2 }], output: { fps: 10, fadeInSec: 0.2 }, audio: { fadeInSec: 0.2 } }, [source]);
+  const plain = buildRenderPlan({ clips: [{...clip, transitionAfter: { type: 'cut', durationSec: 0 }, outSec: 2 }], output: { fps: 10, fadeInSec: 0.2 }, audio: { fadeInSec: 0.2 } }, [source]);
   assert.equal(plain.coverLeadSec, 0);
   assert.equal(plain.pieces.some((piece) => piece.type === 'cover'), false);
   assert.equal(plain.videoFadeIn, 0.2);
-  const covered = buildRenderPlan({ clips: [{ ...clip, transitionAfter: { type: 'cut', durationSec: 0 }, outSec: 2 }], cover: { assetId: 'cover', relativePath: 'image/cover.png' }, output: { fps: 10, fadeInSec: 0.2 }, audio: { fadeInSec: 0.2 } }, [source]);
+  const covered = buildRenderPlan({ clips: [{...clip, transitionAfter: { type: 'cut', durationSec: 0 }, outSec: 2 }], cover: { assetId: 'cover', relativePath: 'image/cover.png' }, output: { fps: 10, fadeInSec: 0.2 }, audio: { fadeInSec: 0.2 } }, [source]);
   assert.equal(covered.pieces[0].type, 'cover');
   assert.equal(covered.pieces[0].duration, 0.1);
   assert.equal(covered.coverLeadSec, 0.1);

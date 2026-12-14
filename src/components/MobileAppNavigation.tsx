@@ -80,7 +80,7 @@ export function MobileAppNavigation({ view, title, projectName, navigation, onNa
   const lastCreation = useRef<ViewKey>('story');
   const menuButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    document.querySelector('.mobile-shell .workspace')?.scrollTo({ top: 0, left: 0 });
+    document.querySelector('.mobile-shell.workspace')?.scrollTo({ top: 0, left: 0 });
   }, [view]);
   useEffect(() => {
     if (view !== lastView.current) {
@@ -116,7 +116,7 @@ export function MobileAppNavigation({ view, title, projectName, navigation, onNa
       if (menuOpen) { setMenuOpen(false); handled(); return; }
       const chapterActions = document.querySelector<HTMLDetailsElement>('.mobile-chapter-actions[open]');
       if (chapterActions) { chapterActions.open = false; handled(); return; }
-      const dialogs = [...document.querySelectorAll<HTMLElement>('[role=dialog], [role=alertdialog], .modal, .vd-modal, .chapter-dialog')].filter(dialog => dialog.getClientRects().length > 0);
+      const dialogs = [...document.querySelectorAll<HTMLElement>('[role=dialog], [role=alertdialog],.modal,.vd-modal,.chapter-dialog')].filter(dialog => dialog.getClientRects().length > 0);
       const dialog = dialogs[dialogs.length - 1];
       if (dialog) {
         const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -161,6 +161,6 @@ export function MobileAppNavigation({ view, title, projectName, navigation, onNa
       <button type="button" aria-current={view === 'assets' || view === 'image' ? 'page' : undefined} onClick={() => navigate('assets')}><Images size={21} /><span>素材</span></button>
       <button type="button" aria-current={view === 'jobs' ? 'page' : undefined} onClick={() => navigate('jobs')}><ListVideo size={21} /><span>任务</span></button>
     </nav>
-    {menuOpen && <PhoneMoreSheet onClose={() => { setMenuOpen(false); menuButton.current?.focus(); }} onProjects={() => { setMenuOpen(false); onProjects(); }} actions={actions} entries={moreEntries.map((entry) => ({ ...entry, current: view === entry.key, onClick: () => navigate(entry.key) }))} />}
+    {menuOpen && <PhoneMoreSheet onClose={() => { setMenuOpen(false); menuButton.current?.focus(); }} onProjects={() => { setMenuOpen(false); onProjects(); }} actions={actions} entries={moreEntries.map((entry) => ({...entry, current: view === entry.key, onClick: () => navigate(entry.key) }))} />}
   </>;
 }

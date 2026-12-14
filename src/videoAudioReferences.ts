@@ -224,7 +224,7 @@ const audioLiteral = (text: string): string => text.replace(/[\r\n\t]+/gu, ' ').
 export const prepareVideoAudioDraft = (project: Project, draft: VideoGenerationDraft, api: AudioApi): VideoGenerationDraft => {
   if (draft.reuseTaskId) return draft;
   if (draft.origin === 'custom' && draft.promptMode === 'raw') {
-    return { ...draft, audioReferences: resolveVideoAudioReferences(project, draft, api), audioReferenceBinding: undefined };
+    return {...draft, audioReferences: resolveVideoAudioReferences(project, draft, api), audioReferenceBinding: undefined };
   }
   const references = resolveVideoAudioReferences(project, draft, api);
   return renderVideoAudioDraft(project, { ...draft, audioReferences: references }, api);
@@ -233,7 +233,7 @@ export const prepareVideoAudioDraft = (project: Project, draft: VideoGenerationD
 /** Re-render a frozen selection after image rebinding; never resolve current project presets. */
 export const renderVideoAudioDraft = (project: Project, draft: VideoGenerationDraft, _api?: AudioApi): VideoGenerationDraft => {
   if (draft.reuseTaskId) return draft;
-  if (draft.origin === 'custom' && draft.promptMode === 'raw') return { ...draft, audioReferenceBinding: undefined };
+  if (draft.origin === 'custom' && draft.promptMode === 'raw') return {...draft, audioReferenceBinding: undefined };
   const references = draft.audioReferences || [];
   const previous = draft.audioReferenceBinding;
   const basePrompt = stripVideoAudioPromptBinding(draft.prompt, previous);
@@ -265,9 +265,9 @@ export const renderVideoAudioDraft = (project: Project, draft: VideoGenerationDr
     const newline = basePrompt.includes('\r\n') ? '\r\n' : '\n';
     const insertion = { at: basePrompt.length, text: `${newline}${newline}${lines.join(newline)}` };
     const renderedPrompt = basePrompt + insertion.text;
-    return { ...draft, prompt: renderedPrompt, audioReferences: references,
+    return {...draft, prompt: renderedPrompt, audioReferences: references,
       audioReferenceBinding: { version: 1, basePrompt, renderedPrompt, insertions: [insertion] },
-      ...(draft.source ? { source: { ...draft.source, promptFingerprint: sourceContentHash(renderedPrompt) } } : {}) };
+     ...(draft.source ? { source: {...draft.source, promptFingerprint: sourceContentHash(renderedPrompt) } } : {}) };
   }
   const newline = basePrompt.includes('\r\n') ? '\r\n' : '\n';
   const insertions: NonNullable<NonNullable<VideoGenerationDraft['audioReferenceBinding']>['insertions']> = [];

@@ -147,11 +147,11 @@ export const normalizeH3DialogueLanguageTags = (prompt: string): string => promp
 );
 /** Garment words in a style line are read as clothes on the body. */
 export const pictureStyleWithoutWardrobe = (value: string): string => value
-  .replace(/(?:轻薄)?(?:修仙)?衣衫半透光与?/gu, '')
-  .replace(/(?:thin\s+translucent\s+)?cultivation\s+robes?(?:\s+and\s+)?/giu, '')
-  .replace(/[、，,]{2,}/gu, '、')
-  .replace(/\s{2,}/gu, ' ')
-  .trim();
+ .replace(/(?:轻薄)?(?:修仙)?衣衫半透光与?/gu, '')
+ .replace(/(?:thin\s+translucent\s+)?cultivation\s+robes?(?:\s+and\s+)?/giu, '')
+ .replace(/[、，,]{2,}/gu, '、')
+ .replace(/\s{2,}/gu, ' ')
+ .trim();
 
 /** Drop shot clauses already printed in 人物身份. A clause with any new fact stays. */
 export const omitIdentityAlreadyWritten = (
@@ -161,7 +161,7 @@ export const omitIdentityAlreadyWritten = (
   const sources = identities.map((item) => (item.visualDescription || '').trim()).filter((text) => text.length >= 8);
   if (!sources.length || !shot.trim()) return shot;
   const names = identities.map((item) => (item.name || '').trim()).filter((name) => name.length >= 2)
-    .sort((left, right) => right.length - left.length);
+   .sort((left, right) => right.length - left.length);
   const covered = (clause: string): boolean => {
     const text = clause.replace(/^[，,、；;\s]+|[，,、；;。！？!?\s]+$/gu, '').trim();
     return text.length >= 4 && sources.some((source) => source.includes(text));
@@ -176,9 +176,9 @@ export const omitIdentityAlreadyWritten = (
     });
     if (!meaningful.length) return [];
     const residue = meaningful.join('')
-      .replace(/^[，,、；;\s]+/u, '')
-      .replace(/[，,、；;]{2,}/gu, '，')
-      .trim();
+     .replace(/^[，,、；;\s]+/u, '')
+     .replace(/[，,、；;]{2,}/gu, '，')
+     .trim();
     if (!residue) return [];
     const substance = names.reduce((text, name) => text.split(name).join(''), residue).replace(/[，,、；;。！？!?\s]/gu, '');
     return substance.length >= 4 ? [residue] : [];
@@ -195,9 +195,9 @@ export const h3PictureStyleLine = (value: string | undefined, en: boolean): stri
   return en ? `Picture style: ${body}.` : `画面风格：${body}。`;
 };
 const quoteVisibleText = (text: string): string => text.replace(/<d>[\s\S]*?<\/d>/gu, (block) => `\u0000${block}\u0000`)
-  .replace(/(招牌|标牌|字幕|霓虹字?|横幅|标签)([^。\n]{0,16}?)[「『“"]([^」』”"]+)[」』”"]/gu, '$1$2"$3"')
-  .replace(/(招牌|标牌|字幕|霓虹字?|横幅|标签)\s*[:：]\s*([^"。\n]{1,24})/gu, '$1: "$2"')
-  .replace(/\u0000(<d>[\s\S]*?<\/d>)\u0000/gu, '$1');
+ .replace(/(招牌|标牌|字幕|霓虹字?|横幅|标签)([^。\n]{0,16}?)[「『“"]([^」』”"]+)[」』”"]/gu, '$1$2"$3"')
+ .replace(/(招牌|标牌|字幕|霓虹字?|横幅|标签)\s*[:：]\s*([^"。\n]{1,24})/gu, '$1: "$2"')
+ .replace(/\u0000(<d>[\s\S]*?<\/d>)\u0000/gu, '$1');
 const scoreMention = /配乐|背景音乐|非叙事音乐|音乐|伴奏|鼓点|旋律|配器|乐器|节拍|弦乐|钢琴|吉他|BGM|underscore|soundtrack|non-diegetic|\bpiano\b|\bviolin\b|\bstrings\b|\borchestra\b|\bguitar\b|\bscore\b|\bmusic\b|no music|no bgm|不要配乐|禁止配乐|不要背景音乐|without music|without a score|without bgm/iu;
 const denialMusic = (value: string): boolean => {
   const compact = value.trim().replace(/[。.\s]/gu, '');
@@ -256,7 +256,7 @@ export function scopeH3CharacterReferences(
     const records = participation.characters.filter((person) => person.characterId === characterId);
     if (!records.length) continue;
     const seen = unique(records.filter((person) => person.presence === 'visible').map((person) => person.shotIndex))
-      .sort((a, b) => a - b).map((index) => `[Shot ${index}]`);
+     .sort((a, b) => a - b).map((index) => `[Shot ${index}]`);
     const scope = language === 'en'
       ? (seen.length ? ` (appears in ${seen.join(', ')})` : ' (voice or mention only)')
       : (seen.length ? `（出现在 ${seen.join('、')}）` : '（仅作为声源或被提及）');
@@ -264,7 +264,7 @@ export function scopeH3CharacterReferences(
     if (at < 0) lines.push(`${subjectToken}${scope}: fully_preserved - ${name}.`);
     else {
       const remainder = lines[at].trimStart().slice(subjectToken.length)
-        .replace(/^\s*(?:\((?:appears in|voice or mention only|defined for visual consistency)[^)]*\)|（(?:出现在|仅作为声源或被提及)[^）]*）|appears in\s+\[Shot \d+\](?:\s*(?:、|,|and)\s*\[Shot \d+\])*)/u, '');
+       .replace(/^\s*(?:\((?:appears in|voice or mention only|defined for visual consistency)[^)]*\)|（(?:出现在|仅作为声源或被提及)[^）]*）|appears in\s+\[Shot \d+\](?:\s*(?:、|,|and)\s*\[Shot \d+\])*)/u, '');
       lines[at] = subjectToken + scope + remainder;
     }
   }
@@ -351,7 +351,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       ? sentence(`${subjects.has(entry.characterId) ? `${subjects.get(entry.characterId)} ${en ? 'is the voice of' : '是'}` : (en ? 'Voice identity:' : '声音身份：')} ${entry.name}${audioText}${en ? ', remaining outside the frame' : '，留在画面外'}`, language)
       : '';
     const referenceAnchor = voiceOnly || (fullReference && subjects.has(entry.characterId)
-      ? sentence(`${subjects.get(entry.characterId)} ${en ? 'is' : '是'} ${entry.name}${pictureText ? `${en ? ', visually referenced from ' : '，视觉参考为'}${pictureText}` : ''}${description ? `${en ? ': ' : '：'}${description}` : ''}`, language)
+      ? sentence(`${subjects.get(entry.characterId)} ${en ? 'is' : '是'} ${entry.name}${pictureText ? `${en ? ', whose face and clothes come from ' : '，脸和衣服来自'}${pictureText}` : ''}${description ? `${en ? ': ' : '：'}${description}` : ''}`, language)
       : sentence(`${en ? 'Identity' : '人物身份'}: ${entry.name}${description ? `${en ? ': ' : '：'}${description}` : ''}`, language));
     return { ...identity, ...(subjects.has(entry.characterId) ? { subjectToken: subjects.get(entry.characterId)! } : {}),
       ...(speakerToken ? { speakerToken } : {}), referenceAnchor };
@@ -428,7 +428,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
         ? other.speakerCharacterIds : []));
     if (event.kind === 'visual') {
       const declaredSilent = unique(event.silentCharacterIds || [])
-        .filter((id) => entries.has(id) || descriptions.get(id)?.name);
+       .filter((id) => entries.has(id) || descriptions.get(id)?.name);
       const wordless = (performers: string, count: number) => en
         ? `${performers} ${count === 1 ? 'remains' : 'remain'} wordless during this action.`
         : `${performers}在这个动作中保持无言。`;
@@ -436,7 +436,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       // prose. Serialize that exact structured declaration only once.
       const description = declaredSilent.length
         ? [names(declaredSilent), declaredSilent.map(name).join(en ? ' and ' : '与')]
-          .reduce((text, actors) => text.split(wordless(actors, declaredSilent.length)).join('').trim(), event.description)
+         .reduce((text, actors) => text.split(wordless(actors, declaredSilent.length)).join('').trim(), event.description)
         : event.description;
       if (description.trim()) output.push(sentence(time(event) + description, language));
       const silentActors = declaredSilent.filter((id) => visibleDuring(shot, event, id) && !speaking.has(id));
@@ -551,7 +551,7 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   if (clipEnd) {
     const timedEvents = plan.shots.flatMap((shot) => shot.events.filter((event) =>
       canAdjustTiming(event) && (event.startSec !== undefined || event.endSec !== undefined)));
-    const lastSpoken = Math.max(0, ...timedEvents.map((event) => event.endSec ?? event.startSec ?? 0));
+    const lastSpoken = Math.max(0,...timedEvents.map((event) => event.endSec ?? event.startSec ?? 0));
     if (lastSpoken > clipEnd + 0.001) {
       const scale = clipEnd / lastSpoken;
       for (const event of timedEvents) {
@@ -560,12 +560,12 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       }
       for (const shot of plan.shots) {
         shot.visualDescription = shot.visualDescription
-          .replace(/本段\s*(\d+(?:\.\d+)?)\s*[–\-到至]\s*(\d+(?:\.\d+)?)\s*秒/gu, (_whole, startText, endText) => {
+         .replace(/本段\s*(\d+(?:\.\d+)?)\s*[–\-到至]\s*(\d+(?:\.\d+)?)\s*秒/gu, (_whole, startText, endText) => {
             const from = Math.min(clipEnd, Number(startText) * scale);
             const to = Math.min(clipEnd, Number(endText) * scale);
             return `本段${from.toFixed(2)}–${to.toFixed(2)}秒`;
           })
-          .replace(/From\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\s+seconds of this clip/giu, (_whole, startText, endText) => {
+         .replace(/From\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\s+seconds of this clip/giu, (_whole, startText, endText) => {
             const from = Math.min(clipEnd, Number(startText) * scale);
             const to = Math.min(clipEnd, Number(endText) * scale);
             return `From ${from.toFixed(2)} to ${to.toFixed(2)} seconds of this clip`;
@@ -590,8 +590,8 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       return write(from, to);
     };
     shot.visualDescription = shot.visualDescription
-      .replace(/本段\s*(\d+(?:\.\d+)?)\s*[–\-到至]\s*(\d+(?:\.\d+)?)\s*秒/gu, (whole, startText, endText) => moveRange(startText, endText, (from, to) => `本段${from.toFixed(2)}–${to.toFixed(2)}秒`) || whole)
-      .replace(/From\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\s+seconds of this clip/giu, (whole, startText, endText) => moveRange(startText, endText, (from, to) => `From ${from.toFixed(2)} to ${to.toFixed(2)} seconds of this clip`) || whole);
+     .replace(/本段\s*(\d+(?:\.\d+)?)\s*[–\-到至]\s*(\d+(?:\.\d+)?)\s*秒/gu, (whole, startText, endText) => moveRange(startText, endText, (from, to) => `本段${from.toFixed(2)}–${to.toFixed(2)}秒`) || whole)
+     .replace(/From\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\s+seconds of this clip/giu, (whole, startText, endText) => moveRange(startText, endText, (from, to) => `From ${from.toFixed(2)} to ${to.toFixed(2)} seconds of this clip`) || whole);
   });
   const pictureStyle = h3PictureStyleLine(input.pictureStyle, en);
   if (pictureStyle && plan.shots[0] && !/画面风格|Picture style/u.test(plan.shots[0].visualDescription)) {
@@ -605,19 +605,19 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       return [{ name: entry.name || name(entry.characterId), visualDescription }];
     })));
     const identitiesHere = fullReference ? '' : renderedCharacters
-      .filter((entry) => identityShotIndex.get(entry.characterId) === index)
-      .map((entry) => entry.referenceAnchor).filter(Boolean).join('\n');
+     .filter((entry) => identityShotIndex.get(entry.characterId) === index)
+     .map((entry) => entry.referenceAnchor).filter(Boolean).join('\n');
     const openingExtras = !fullReference && !index ? [...voiceOnlyDefinitions, preamble].filter(Boolean).join('\n') : '';
     const offscreenInShot = unique((input.participation?.characters || []).filter((entry) =>
       entry.shotIndex === shot.shotIndex && entry.presence === 'offscreen' && !visible(shot, entry.characterId))
-      .map((entry) => entry.name));
+     .map((entry) => entry.name));
     const offscreenPosition = offscreenInShot.length ? (en
       ? `${offscreenInShot.join(' and ')} ${offscreenInShot.length === 1 ? 'remains' : 'remain'} outside the frame in this shot.`
       : `${offscreenInShot.join('与')}在这一镜保持画外。`) : '';
     return [marker, identitiesHere, openingExtras, visual ? sentence(authored(visual), language) : '', offscreenPosition,
-      ...shot.events.map((event) => renderEvent(event, shot))].filter(Boolean).join('\n');
+     ...shot.events.map((event) => renderEvent(event, shot))].filter(Boolean).join('\n');
   });
-  const definitions = [...renderedCharacters.map((entry) => entry.referenceAnchor), ...voiceOnlyDefinitions].filter(Boolean);
+  const definitions = [...renderedCharacters.map((entry) => entry.referenceAnchor),...voiceOnlyDefinitions].filter(Boolean);
   if (input.subjectDefinitions?.trim()) definitions.push(input.subjectDefinitions.trim());
   const compositionRoles: Record<string, string> = {
     'first-frame': en ? 'opening composition reference' : '开场构图参考',
@@ -649,8 +649,8 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
     if (use.text) definitions.push(sentence(`<Picture ${use.number}> ${use.text}`, language));
     else if (composition) definitions.push(sentence(`<Picture ${use.number}> ${en ? 'is the' : '用于'} ${composition}`, language));
   }
-  const body = renderH3SceneReferenceShots(normalizeH3DialogueLanguageTags([fullReference ? preamble : '', ...shots]
-    .filter(Boolean).join('\n\n')), fullReference ? definitions.join('\n') : '', input.pictureUses, en);
+  const body = renderH3SceneReferenceShots(normalizeH3DialogueLanguageTags([fullReference ? preamble : '',...shots]
+   .filter(Boolean).join('\n\n')), fullReference ? definitions.join('\n') : '', input.pictureUses, en);
   const summary = (input.summary ?? plan.summary)?.trim() || (en ? 'The authored scene unfolds in the following shots.' : '按下列镜头展开已确认的场景表演。');
   const partRetention = (input.pictureUses || []).flatMap((use) => use.text && !h3TraitPictureLines(use.role, en)
     ? [`<Picture ${use.number}>: ${use.text}`] : []);
@@ -658,9 +658,9 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
     ? 'Keep the referenced identities and the authored scene relationships.' : '保留参考身份与已确认的场景关系。'),
     renderedCharacters.filter((entry) => input.characterPictures?.get(entry.characterId)?.length), input.participation, language);
   const retention = renderH3SceneReferenceRetention([retainedSubjects,
-  ...partRetention, ...traitRetention].filter(Boolean).join('\n'), definitions.join('\n'), input.pictureUses, en);
+ ...partRetention,...traitRetention].filter(Boolean).join('\n'), definitions.join('\n'), input.pictureUses, en);
   const duration = Number.isFinite(input.durationSec) ? Math.max(0, input.durationSec || 0)
-    : Math.max(0, ...plan.shots.map((shot) => shot.startSec), ...plan.shots.flatMap((shot) => shot.events.map((event) => event.endSec ?? event.startSec ?? 0)));
+    : Math.max(0,...plan.shots.map((shot) => shot.startSec),...plan.shots.flatMap((shot) => shot.events.map((event) => event.endSec ?? event.startSec ?? 0)));
   const firstFrame = (input.pictureUses || []).find((use) => use.role === 'first-frame');
   const lastFrame = (input.pictureUses || []).find((use) => use.role === 'last-frame');
   const shotCount = plan.shots.length || 1;

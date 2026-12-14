@@ -54,8 +54,8 @@ const content = [
 ];
 const opening = '本段0.00秒，师父在左、徒弟在右，两人的手仍接触着同一株药草，徒弟收手查看叶片。';
 const translateOpening = (text: string): string => text
-  .replace('师父在左、徒弟在右，两人的手仍接触着同一株药草', 'the master remains on the left and the apprentice on the right, both still touching the same herb')
-  .replace('徒弟收手查看叶片', 'the apprentice draws the herb closer to inspect its leaves');
+ .replace('师父在左、徒弟在右，两人的手仍接触着同一株药草', 'the master remains on the left and the apprentice on the right, both still touching the same herb')
+ .replace('徒弟收手查看叶片', 'the apprentice draws the herb closer to inspect its leaves');
 const authoredPrompt = (index: number): string => [
   'integrated_multimodal_description:',
   `[Shot 1] 两人面向石门。${index === 1 ? '师徒走到山道路边。' : opening}`,
@@ -283,8 +283,8 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
   const board = results[1];
   const savedTail = board.officialPromptZh!.slice(board.officialPromptZh!.indexOf('[Shot 2]'));
   const rewritten = board.officialPromptZh!
-    .replace('[Shot 1]', '[Shot 1] 本段0.00秒起镜，药草已在徒弟手中。')
-    .replace(savedTail, savedTail.replace('AI_FINAL_END_2', 'TAIL_REWRITTEN_BY_MODEL'));
+   .replace('[Shot 1]', '[Shot 1] 本段0.00秒起镜，药草已在徒弟手中。')
+   .replace(savedTail, savedTail.replace('AI_FINAL_END_2', 'TAIL_REWRITTEN_BY_MODEL'));
   const result = await generateSingleSegmentPrompt({
     board, context, purpose: 'continuity-repair', sequenceHandoff: handoffFor(2), clean,
     request: async (_system, _user, stage) => stage === 'review' ? delivery(rewritten) : translateSlots(_user),
@@ -312,8 +312,8 @@ assert.notEqual(JSON.stringify(project), savedInput, 'only the explicit test com
     ],
   };
   const original = renderH3PerformancePlan({ plan: sourcePlan, characters: [], language: 'zh' });
-  const board: Storyboard = { ...results[1], officialPromptZh: original.prompt,
-    targetOutput: { ...results[1].targetOutput!, prompt: original.prompt },
+  const board: Storyboard = {...results[1], officialPromptZh: original.prompt,
+    targetOutput: {...results[1].targetOutput!, prompt: original.prompt },
     h3IdentityBindings: { version: 1, characters: original.characters, events: original.events, performance: original.plan } };
   const revised = structuredClone(original.plan);
   revised.shots[0].visualDescription = '门已敞开。';

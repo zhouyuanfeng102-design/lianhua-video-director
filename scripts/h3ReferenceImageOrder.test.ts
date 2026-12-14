@@ -36,7 +36,7 @@ check('six reference numbers follow H3 input links rather than numeric LoadImage
   assert.deepEqual(resolveRunningHubH3PictureNumbers(api, [0, 1, 2, 3, 4, 5]), [5, 6, 4, 2, 3, 1]);
   const local = { workflowJson: JSON.stringify(graph()), mapping };
   assert.deepEqual(resolveComfyH3PictureNumbers(local, [0, 1, 2, 3, 4, 5]), [5, 6, 4, 2, 3, 1]);
-  assert.deepEqual(resolveComfyH3PictureNumbers({ ...local, workflowJson: JSON.stringify({ prompt: graph() }) }, [0]), [1]);
+  assert.deepEqual(resolveComfyH3PictureNumbers({...local, workflowJson: JSON.stringify({ prompt: graph() }) }, [0]), [1]);
 });
 
 check('ImageToVideo Picture order follows first_frame then last_frame, including retained defaults', () => {
@@ -57,7 +57,7 @@ check('ImageToVideo Picture order follows first_frame then last_frame, including
   assert.deepEqual(resolveComfyH3PictureNumbers(local, [0, 1]), [1, 2]);
   const unknownSource = structuredClone(i2vGraph);
   unknownSource.h3.inputs.first_frame = ['unknown-batch', 0];
-  assert.equal(resolveComfyH3PictureNumbers({ ...local, workflowJson: JSON.stringify(unknownSource) }, [1]), undefined);
+  assert.equal(resolveComfyH3PictureNumbers({...local, workflowJson: JSON.stringify(unknownSource) }, [1]), undefined);
   const singleSlot = { workflowJson: JSON.stringify({
     text: i2vGraph.text,
     h3: { class_type: 'MiniMaxH3ImageToVideo', inputs: { prompt: ['text', 0], first_frame: ['unknown-transform', 0] } },

@@ -497,7 +497,7 @@ const prepareVideoH3ReferenceDraftInternal = (
     if (!character) return [];
     const slots = selectedSlots.get(characterId) || [];
     return [{ characterId, name: character.name, status: slots.length ? (plan.numbers ? 'pending' : 'selected') : 'unselected', slots,
-      ...(slots.length && plan.numbers ? { reason: '尚未证明本次图片与正文人物的对应关系。' } : {}) }];
+     ...(slots.length && plan.numbers ? { reason: '尚未证明本次图片与正文人物的对应关系。' } : {}) }];
   });
   const markBound = (characterId: string, numbers: number[]) => {
     const item = characterStates.find((entry) => entry.characterId === characterId);
@@ -706,7 +706,7 @@ const prepareVideoH3ReferenceDraftInternal = (
   const executionMode = videoH3MediaModeContract(draft, context).mode;
   const referenceUses = videoH3ReferenceUses(referenceProject, draft, context.previousTailIndex);
   const pictureUses = plan.numbers ? referenceUses.map((use, index) => ({ number: plan.numbers![index], role: use.role,
-    shotIndexes: use.shotIndexes, ...(use.description ? { text: use.description[language === 'en' ? 1 : 0] } : {}) })) : undefined;
+    shotIndexes: use.shotIndexes,...(use.description ? { text: use.description[language === 'en' ? 1 : 0] } : {}) })) : undefined;
   const blockingIdentityIssues = identityIssues.filter((issue) => !characterPictures.has(issue.characterId)
     || !recoverableIdentityIssue(identities.find((identity) => identity.characterId === issue.characterId)!, identityIssues.filter((candidate) => candidate.characterId === issue.characterId)));
   const execution = !pictureSourceIssues.length && plan.numbers && !blockingIdentityIssues.length
@@ -751,7 +751,7 @@ const prepareVideoH3ReferenceDraftInternal = (
       if (sheetVariants.has(asset.imageVariant || '')) sheetNumbers.push(number);
     });
     const repeatedAngles = [...picturesByCharacter.values()].filter((numbers) => numbers.length > 1).flat();
-    const multiViewNumbers = unique([...sheetNumbers, ...repeatedAngles]);
+    const multiViewNumbers = unique([...sheetNumbers,...repeatedAngles]);
     const usage = videoH3ReferenceUsageEdit(prompt, draft.references, plan.numbers, language,
       authoredPictureNumbers, draft.referenceSlotRoles, multiViewNumbers, referenceUses);
     if (usage) prompt = prompt.slice(0, usage.start) + usage.text + prompt.slice(usage.end);
@@ -783,6 +783,45 @@ const prepareVideoH3ReferenceDraftInternal = (
       executionIdentities: execution?.identities, executionCharacters: execution?.characters }, h3ReferenceWarnings: unique(warnings) }, warnings: unique(warnings), characterStates };
 };
 
+/** Wan and HappyWan keep their own prose. Association uses the source cast
+ * and the selected image's character identity, without H3 picture syntax. */
+const prepareModelPromptReferenceDraft = (
+  project: Project, draft: VideoGenerationDraft,
+): PreparedVideoH3ReferenceDraft => {
+  const referenceProject = videoH3ReferenceProject(project, draft);
+  const boards = referenceProject.storyboards.filter((board) => board.id === draft.source?.storyboardId);
+  const board = boards.length === 1 ? boards[0] : undefined;
+  const participation = board
+    ? resolveStoryboardCharacterParticipation(board, referenceProject.characters, draft.prompt)
+    : resolvePromptCharacterParticipation(draft.prompt, referenceProject.characters);
+  const selectedSlots = new Map<string, number[]>();
+  const warnings: string[] = [];
+  draft.references.forEach((reference, index) => {
+    const slot = videoReferenceSlotIndex(reference, index) + 1;
+    const bindingWarning = videoReferenceCharacterBindingWarning(reference);
+    if (bindingWarning) warnings.push(`图片槽 ${slot} ${bindingWarning}`);
+    if (bindingWarning || !['character', 'subject'].includes(reference.role) && reference.characterIds === undefined) return;
+    const assets = project.assets.filter((asset) => asset.id === reference.assetId && !asset.missing);
+    if (assets.length !== 1) return;
+    const owners = videoReferenceCharacterOwners(referenceProject, assets[0], reference);
+    if (!owners.length) {
+      warnings.push(`图片槽 ${slot} 尚未明确绑定本项目人物或形态，仅提示，不阻止生成。`);
+      return;
+    }
+    for (const owner of owners) selectedSlots.set(owner.id, unique([...(selectedSlots.get(owner.id) || []), slot]));
+  });
+  const castIds = participation.characters.filter((entry) => entry.presence !== 'mentioned').map((entry) => entry.characterId);
+  const characterStates: VideoH3CharacterReferenceState[] = unique([...castIds,...selectedSlots.keys()]).flatMap((characterId) => {
+    const character = referenceProject.characters.find((entry) => entry.id === characterId);
+    if (!character) return [];
+    const slots = selectedSlots.get(characterId) || [];
+    return [{ characterId, name: character.name, status: slots.length ? 'bound' : 'unselected', slots }];
+  });
+  const nextWarnings = unique(warnings);
+  const sameWarnings = JSON.stringify(draft.h3ReferenceWarnings || []) === JSON.stringify(nextWarnings);
+  return { draft: sameWarnings ? draft : {...draft, h3ReferenceWarnings: nextWarnings }, warnings: nextWarnings, characterStates };
+};
+
 /** The mode is determined after the final selected slots have been resolved.
  * Historical retries retain their exact snapshot; no old prompt is rewritten. */
 export const prepareVideoH3ReferenceDraft = (
@@ -792,7 +831,11 @@ export const prepareVideoH3ReferenceDraft = (
     return { draft, warnings: [], characterStates: [] };
   }
   if (draft.source?.promptFormat === 'wan3' || draft.source?.promptFormat === 'happywan') {
-    return { draft, warnings: draft.h3ReferenceWarnings || [], characterStates: [] };
+    if (draft.reuseTaskId) {
+      const preview = prepareModelPromptReferenceDraft(project, {...draft, reuseTaskId: undefined });
+      return { draft, warnings: draft.h3ReferenceWarnings || [], characterStates: preview.characterStates };
+    }
+    return prepareModelPromptReferenceDraft(project, draft);
   }
   const prepared = prepareVideoH3ReferenceDraftInternal(project, draft, context);
   if (!draft.reuseTaskId && draft.source?.promptFormat === 'seedance') {

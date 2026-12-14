@@ -12,7 +12,7 @@ const check = (name: string, run: () => void) => {
 // enumeration. No customer prompts, local filenames, credentials or services.
 const imageIds = ['90', '10', '70', '30', '50', '20'];
 const fixture = (): ComfyVideoNodeMap => ({
-  ...Object.fromEntries(imageIds.map((id, index) => [id, {
+ ...Object.fromEntries(imageIds.map((id, index) => [id, {
     class_type: 'LoadImage', inputs: { image: index < 3 ? `fixture-default-${index}.png` : 'None' },
   }])),
   text: { class_type: 'Text', inputs: { text: 'synthetic original prompt' } },
@@ -31,7 +31,7 @@ const fixture = (): ComfyVideoNodeMap => ({
 });
 const preset = (graph = fixture()): ComfyVideoWorkflowPreset => ({
   id: 'synthetic-optional-h3-images', name: 'Synthetic H3 optional references', createdAt: 1, updatedAt: 1,
-  ...importComfyVideoWorkflow(JSON.stringify(graph)),
+ ...importComfyVideoWorkflow(JSON.stringify(graph)),
 });
 const refs = (slots: number[]): VideoImageReference[] => slots.map((slotIndex) => ({
   assetId: `fixture-selected-${slotIndex}`, role: 'general', slotIndex,

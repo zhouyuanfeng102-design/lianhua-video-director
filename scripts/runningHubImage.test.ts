@@ -277,10 +277,10 @@ test('an HTTP rejection of the original task query stops without another submiss
 test('reload keeps an accepted RunningHub image task runnable and still stops an unaccepted one', () => {
   const initial = createInitialState();
   const fields = { name: '合成人物', assetKind: 'character' as const, imageVariant: 'reference' as const, prompt: 'kept', width: 1024, height: 1024, backend: 'runninghub' as const, model: 'Qwen' };
-  const accepted = createImageGenerationTask({ id: 'accepted', ...fields, remoteTaskId: '2115846555894636546' }, 10, 'running');
-  const unaccepted = createImageGenerationTask({ id: 'unaccepted', ...fields }, 11, 'running');
-  const project = { ...initial.project, generationTasks: [accepted, unaccepted] };
-  const restored = normalizeState(JSON.parse(serializeStateForStorage({ ...initial, project, projects: [project], activeProjectId: project.id }).serialized));
+  const accepted = createImageGenerationTask({ id: 'accepted',...fields, remoteTaskId: '2115846555894636546' }, 10, 'running');
+  const unaccepted = createImageGenerationTask({ id: 'unaccepted',...fields }, 11, 'running');
+  const project = {...initial.project, generationTasks: [accepted, unaccepted] };
+  const restored = normalizeState(JSON.parse(serializeStateForStorage({...initial, project, projects: [project], activeProjectId: project.id }).serialized));
   const tasks = restored.project.generationTasks as ImageGenerationTask[];
   assert.equal(tasks.find((task) => task.id === 'accepted')?.status, 'running');
   assert.equal(tasks.find((task) => task.id === 'accepted')?.remoteTaskId, '2115846555894636546');

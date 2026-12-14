@@ -3,6 +3,7 @@ import {
   anchorWithoutWornClothes,
   appearanceWithoutWornClothes,
   continuityLockForOpeningClothing,
+  openingClothingFacts,
   openingClothingFromPriorStory,
   priorSegmentStoryText,
 } from '../src/continuity';
@@ -48,69 +49,123 @@ assert.equal(priorSegmentStoryText([
   { index: 8, entryState: '沐白赤裸站立', content: '仰躺' },
 ], 8), '两人贴近\n撕破外袍');
 
-const cast = ['林航', '苏宁', '周岚'];
+const cast = ['佐藤和真', '达克妮斯', '惠惠'];
 const oral = openingClothingFromPriorStory(
-  '林航跪在苏宁两腿之间，舌头舔过她的阴部。',
+  '佐藤和真跪在达克妮斯两腿之间，舌头舔过她的阴部。',
   cast,
 );
-assert.deepEqual(oral.map((item) => item.name).sort(), ['林航', '苏宁']);
+assert.deepEqual(oral.map((item) => item.name).sort(), ['佐藤和真', '达克妮斯']);
 
-const titled = openingClothingFromPriorStory('舔阴', ['林航', '苏宁']);
-assert.deepEqual(titled.map((item) => item.name).sort(), ['林航', '苏宁']);
+const titled = openingClothingFromPriorStory('舔阴', ['佐藤和真', '达克妮斯']);
+assert.deepEqual(titled.map((item) => item.name).sort(), ['佐藤和真', '达克妮斯']);
 
 const bystander = openingClothingFromPriorStory(
-  '周岚在门外等候。\n林航跪在苏宁两腿之间，舌头舔过她的阴部。',
+  '惠惠在门外等候。\n佐藤和真跪在达克妮斯两腿之间，舌头舔过她的阴部。',
   cast,
 );
-assert.deepEqual(bystander.map((item) => item.name).sort(), ['林航', '苏宁']);
+assert.deepEqual(bystander.map((item) => item.name).sort(), ['佐藤和真', '达克妮斯']);
 
 const fromThisSegment = openingClothingFromPriorStory(
   '两人还在旅店门口说话。',
   cast,
-  '林航把脸从苏宁的下身抬起，下巴带着湿亮水痕。',
+  '佐藤和真把脸从达克妮斯的下身抬起，下巴带着湿亮水痕。',
 );
-assert.deepEqual(fromThisSegment.map((item) => item.name).sort(), ['林航', '苏宁']);
+assert.deepEqual(fromThisSegment.map((item) => item.name).sort(), ['佐藤和真', '达克妮斯']);
 
 const undressingNow = openingClothingFromPriorStory(
-  '林航和苏宁站在房里。',
+  '佐藤和真和达克妮斯站在房里。',
   cast,
-  '苏宁脱掉外袍。林航看着她。',
+  '达克妮斯脱掉外袍。佐藤和真看着她。',
 );
 assert.deepEqual(undressingNow, []);
 
-const throughCloth = openingClothingFromPriorStory('林航隔着裙子舔苏宁。', cast);
+const throughCloth = openingClothingFromPriorStory('佐藤和真隔着裙子舔达克妮斯。', cast);
 assert.deepEqual(throughCloth, []);
 
-const kiss = openingClothingFromPriorStory('林航亲吻苏宁。', cast);
+const kiss = openingClothingFromPriorStory('佐藤和真亲吻达克妮斯。', cast);
 assert.deepEqual(kiss, []);
 
 const notUndressed = openingClothingFromPriorStory(
-  '两人都没脱衣服。林航把脸贴在苏宁两腿之间。',
+  '两人都没脱衣服。佐藤和真把脸贴在达克妮斯两腿之间。',
   cast,
 );
 assert.deepEqual(notUndressed, []);
 
 const oneStillDressed = openingClothingFromPriorStory(
-  '林航仍穿着斗篷，舌头舔过苏宁的阴部。',
+  '佐藤和真仍穿着斗篷，舌头舔过达克妮斯的阴部。',
   cast,
 );
-assert.deepEqual(oneStillDressed.map((item) => item.name), ['苏宁']);
+assert.deepEqual(oneStillDressed.map((item) => item.name), ['达克妮斯']);
 
 const undressedLater = openingClothingFromPriorStory(
-  '苏宁还没脱。苏宁后来脱了个精光。',
+  '达克妮斯还没脱。达克妮斯后来脱了个精光。',
   cast,
 );
-assert.deepEqual(undressedLater.map((item) => item.name), ['苏宁']);
+assert.deepEqual(undressedLater.map((item) => item.name), ['达克妮斯']);
 
 const dressedAgain = openingClothingFromPriorStory(
-  '林航舔过苏宁的阴部。苏宁穿上短裙。',
+  '佐藤和真舔过达克妮斯的阴部。达克妮斯穿上短裙。',
   cast,
 );
-assert.deepEqual(dressedAgain.map((item) => item.name), ['林航']);
+assert.deepEqual(dressedAgain.map((item) => item.name), ['佐藤和真']);
 
 assert.equal(
   appearanceWithoutWornClothes('男性，十八岁，肤色偏白，棕色短发蓬松，青绿色眼睛，穿深绿色金边高领斗篷，内为白色长袖衬衣配黑色交叉系带，棕色皮带与中筒翻口皮靴'),
   '男性，十八岁，肤色偏白，棕色短发蓬松，青绿色眼睛',
 );
+
+const combat = '高叉紧身连体战斗服';
+const velvet = '深墨绿色丝绒长外套';
+const people = [
+  { name: '水城雪风', outfit: combat },
+  { name: '中年大叔', outfit: velvet },
+];
+const previousNude = [
+  '人物身份: 水城雪风：18岁青年女性，全身赤裸，双膝落在床沿上。',
+  '人物身份: 中年大叔：约45岁中年男性，全身赤裸，站在床沿外。',
+].join('\n');
+const cellOral = '中年大叔双腿发力前后摆动腰肢。水城雪风的嘴唇沿着这根肉棒移到中年大叔的腹股沟再退回。';
+const continued = openingClothingFacts({
+  people, currentStory: cellOral, previousPrompt: previousNude,
+});
+assert.deepEqual(continued.map((item) => item.phrase), ['全身赤裸', '全身赤裸']);
+assert.equal(continued.every((item) => !item.line.includes(combat) && !item.line.includes(velvet)), true);
+
+const morning = openingClothingFacts({
+  people,
+  currentStory: '次日清晨，水城雪风穿着一身凌乱残破的衣裳，依偎在中年大叔怀里。',
+  previousPrompt: previousNude,
+});
+const snow = morning.find((item) => item.name === '水城雪风');
+assert.equal(snow?.wearing, 'dossier');
+assert.match(snow?.phrase || '', /^正穿着高叉紧身连体战斗服/);
+assert.match(snow?.phrase || '', /这套已经凌乱残破/);
+assert.equal(snow?.phrase?.includes('一身凌乱残破的衣裳'), false);
+assert.equal(morning.find((item) => item.name === '中年大叔')?.wearing, 'dossier');
+assert.match(morning.find((item) => item.name === '中年大叔')?.line || '', /正穿着/);
+
+const tornPrompt = '人物身份: 水城雪风：成年女性，穿着一身凌乱残破的衣裳，站在大门前。';
+const talk = '水城雪风把脸贴在中年大叔的短袖上。主人好坏。雪风现在才不是什么对魔忍。';
+const held = openingClothingFacts({
+  people, currentStory: talk, previousPrompt: tornPrompt,
+});
+assert.equal(held.find((item) => item.name === '水城雪风')?.wearing, 'dossier');
+assert.match(held.find((item) => item.name === '水城雪风')?.phrase || '', /正穿着高叉紧身连体战斗服/);
+assert.match(held.find((item) => item.name === '水城雪风')?.phrase || '', /这套已经凌乱残破/);
+assert.equal(held.find((item) => item.name === '水城雪风')?.line.includes('全身赤裸'), false);
+
+const changed = openingClothingFacts({
+  people: [{ name: '水城雪风', outfit: combat }],
+  currentStory: '水城雪风穿着白色病号服站在门内。',
+});
+assert.equal(changed[0]?.wearing, 'story');
+assert.match(changed[0]?.phrase || '', /病号服/);
+assert.equal(changed[0]?.phrase?.includes(combat), false);
+
+const dressed = openingClothingFacts({
+  people: [{ name: '沐白', outfit: '清云宗弟子服' }],
+  currentStory: '沐白站在药房门口。',
+});
+assert.equal(dressed[0]?.phrase, '正穿着清云宗弟子服');
 
 console.log('opening clothing tests passed');

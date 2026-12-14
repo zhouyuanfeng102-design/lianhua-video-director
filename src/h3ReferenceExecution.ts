@@ -446,8 +446,8 @@ export const renderH3ReferenceExecution = (input: H3ReferenceExecutionInput): H3
     ? [`<Picture ${use.number}>: ${use.text}`] : []);
   const scopedRetention = scopeH3CharacterReferences(renderRetention(retention?.body || '', characters),
     characters.filter((entry) => entry.pictureNumbers.length), input.participation, en ? 'en' : 'zh');
-  const retentionBody = renderH3SceneReferenceRetention([scopedRetention, ...partRetention, ...traitRetention]
-    .filter(Boolean).join('\n'), definitionBody, input.pictureUses, en);
+  const retentionBody = renderH3SceneReferenceRetention([scopedRetention,...partRetention,...traitRetention]
+   .filter(Boolean).join('\n'), definitionBody, input.pictureUses, en);
   const bodyTail = /[\r\n]$/u.test(body) ? body : `${body}\n`;
   // Missing legacy sound sections do not mean the shot's existing sounds are
   // muted. Summarize their existing scope without introducing a global bed.

@@ -288,8 +288,8 @@ assert.ok(requiredDialogueTimeline, 'the shipped requiredDialogues timeline rema
 assert.ok(requiredDialogueConverter, 'the shipped requiredDialogues converter remains an exact migration fixture');
 assert.notEqual(requiredDialogueTimeline, legacyTimelineV120);
 for (const enabled of [true, false]) {
-  const saved = { ...clone(requiredDialogueTimeline), enabled };
-  const migrated = normalizeState({ ...clone(initial), ruleSets: [saved], converterPresets: [clone(requiredDialogueConverter)] });
+  const saved = {...clone(requiredDialogueTimeline), enabled };
+  const migrated = normalizeState({...clone(initial), ruleSets: [saved], converterPresets: [clone(requiredDialogueConverter)] });
   assert.equal(migrated.ruleSets[0].version, '1.5.0');
   assert.equal(migrated.ruleSets[0].baseRules, timeline.baseRules);
   assert.equal(migrated.ruleSets[0].continuityRules, timeline.continuityRules);
@@ -300,9 +300,9 @@ for (const enabled of [true, false]) {
   assert.deepEqual(migrated.project, projectBefore);
   assert.deepEqual(normalizeState(migrated), migrated);
 }
-const editedRequiredDialogue = { ...clone(requiredDialogueTimeline), outputRules: `${requiredDialogueTimeline.outputRules}\n用户补充。` };
+const editedRequiredDialogue = {...clone(requiredDialogueTimeline), outputRules: `${requiredDialogueTimeline.outputRules}\n用户补充。` };
 assert.deepEqual(
-  normalizeState({ ...clone(initial), ruleSets: [editedRequiredDialogue] }).ruleSets,
+  normalizeState({...clone(initial), ruleSets: [editedRequiredDialogue] }).ruleSets,
   [editedRequiredDialogue],
   'an edited requiredDialogues timeline stays user-owned',
 );

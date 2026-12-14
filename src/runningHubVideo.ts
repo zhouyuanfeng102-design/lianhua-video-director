@@ -617,7 +617,7 @@ export const bindRunningHubVideoRequest = (
   const directPrompt = draft.origin === 'custom' && draft.promptMode === 'raw'
     || draft.source?.promptFormat === 'h3' && !draft.reuseTaskId;
   const submittedPrompt = !directPrompt
-    && submitContext && isRunningHubH3AutoPromptInput({ ...submitContext, runningHubMappedFields: mappedFields })
+    && submitContext && isRunningHubH3AutoPromptInput({...submitContext, runningHubMappedFields: mappedFields })
     ? runningHubH3AutoPromptInput(draft.prompt, uploadBySlot.size) : draft.prompt;
   const parameterNames = new Set(mappedFields.filter((field) => field.kind === 'parameter' && field.parameter).map((field) => field.parameter!));
   const unmapped = Object.keys(draft.parameters).filter((name) => draft.parameters[name] !== undefined && !parameterNames.has(name));

@@ -110,7 +110,7 @@ const officialH3SubmissionIssue = (
   const submittedPrompt = typeof body.prompt === 'string' ? body.prompt
     : Array.isArray(body.content) ? body.content.find((item) => record(item) && item.type === 'text' && typeof item.text === 'string')?.text as string | undefined
       : undefined;
-  const comparableBody = { ...body, prompt: submittedPrompt || '' };
+  const comparableBody = {...body, prompt: submittedPrompt || '' };
   const board = project?.storyboards.find((item) => item.id === draft.source?.storyboardId);
   const binding = draft.h3ReferenceBinding;
   const audio = draft.audioReferenceBinding;
@@ -119,7 +119,7 @@ const officialH3SubmissionIssue = (
   const authoredSource = mediaUpdate && binding?.basePrompt === mediaUpdate.updatedPrompt
     ? mediaUpdate.sourcePrompt : binding?.basePrompt;
   const officialBody = binding && binding.projectId === project?.id && imagePrompt === binding.renderedPrompt
-    && submittedPrompt === draft.prompt ? { ...comparableBody, prompt: authoredSource } : comparableBody;
+    && submittedPrompt === draft.prompt ? {...comparableBody, prompt: authoredSource } : comparableBody;
   return getOfficialH3SubmissionIssue(
     officialBody,
     board,
@@ -1265,7 +1265,7 @@ export class VideoGenerationEngine {
         response = await bridge.rhtvRequest({ ...payload, method: payload.method || 'GET', requestId });
       } else if (task.videoJob?.snapshot.connection.api?.provider === 'rh_web') {
         if (!bridge?.rhWebRequest) throw new Error('RH 网页窗口只在桌面程序里可用');
-        response = await bridge.rhWebRequest({ ...payload, method: payload.method || 'GET', requestId });
+        response = await bridge.rhWebRequest({...payload, method: payload.method || 'GET', requestId });
       } else if (bridge?.videoRequest) response = await bridge.videoRequest({ ...payload, method: payload.method || 'GET', requestId });
       else {
         let body: BodyInit | undefined = payload.bodyEncoding === 'base64' && payload.body !== undefined ? decodeVideoBinaryBody(payload.body) : payload.body;
@@ -2286,7 +2286,7 @@ export class VideoGenerationEngine {
         const uploaded = task.videoJob!.preparation!.uploadedImages[index];
         if (image.freezeState === 'frozen' && uploaded && !reelBox && !(config && laoliVideoUsesInlineImages(config))) { imageValues.push(uploaded); continue; }
         const imageCount = task.videoJob!.snapshot.images.length;
-        task = await this.checkpoint({ ...task, videoJob: { ...task.videoJob!, stage: 'preparing', message: `正在读取参考图 ${index + 1}/${imageCount}` } });
+        task = await this.checkpoint({...task, videoJob: {...task.videoJob!, stage: 'preparing', message: `正在读取参考图 ${index + 1}/${imageCount}` } });
         const frozen = await this.freezeImage(task, image);
         image = frozen.image;
         const images = [...task.videoJob!.snapshot.images]; images[index] = image;
@@ -2358,7 +2358,7 @@ export class VideoGenerationEngine {
           if (typeof remote !== 'string' || !remote) throw new Error('RH 网页没有接住这段参考音频，尚未提交。');
           audioValues.push(remote);
           const uploadedAudios = [...(task.videoJob!.preparation!.uploadedAudios || [])]; uploadedAudios[index] = remote;
-          task = await this.checkpoint({ ...task, videoJob: { ...task.videoJob!, preparation: { ...task.videoJob!.preparation!, uploadedAudios } } });
+          task = await this.checkpoint({...task, videoJob: {...task.videoJob!, preparation: {...task.videoJob!.preparation!, uploadedAudios } } });
           continue;
         }
         const uploadEndpoint = config!.imageUploadEndpoint && /\/openapi\/v2\/media\/upload\/binary\/?$/u.test(config!.imageUploadEndpoint)
@@ -2456,7 +2456,7 @@ export class VideoGenerationEngine {
       // A synchronous Success+file_id is generated but still needs file retrieval.
       // Keep it pollable until its actual downloadable video has been resolved.
       const submittedAt = Date.now();
-      const next = await this.checkpoint({ ...task, remoteTaskId: mapped.remoteTaskId, status: mapped.status === 'unknown' || (mapped.status === 'succeeded' && !mapped.resultUrl && !mapped.downloadError) ? 'submitted' : mapped.status, resultUrl: mapped.resultUrl, response: redactVideoSecrets(result), error: mapped.status === 'failed' ? mapped.message : undefined, videoJob: { ...task.videoJob!, ...(task.batchId && ['waiting', 'ready', 'active'].includes(task.videoJob!.batchQueueState || '') ? { batchQueueState: 'done' as const } : {}), preparation: { ...task.videoJob!.preparation!, phase: 'acknowledged' }, stage: mapped.stage, message: mapped.message, downloadError: mapped.downloadError, submittedAt, ...(['succeeded', 'failed'].includes(mapped.status) ? { remoteGenerationEnded: true as const } : {}), ...(mapped.stage === 'running' ? { startedAt: task.videoJob!.startedAt || submittedAt } : {}), ...(mapped.status === 'failed' || mapped.downloadError ? { completedAt: submittedAt } : {}) } });
+      const next = await this.checkpoint({...task, remoteTaskId: mapped.remoteTaskId, status: mapped.status === 'unknown' || (mapped.status === 'succeeded' && !mapped.resultUrl && !mapped.downloadError) ? 'submitted' : mapped.status, resultUrl: mapped.resultUrl, response: redactVideoSecrets(result), error: mapped.status === 'failed' ? mapped.message : undefined, videoJob: {...task.videoJob!,...(task.batchId && ['waiting', 'ready', 'active'].includes(task.videoJob!.batchQueueState || '') ? { batchQueueState: 'done' as const } : {}), preparation: {...task.videoJob!.preparation!, phase: 'acknowledged' }, stage: mapped.stage, message: mapped.message, downloadError: mapped.downloadError, submittedAt,...(['succeeded', 'failed'].includes(mapped.status) ? { remoteGenerationEnded: true as const } : {}),...(mapped.stage === 'running' ? { startedAt: task.videoJob!.startedAt || submittedAt } : {}),...(mapped.status === 'failed' || mapped.downloadError ? { completedAt: submittedAt } : {}) } });
       if (!this.stopping.has(taskId)) {
         if (mapped.resultUrl) {
           // The provider is already terminal. Independent rows may use the
@@ -3483,7 +3483,7 @@ export class VideoGenerationEngine {
         if (!statusEndpoint) { this.patch(task, { error: '此任务的接口快照没有状态查询端点。' }, { stage: 'stopped', trackingStopped: true, message: '缺少状态查询端点；任务未重新提交' }); return; }
         const queryUrl = statusEndpoint.replace(/\{id\}/gu, encodeURIComponent(task.remoteTaskId!));
         const response = await this.request(task, config.provider === 'runninghub'
-          ? { url: queryUrl, method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: task.remoteTaskId! }), timeoutMs: 20_000 }
+          ? { url: queryUrl, method: 'POST', headers: {...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: task.remoteTaskId! }), timeoutMs: 20_000 }
           : { url: queryUrl, headers, timeoutMs: 20_000 });
         if (!currentPoll()) return;
         const mapped = parseVideoApiResult(response, config);
@@ -3624,8 +3624,8 @@ export class VideoGenerationEngine {
       if (!received.length) throw new Error(`已尝试 ${downloadCandidatesForTask.length} 个云端输出，均未能保存可用视频。${failures.join('；')}。可重新获取原任务成片；不会重新生成或重复扣费。`);
       ensureDownloadActive();
       const videos = received.flatMap(({ media }) => {
-        const { additionalVideos: _additionalVideos, archiveFileName: _archiveFileName, ...primary } = media;
-        return [primary, ...(media.additionalVideos || [])];
+        const { additionalVideos: _additionalVideos, archiveFileName: _archiveFileName,...primary } = media;
+        return [primary,...(media.additionalVideos || [])];
       });
       const archiveFileName = received.map(({ media }) => media.archiveFileName).find((name): name is string => Boolean(name));
       const resultUrl = received[0].resultUrl;
@@ -4026,11 +4026,11 @@ export class VideoGenerationEngine {
         this.stopping.delete(taskId);
         if (task.videoJob.trackingStopped) this.patch(task, {}, { trackingStopped: false });
         task = await this.checkpoint({
-          ...task, remoteTaskId, status: 'submitted', error: undefined,
-          videoJob: { ...task.videoJob, preparation: { ...preparation, phase: 'acknowledged' },
+         ...task, remoteTaskId, status: 'submitted', error: undefined,
+          videoJob: {...task.videoJob, preparation: {...preparation, phase: 'acknowledged' },
             stage: 'reconnecting', trackingStopped: false, message: '已从提交响应找回任务编号，继续查询原任务',
             submittedAt: task.videoJob.submittedAt || task.createdAt,
-            ...(task.batchId ? { batchQueueState: 'done' as const } : {}) },
+           ...(task.batchId ? { batchQueueState: 'done' as const } : {}) },
         });
         if (!this.controlIsCurrent(task, epoch)) return;
       }

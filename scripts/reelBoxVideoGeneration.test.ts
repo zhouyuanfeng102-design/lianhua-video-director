@@ -24,10 +24,10 @@ const images = [
   { id: 'scene', name: '场景', mime: 'image/jpeg', base64: samples.jpeg as string },
 ];
 
-const config = { ...createInitialState().settings.videoTaskApi, baseUrl: `${guide}/v1` };
+const config = {...createInitialState().settings.videoTaskApi, baseUrl: `${guide}/v1` };
 assert.equal(isReelBoxVideoApi(config), true);
-assert.equal(isReelBoxVideoApi({ ...config, endpoint: 'https://other.invalid/v1/videos' }), false);
-assert.equal(isReelBoxVideoApi({ ...config, requestTemplate: '{"prompt":"{{prompt}}"}' }), false);
+assert.equal(isReelBoxVideoApi({...config, endpoint: 'https://other.invalid/v1/videos' }), false);
+assert.equal(isReelBoxVideoApi({...config, requestTemplate: '{"prompt":"{{prompt}}"}' }), false);
 assert.deepEqual(availableVideoParameterKeys('api', config), ['duration', 'aspect_ratio']);
 assert.deepEqual(videoOutputParameterPresentation(config).controls.duration.options, ['4', '6', '8']);
 const tailDraft: VideoGenerationDraft = { name: '首尾帧', prompt: '<Picture 2> 过渡到 <Picture 1>', backend: 'api',
@@ -36,10 +36,10 @@ const tailDraft: VideoGenerationDraft = { name: '首尾帧', prompt: '<Picture 2
 assert.deepEqual(buildReelBoxVideoApiBody({ model: 'tail_frame' }, tailDraft, ['tail', 'first'], [], []), {
   model: 'tail_frame', prompt: '@图片1 过渡到 @图片2', seconds: '6', size: '720x1280', input_reference: ['first', 'tail'],
 });
-assert.deepEqual(availableVideoParameterKeys('api', { ...config, model: 'dmad_20_portrait' }), []);
+assert.deepEqual(availableVideoParameterKeys('api', {...config, model: 'dmad_20_portrait' }), []);
 const fixedBody = buildReelBoxVideoApiBody({ model: 'dmad_20_portrait' }, tailDraft, [], [], []);
 assert.equal('size' in fixedBody || 'seconds' in fixedBody, false);
-const mixedDraft: VideoGenerationDraft = { ...tailDraft, prompt: '<Picture 1> uses <Video 3> with <Audio 2>.', references: [],
+const mixedDraft: VideoGenerationDraft = {...tailDraft, prompt: '<Picture 1> uses <Video 3> with <Audio 2>.', references: [],
   videoReferences: [{ assetId: 'motion', slotIndex: 2, bindingId: 'reelbox-video-3' }],
   audioReferences: [{ assetId: 'voice', slotIndex: 1, bindingId: 'reelbox-audio-2', target: { kind: 'voiceover' }, retainMode: 'reference' }],
 };
@@ -62,7 +62,7 @@ for (const { baseUrl, withImages, reelBox, remoteId, model } of [
   const statusUrl = usesNativeStatus ? `${guide}/api/v1/jobs/42` : `${baseUrl}/videos/${remoteId}`;
   const contentUrl = usesNativeStatus ? `${statusUrl}/video?download=1` : `${statusUrl}/content`;
   state.settings.videoTaskApi = {
-    ...state.settings.videoTaskApi, enabled: true, provider: 'generic', baseUrl, apiKey: key, model,
+   ...state.settings.videoTaskApi, enabled: true, provider: 'generic', baseUrl, apiKey: key, model,
   };
   state.project.assets = images.map(({ id, name, mime, base64 }) => ({
     id, name, type: 'reference', role: 'composition', dataUrl: `data:${mime};base64,${base64}`,
@@ -84,7 +84,7 @@ for (const { baseUrl, withImages, reelBox, remoteId, model } of [
     { id: remoteId, object: 'video', status: 'completed', progress: 100 },
   ];
   const draft: VideoGenerationDraft = {
-    ...(!withImages ? { origin: 'custom', promptMode: 'raw' } : {}),
+   ...(!withImages ? { origin: 'custom', promptMode: 'raw' } : {}),
     name: '测试成片', backend: 'api',
     prompt: withImages ? '<Picture 1> 里的人走进 <Picture 2> 的街道。人物说：“<Picture 1> 在这里。”' : '场记板写着 <Picture 1>，镜头缓慢前推。',
     references: withImages ? [{ assetId: 'person', role: 'character' }, { assetId: 'scene', role: 'scene' }] : [],

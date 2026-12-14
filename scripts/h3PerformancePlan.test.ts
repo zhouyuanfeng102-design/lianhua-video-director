@@ -155,8 +155,8 @@ test('reference image order changes pictures only; subjects, voices, exact dialo
   const first = renderH3PerformancePlan({ ...input, characterPictures: new Map([['wolf', [5]], ['shalltear', [3]], ['aura', [4]]]), pictureUses: [{ number: 1, role: 'first-frame' }] });
   const second = renderH3PerformancePlan({ ...input, characterPictures: new Map([['wolf', [3]], ['shalltear', [5]], ['aura', [4]]]) });
   assert.deepEqual(first.speakerTokens, second.speakerTokens);
-  assert.match(first.prompt, /<Subject 2> is 夏提雅, visually referenced from <Picture 3>/u);
-  assert.match(second.prompt, /<Subject 2> is 夏提雅, visually referenced from <Picture 5>/u);
+  assert.match(first.prompt, /<Subject 2> is 夏提雅, whose face and clothes come from <Picture 3>/u);
+  assert.match(second.prompt, /<Subject 2> is 夏提雅, whose face and clothes come from <Picture 5>/u);
   assert.doesNotMatch(first.prompt, /<Subject 2> is 夏提雅 \(S2\)/u);
   assert.match(first.prompt, /<Subject 2> 夏提雅 \(S2\), the established voice, says:/u);
   assert.deepEqual(readH3PromptProtocol(first.prompt)?.sections,
@@ -269,7 +269,7 @@ test('a bent-over kneel keeps both palms on the support in front', () => {
   assert.match(rendered.prompt, /She remains kneeling bent over/u);
   assert.doesNotMatch(rendered.prompt, /Both palms remain on the support on the side this face points/u);
   const placed: H3PerformancePlan = {
-    ...plan,
+   ...plan,
     shots: [{ shotIndex: 1, startSec: 0, visualDescription: 'She remains kneeling bent over with both hands behind her back.', events: [] }],
   };
   const kept = renderH3PerformancePlan({
@@ -280,7 +280,7 @@ test('a bent-over kneel keeps both palms on the support in front', () => {
   assert.doesNotMatch(kept.prompt, /Both palms remain on the support on the side this face points/u);
   assert.doesNotMatch(kept.prompt, /back side of that line/u);
   const namedHands: H3PerformancePlan = {
-    ...plan, descriptionLanguage: 'zh',
+   ...plan, descriptionLanguage: 'zh',
     shots: [{ shotIndex: 1, startSec: 0, visualDescription: '千仞雪的双手留在背后。', events: [] }],
   };
   const hands = renderH3PerformancePlan({ plan: namedHands, characters: [{ characterId: 'qian', name: '千仞雪', referenceAnchor: '千仞雪' }], language: 'zh' });
@@ -360,7 +360,7 @@ test('following behind uses the back of the leader, and face-to-face speech stay
   assert.doesNotMatch(placed.prompt, /玉小刚留在千仞雪髋的这一侧，从千仞雪屁股后面进入/u);
   assert.doesNotMatch(placed.prompt, /千仞雪留在玉小刚髋/u);
   const unnamed: H3PerformancePlan = {
-    ...reversedRoster,
+   ...reversedRoster,
     shots: [{ shotIndex: 1, startSec: 0, visualDescription: '千仞雪与玉小刚在殿内。从后面缓慢滑入。', events: [] }],
   };
   const skipped = renderH3PerformancePlan({

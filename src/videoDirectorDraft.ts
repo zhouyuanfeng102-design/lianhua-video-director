@@ -167,7 +167,7 @@ export const videoImageRole = (asset: ReferenceAsset): ReferenceRole => {
 
 export const videoPromptChoices = (project: Project, chapterId?: string, promptFormat?: VideoPromptFormat, storyboardIds?: ReadonlySet<string>): VideoPromptChoice[] => (
   [...(chapterId ? chapterBoards(project, chapterId) : project.storyboards)]
-  .filter((board) => (!storyboardIds || storyboardIds.has(board.id)) && !board.sourceStale && !project.sequencePlans.find((plan) => plan.id === board.sequencePlanId)?.sourceStale)
+ .filter((board) => (!storyboardIds || storyboardIds.has(board.id)) && !board.sourceStale && !project.sequencePlans.find((plan) => plan.id === board.sequencePlanId)?.sourceStale)
   .sort((left, right) => right.updatedAt - left.updatedAt).flatMap((board) => {
     const label = board.sourceStoryTitle || project.scenes.find((scene) => scene.id === board.sceneId)?.title || '未命名剧情';
     const revision = board.revisions?.find((item) => item.id === board.activeRevisionId);
@@ -211,7 +211,7 @@ export const videoPromptChoices = (project: Project, chapterId?: string, promptF
       segmentIndex: board.segmentIndex,
       version,
       chapterId: chapterIdForStoryboard(project, board),
-      ...(promptFormat ? { promptFormat, sourceFingerprint: seedance ? board.seedance25Output?.sourceFingerprint
+     ...(promptFormat ? { promptFormat, sourceFingerprint: seedance ? board.seedance25Output?.sourceFingerprint
         : promptFormat === 'wan3' || promptFormat === 'happywan' ? modelOutput?.sourceFingerprint : sourceContentHash(prompt!) } : {}),
     }));
   })
@@ -242,7 +242,7 @@ export const videoPromptReferencePreviews = (project: Project, chapterId?: strin
 export const emptyVideoDraft = (settings: AppSettings): VideoGenerationDraft => ({
   name: '', prompt: '', backend: settings.videoBackend || 'api', references: [], parameters: {},
   ...(settings.videoSource === 'runninghub' ? { backend: 'api' as const, runningHubWorkflowId: settings.runningHubVideo?.activeWorkflowId || '__runninghub_unselected__' } : {}),
-  ...(settings.videoSource === 'runninghub-web' ? { backend: 'api' as const, runningHubWebAppId: settings.runningHubWeb?.activeAppId || '__runninghub_web_unselected__' } : {}),
+ ...(settings.videoSource === 'runninghub-web' ? { backend: 'api' as const, runningHubWebAppId: settings.runningHubWeb?.activeAppId || '__runninghub_web_unselected__' } : {}),
   apiProfileId: settings.activeVideoApiProfileId || undefined,
   workflowId: settings.comfyuiVideo?.activeWorkflowId || undefined,
 });
@@ -428,11 +428,11 @@ export const applyVideoPromptChoice = (
         selection = removeVideoReference(selection, id);
       }
     }
-    incoming = { ...draft, ...selection, automaticSceneReferenceAssetIds: undefined };
+    incoming = {...draft,...selection, automaticSceneReferenceAssetIds: undefined };
   }
   const next: VideoGenerationDraft = {
-    ...(preserveManualSelection ? incoming : prepareStoryboardFrames(incoming, board, includeReferences, project.assets)),
-    ...(draft.manualReferenceStoryboardId && !preserveManualSelection ? { manualReferenceStoryboardId: undefined } : {}),
+   ...(preserveManualSelection ? incoming : prepareStoryboardFrames(incoming, board, includeReferences, project.assets)),
+   ...(draft.manualReferenceStoryboardId && !preserveManualSelection ? { manualReferenceStoryboardId: undefined } : {}),
     name: label, prompt: choice.prompt, reuseTaskId: undefined, h3ReferenceBinding: undefined, seedanceReferenceBinding: undefined,
     h3MediaMode: undefined, h3MediaModeUpdate: undefined,
     source: {
@@ -545,7 +545,7 @@ export const applyVideoPromptChoice = (
   const previousIds = new Set(withCharacters.references.map((reference) => reference.assetId));
   const automaticSceneReferenceAssetIds = selection.references.filter((reference) => !previousIds.has(reference.assetId)
     || withCharacters.automaticSceneReferenceAssetIds?.includes(reference.assetId)).map((reference) => reference.assetId);
-  return { ...withCharacters, ...selection, automaticSceneReferenceAssetIds };
+  return {...withCharacters,...selection, automaticSceneReferenceAssetIds };
 };
 
 /** Sidebar entry copies the current saved prompt into an empty chapter editor.
@@ -567,7 +567,7 @@ export const prefillEmptyVideoDirectorChapterDraft = (
   const choice = videoPromptChoices(project, chapterId, format).find((entry) => (
     entry.storyboardId === request.storyboardId && entry.language === (request.language || 'zh')
   ));
-  return choice ? { ...current, draft: applyVideoPromptChoice(draft, choice, project, true, settings) } : current;
+  return choice ? {...current, draft: applyVideoPromptChoice(draft, choice, project, true, settings) } : current;
 };
 
 export const reorderVideoReference = (references: VideoImageReference[], index: number, delta: number): VideoImageReference[] => {

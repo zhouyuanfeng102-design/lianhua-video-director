@@ -72,7 +72,8 @@ export default defineConfig({
           // Action-variety and semen sentences are read while NSFW catalogs
           // initialize. Keep that read on its own leaf, outside the
           // generation / prompt-foundation cycle.
-          if (normalized.endsWith('/src/nsfwActVarietyRules.ts')) return 'nsfw-act-variety';
+          if (['nsfwActVarietyRules.ts', 'h3PoseCatalog.ts', 'h3RearEntryPose.ts', 'h3CombatCatalog.ts']
+            .some((file) => normalized.endsWith(`/src/${file}`))) return 'nsfw-act-variety';
           // Mirror, hand and groin sentences are read while the camera and
           // NSFW catalogs initialize. This file has no imports. Keeping it in
           // domain makes prompt-foundation and generation-contracts import

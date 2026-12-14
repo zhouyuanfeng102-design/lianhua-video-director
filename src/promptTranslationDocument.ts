@@ -363,10 +363,10 @@ const withPerformanceTranslation = (
     const speakerCharacterId = event.speakerCharacterIds.length === 1 ? event.speakerCharacterIds[0] : undefined;
     return [{ id: event.eventId, eventId: event.eventId, dialogueId: event.dialogueId, text: event.text, language: event.language,
       sourceStart: anchor?.sourceStart ?? -1, sourceEnd: anchor?.sourceEnd ?? -1,
-      ...(speakerCharacterId ? { speakerCharacterId, speakerToken: speakerTokens.get(speakerCharacterId) } : {}),
-      ...(event.listenerCharacterIds ? { listenerCharacterIds: [...event.listenerCharacterIds] } : {}) }];
+     ...(speakerCharacterId ? { speakerCharacterId, speakerToken: speakerTokens.get(speakerCharacterId) } : {}),
+     ...(event.listenerCharacterIds ? { listenerCharacterIds: [...event.listenerCharacterIds] } : {}) }];
   }));
-  return { ...document, utterances, slots, groups: slots.map((slot) => ({ id: slot.groupId, sourceStart: slot.sourceStart,
+  return {...document, utterances, slots, groups: slots.map((slot) => ({ id: slot.groupId, sourceStart: slot.sourceStart,
     sourceEnd: slot.sourceEnd, sourceText: slot.groupSourceText, slotIds: [slot.id] })),
   performancePlan: plan, performanceFields: fields, performanceDefinitionAtoms: definitionAtoms,
   performanceCharacterPictures: characterPictures, performanceCharacterAudio: characterAudio };

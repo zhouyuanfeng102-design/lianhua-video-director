@@ -28,12 +28,12 @@ assert.equal(audio.prompt, prompt, 'project voice presets must not insert prompt
 assert.deepEqual(audio.audioReferences, [], 'project audio presets must not be inherited');
 const explicitAudio = { assetId: 'voice-1', slotIndex: 0, bindingId: 'minimax-h3-audio-1',
   target: { kind: 'voiceover' as const }, retainMode: 'reference' as const };
-const selectedAudio = prepareVideoAudioDraft({} as Project, { ...customDraft, audioReferences: [explicitAudio], audioSelectionMode: 'override' }, undefined);
+const selectedAudio = prepareVideoAudioDraft({} as Project, {...customDraft, audioReferences: [explicitAudio], audioSelectionMode: 'override' }, undefined);
 assert.equal(selectedAudio.prompt, prompt);
 assert.deepEqual(selectedAudio.audioReferences, [explicitAudio], 'explicit reference audio remains in the request without adding prose');
 
 const explicitVideo = { assetId: 'motion-1', slotIndex: 0, bindingId: 'template-video-1' };
-const motion = prepareVideoMotionDraft({} as Project, { ...customDraft, videoReferences: [explicitVideo] }, {
+const motion = prepareVideoMotionDraft({} as Project, {...customDraft, videoReferences: [explicitVideo] }, {
   backend: 'api', api: { requestTemplate: '{"video":"{{videos}}"}' },
 });
 assert.equal(motion.prompt, prompt, 'selected motion references must not add prose in raw mode');
@@ -55,14 +55,14 @@ const imageNodes = ['438', '435', '437', '439', '431', '429'];
 const nodeInfoList = [
   { nodeId: '456', fieldName: 'text', fieldValue: '' },
   { nodeId: '827', fieldName: 'value', fieldValue: 6 },
-  ...imageNodes.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: 'empty.png' })),
+ ...imageNodes.map((nodeId) => ({ nodeId, fieldName: 'image', fieldValue: 'empty.png' })),
 ];
 const mappedFields: NonNullable<VideoTaskApiConfig['runningHubMappedFields']> = [
   { nodeId: '456', fieldName: 'text', kind: 'prompt' },
   { nodeId: '827', fieldName: 'value', kind: 'image-count', imageCountMode: 'prefix', originalValue: 6 },
-  ...imageNodes.map((nodeId, imageIndex) => ({ nodeId, fieldName: 'image', kind: 'image' as const, imageIndex })),
+ ...imageNodes.map((nodeId, imageIndex) => ({ nodeId, fieldName: 'image', kind: 'image' as const, imageIndex })),
 ];
-const cloud = bindRunningHubVideoRequest(JSON.stringify({ nodeInfoList }), mappedFields, { ...customDraft, parameters: {} }, [], {
+const cloud = bindRunningHubVideoRequest(JSON.stringify({ nodeInfoList }), mappedFields, {...customDraft, parameters: {} }, [], {
   provider: 'runninghub', runningHubAppId: '2104753059472990209',
   endpoint: 'https://www.runninghub.ai/openapi/v2/run/ai-app/2104753059472990209',
 });
@@ -71,7 +71,7 @@ assert.equal((cloud.nodeInfoList as Array<{ fieldValue: unknown }>)[0].fieldValu
 
 {
   let state = createInitialState();
-  state.settings.videoTaskApi = { ...defaultMiniMaxH3VideoApi, apiKey: 'test-key' };
+  state.settings.videoTaskApi = {...defaultMiniMaxH3VideoApi, apiKey: 'test-key' };
   const requests: Array<{ method: string; body?: string }> = [];
   const desktop = {
     videoRequest: async (request: { method: string; body?: string }) => {
@@ -82,7 +82,7 @@ assert.equal((cloud.nodeInfoList as Array<{ fieldValue: unknown }>)[0].fieldValu
   } as unknown as VideoGenerationDesktop;
   const engine = new VideoGenerationEngine({ getState: () => state,
     setState: (updater) => { state = updater(state); }, desktop, onRuntime: () => {}, pollIntervalMs: 60_000 });
-  const taskId = await engine.start({ ...customDraft, prompt, backend: 'api', apiProfileId: undefined });
+  const taskId = await engine.start({...customDraft, prompt, backend: 'api', apiProfileId: undefined });
   assert.equal(requests.filter((request) => request.method === 'POST').length, 1);
   const body = JSON.parse(requests[0].body || '{}') as { content?: Array<{ type: string; text?: string }> };
   assert.equal(body.content?.[0]?.text, prompt,
@@ -106,11 +106,11 @@ assert.equal((cloud.nodeInfoList as Array<{ fieldValue: unknown }>)[0].fieldValu
     targetOutput: { targetId: OFFICIAL_H3_TARGET_ID, prompt: officialPrompt, parameters: {}, referenceManifest: [], warnings: [], generatedAt: 1 },
     createdAt: 1, updatedAt: 1,
   } as unknown as Storyboard;
-  state.project = { ...state.project, storyboards: [board] };
+  state.project = {...state.project, storyboards: [board] };
   const context = officialH3ContextForStoryboard(state.project, board);
   board.officialPromptSource = buildOfficialH3SourceFingerprint(board, context);
-  state.project = { ...state.project, storyboards: [board] };
-  state.settings.videoTaskApi = { ...defaultMiniMaxH3VideoApi, apiKey: 'test-key' };
+  state.project = {...state.project, storyboards: [board] };
+  state.settings.videoTaskApi = {...defaultMiniMaxH3VideoApi, apiKey: 'test-key' };
   const requests: Array<{ method: string; body?: string }> = [];
   const desktop = {
     videoRequest: async (request: { method: string; body?: string }) => {
@@ -139,18 +139,18 @@ assert.equal((cloud.nodeInfoList as Array<{ fieldValue: unknown }>)[0].fieldValu
     { nodeId: 'clip-b', outputType: 'video/mp4', url: 'https://cdn.example.test/custom-b.mp4' },
     { nodeId: 'archive', outputType: 'zip', url: 'https://cdn.example.test/custom-all.zip' },
   ] };
-  const api = { ...defaultRunningHubVideoApi, runningHubAppId: '130', apiKey: 'test-key', runningHubOutputNodeIds: [] };
+  const api = {...defaultRunningHubVideoApi, runningHubAppId: '130', apiKey: 'test-key', runningHubOutputNodeIds: [] };
   state.settings.videoTaskApi = api;
-  const { apiKey: _secret, ...safeApi } = api;
+  const { apiKey: _secret,...safeApi } = api;
   const task = {
     id: 'rh-custom-task-local', kind: 'video', storyboardId: '', targetId: 'RunningHub custom', status: 'succeeded',
     remoteTaskId: 'rh-custom-task', resultUrl: response.results[0].url, response, requestBody: {}, createdAt: 1, updatedAt: 1,
     config: { enabled: true, backend: 'api', model: 'RunningHub AI 应用' },
     videoJob: { stage: 'succeeded', preparation: { version: 1, phase: 'acknowledged', uploadedImages: [] },
       snapshot: { projectId: state.project.id, clientId: 'rh-custom-client',
-        draft: { ...customDraft, name: 'custom outputs' }, images: [], connection: { backend: 'api', api: safeApi } } },
+        draft: {...customDraft, name: 'custom outputs' }, images: [], connection: { backend: 'api', api: safeApi } } },
   } as unknown as VideoGenerationTask;
-  state.project = { ...state.project, generationTasks: [task] };
+  state.project = {...state.project, generationTasks: [task] };
   const downloads: string[] = [];
   const desktop = {
     videoRequest: async () => { throw new Error('saved successful results must not be requeried'); },
@@ -178,7 +178,7 @@ assert.equal((cloud.nodeInfoList as Array<{ fieldValue: unknown }>)[0].fieldValu
 // The H3 v2 query flow must finish the original task and save its original file.
 for (const terminalStatus of ['succeeded', 'failed'] as const) {
   let state = createInitialState();
-  state.settings.videoTaskApi = { ...defaultMiniMaxH3VideoApi, statusEndpointTemplate: '', apiKey: 'test-key' };
+  state.settings.videoTaskApi = {...defaultMiniMaxH3VideoApi, statusEndpointTemplate: '', apiKey: 'test-key' };
   const requests: Array<{ method: string; url: string; body?: string }> = [];
   let downloads = 0;
   const desktop = {
@@ -187,7 +187,7 @@ for (const terminalStatus of ['succeeded', 'failed'] as const) {
       if (request.method === 'POST') return { status: 200, body: JSON.stringify({ task_id: 'h3-query-task' }) };
       assert.equal(request.url, 'https://api.minimax.io/v2/query/video_generation/h3-query-task');
       return { status: 200, body: JSON.stringify({ task: { id: 'h3-query-task', status: terminalStatus,
-        ...(terminalStatus === 'succeeded' ? { content: { url: 'https://cdn.example.test/h3-result.mp4' } }
+       ...(terminalStatus === 'succeeded' ? { content: { url: 'https://cdn.example.test/h3-result.mp4' } }
           : { error: { message: 'upstream test failure' } }) } }) };
     },
     setVideoTaskCredential: async () => ({ persisted: true }),
@@ -202,7 +202,7 @@ for (const terminalStatus of ['succeeded', 'failed'] as const) {
   } as unknown as VideoGenerationDesktop;
   const engine = new VideoGenerationEngine({ getState: () => state,
     setState: (updater) => { state = updater(state); }, desktop, onRuntime: () => {}, pollIntervalMs: 5 });
-  const taskId = await engine.start({ ...customDraft, parameters: {} });
+  const taskId = await engine.start({...customDraft, parameters: {} });
   for (let count = 0; count < 200; count += 1) {
     const task = state.project.generationTasks.find((entry) => entry.id === taskId);
     if (terminalStatus === 'succeeded' ? Boolean(task?.resultAssetId) : task?.status === 'failed') break;
@@ -219,7 +219,7 @@ for (const terminalStatus of ['succeeded', 'failed'] as const) {
 // Official H3 receives explicit audio/video media in its content array, not an RH upload.
 {
   let state = createInitialState();
-  state.settings.videoTaskApi = { ...defaultMiniMaxH3VideoApi, apiKey: 'test-key' };
+  state.settings.videoTaskApi = {...defaultMiniMaxH3VideoApi, apiKey: 'test-key' };
   const wav = Buffer.alloc(48);
   wav.write('RIFF', 0); wav.writeUInt32LE(40, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
   wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
@@ -242,7 +242,7 @@ for (const terminalStatus of ['succeeded', 'failed'] as const) {
   } as unknown as VideoGenerationDesktop;
   const engine = new VideoGenerationEngine({ getState: () => state,
     setState: (updater) => { state = updater(state); }, desktop, onRuntime: () => {}, pollIntervalMs: 60_000 });
-  await engine.start({ ...customDraft, parameters: {}, audioSelectionMode: 'override', audioReferences: [explicitAudio],
+  await engine.start({...customDraft, parameters: {}, audioSelectionMode: 'override', audioReferences: [explicitAudio],
     videoReferences: [{ assetId: 'motion-1', slotIndex: 0, bindingId: 'minimax-h3-video-1' }] });
   assert.equal(requests.length, 1, 'H3 media must not use the RunningHub upload endpoint');
   const body = JSON.parse(requests[0].body || '{}');
@@ -262,18 +262,18 @@ for (const terminalStatus of ['succeeded', 'failed'] as const) {
     { nodeId: 'clip-a', outputType: 'mp4', url: 'https://cdn.example.test/partial-a.mp4' },
     { nodeId: 'clip-b', outputType: 'mp4', url: 'https://cdn.example.test/partial-b.mp4' },
   ] };
-  const api = { ...defaultRunningHubVideoApi, runningHubAppId: '130', apiKey: 'test-key', runningHubOutputNodeIds: [] };
+  const api = {...defaultRunningHubVideoApi, runningHubAppId: '130', apiKey: 'test-key', runningHubOutputNodeIds: [] };
   state.settings.videoTaskApi = api;
-  const { apiKey: _secret, ...safeApi } = api;
+  const { apiKey: _secret,...safeApi } = api;
   const task = {
     id: 'rh-partial-task-local', kind: 'video', storyboardId: '', targetId: 'RunningHub custom', status: 'succeeded',
     remoteTaskId: 'rh-partial-task', resultUrl: response.results[0].url, response, requestBody: {}, createdAt: 1, updatedAt: 1,
     config: { enabled: true, backend: 'api', model: 'RunningHub AI 应用' },
     videoJob: { stage: 'succeeded', preparation: { version: 1, phase: 'acknowledged', uploadedImages: [] },
       snapshot: { projectId: state.project.id, clientId: 'rh-partial-client',
-        draft: { ...customDraft, name: 'partial custom outputs' }, images: [], connection: { backend: 'api', api: safeApi } } },
+        draft: {...customDraft, name: 'partial custom outputs' }, images: [], connection: { backend: 'api', api: safeApi } } },
   } as unknown as VideoGenerationTask;
-  state.project = { ...state.project, generationTasks: [task] };
+  state.project = {...state.project, generationTasks: [task] };
   const desktop = {
     videoRequest: async () => { throw new Error('saved successful results must not be requeried'); },
     getVideoTaskCredential: async () => 'test-key',

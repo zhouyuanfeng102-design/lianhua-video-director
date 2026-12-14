@@ -70,11 +70,11 @@ assert.deepEqual(importComfyVideoWorkflow(imported.workflowJson).mapping.images,
   'new API imports use the same authoritative H3 ordering');
 
 const preset = importVideoWorkflowPreset(source, 'canvas video.json', [], 1);
-const legacyCanvasDraft = { ...preset, workflowJson: source };
+const legacyCanvasDraft = {...preset, workflowJson: source };
 const edited = updateVideoWorkflowInput(source, { nodeId: '92', inputName: 'cfg' }, '5.25');
 assert.equal(readVideoWorkflowInput(edited, { nodeId: '92', inputName: 'cfg' }), 5.25);
 assert.equal(Array.isArray(JSON.parse(edited).nodes), false, 'parameter editing first normalizes a canvas');
-const saved = saveVideoWorkflowPreset({ ...defaultComfyVideoConfig, workflows: [], activeWorkflowId: null }, legacyCanvasDraft, 2);
+const saved = saveVideoWorkflowPreset({...defaultComfyVideoConfig, workflows: [], activeWorkflowId: null }, legacyCanvasDraft, 2);
 assert.equal(Array.isArray(JSON.parse(saved.workflows[0].workflowJson).nodes), false);
 assert.equal(exportVideoWorkflowJson(legacyCanvasDraft), normalizeComfyVideoWorkflowJson(source));
 

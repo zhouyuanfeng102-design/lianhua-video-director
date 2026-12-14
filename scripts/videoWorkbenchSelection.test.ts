@@ -97,27 +97,52 @@ const transaction = view?.body?.statements.find((node) => ts.isVariableStatement
   && node.declarationList.declarations.some((entry) => entry.name.getText(parsed) === 'addVideoSources'));
 assert.ok(transaction);
 const compiled = ts.transpileModule(transaction.getText(parsed), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-const transactionHarness = (operation: (id: string) => Promise<void> = async () => {}) => {
-  const project = { id: 'project-a', assets: assets() };
+const clipOf = (id: string, sourceAssetId = id): VideoWorkbenchDraft['clips'][number] => ({
+  id, sourceAssetId, inSec: 0, outSec: 1, volume: 1, transitionAfter: { type: 'cut', durationSec: .3 },
+});
+const transactionHarness = (operation: (id: string) => Promise<void> = async () => {}, options: { selectedClipId?: string; clips?: VideoWorkbenchDraft['clips'] } = {}) => {
+  const project: { id: string; assets: ReturnType<typeof assets>; videoWorkbench?: { jobs: []; draft: VideoWorkbenchDraft } } = { id: 'project-a', assets: assets() };
   const scope = { projectId: project.id }; const projectScope = { current: scope };
   const addingRun: { current?: { scope: { projectId: string }; cancelled: boolean } } = {};
   const currentProject = { current: project }; const mountedRef = { current: true };
   const draft = emptyVideoWorkbenchDraft(project.id, 1); const currentDraftId = { current: draft.id };
   let selection = selected(); let notice = ''; let error = ''; let progress: unknown;
-  let timeline: VideoWorkbenchDraft['clips'] = [{ id: 'existing-clip', sourceAssetId: 'existing', inSec: 0, outSec: 1, volume: 1, transitionAfter: { type: 'cut', durationSec: .3 } }];
+  let timeline: VideoWorkbenchDraft['clips'] = options.clips ? options.clips.map((clip) => ({ ...clip, transitionAfter: { ...clip.transitionAfter } })) : [clipOf('existing-clip', 'existing')];
+  if (options.clips) {
+    const workbenchDraft = emptyVideoWorkbenchDraft(project.id, 1);
+    workbenchDraft.clips = timeline;
+    project.videoWorkbench = { jobs: [], draft: workbenchDraft };
+  }
+  const selectedClipId = options.selectedClipId || '';
+  const pendingInsertedClipId = { current: '' };
   const calls: string[] = [];
   const dependencies = {
     addingRun, busy: false, available: true, projectScope, currentDraftId, mountedRef, currentProject, project, draft,
+    selectedClipId, pendingInsertedClipId,
     setAddingSources: (value: unknown) => { progress = value; },
     setLocalError: (value: string) => { error = value; }, setLocalNotice: (value: string) => { notice = value; },
     setVideoSelection: (update: (selection: WorkbenchVideoSelection) => WorkbenchVideoSelection) => { selection = update(selection); },
     appendWorkbenchVideoSelection, normalizeWorkbenchVideoSelection,
-    controller: { addAssets: async ([id]: string[]) => { calls.push(id); await operation(id);
-      timeline = [...timeline, { id: `clip-${calls.length}`, sourceAssetId: id, inSec: 0, outSec: 1, volume: 1, transitionAfter: { type: 'cut', durationSec: .3 } }]; } },
+    controller: { insertAssetAt: async (id: string, position?: { clipId: string; side?: 'before' | 'after' } | number) => {
+      calls.push(id); await operation(id);
+      const clips = currentProject.current.videoWorkbench?.draft.clips || timeline;
+      let index = clips.length;
+      if (typeof position === 'number') index = position;
+      else if (position && 'clipId' in position) {
+        const anchor = clips.findIndex((item) => item.id === position.clipId);
+        if (anchor < 0) throw new Error('插入位置对应的片段不存在。');
+        index = position.side === 'before' ? anchor : anchor + 1;
+      }
+      const clip = clipOf(`clip-${calls.length}`, id);
+      const next = [...clips.slice(0, index), clip, ...clips.slice(index)];
+      timeline = next;
+      if (currentProject.current.videoWorkbench) currentProject.current.videoWorkbench.draft.clips = next;
+      return clip.id;
+    } },
   };
   const add = new Function(...Object.keys(dependencies), `${compiled}\nreturn addVideoSources;`)(...Object.values(dependencies)) as (ids: string[], clearSelection: boolean) => Promise<void>;
   return { add, calls, addingRun, currentProject, projectScope, currentDraftId, mountedRef,
-    snapshot: () => ({ selection, notice, error, progress, timeline }), setSelection: (value: WorkbenchVideoSelection) => { selection = value; } };
+    snapshot: () => ({ selection, notice, error, progress, timeline, pendingInsertedClipId: pendingInsertedClipId.current }), setSelection: (value: WorkbenchVideoSelection) => { selection = value; } };
 };
 
 test('actual UI transaction rejects same-render double clicks without losing pre-existing timeline clips', async () => {
@@ -142,6 +167,35 @@ test('actual partial-failure feedback retains only failed choices and retry neve
 test('single plus addition does not toggle checked selection', async () => {
   const harness = transactionHarness(); await harness.add(['middle'], false);
   assert.deepEqual(harness.snapshot().selection.assetIds, selected().assetIds); assert.deepEqual(harness.calls, ['middle']);
+});
+
+test('a selected timeline clip receives the added videos immediately after it, in source order', async () => {
+  const clips = ['A', 'B', 'C', 'D'].map((id) => clipOf(id));
+  const harness = transactionHarness(async () => {}, { selectedClipId: 'B', clips });
+  await harness.add(['newest', 'middle'], false);
+  assert.deepEqual(harness.snapshot().timeline.map((clip) => clip.sourceAssetId), ['A', 'B', 'newest', 'middle', 'C', 'D']);
+  assert.equal(harness.snapshot().pendingInsertedClipId, 'clip-2');
+  assert.match(harness.snapshot().notice, /第 2 段后面/u);
+});
+
+test('no selected clip still appends to the timeline end', async () => {
+  const clips = ['A', 'B', 'C', 'D'].map((id) => clipOf(id));
+  const harness = transactionHarness(async () => {}, { clips });
+  await harness.add(['newest'], false);
+  assert.deepEqual(harness.snapshot().timeline.map((clip) => clip.sourceAssetId), ['A', 'B', 'C', 'D', 'newest']);
+  assert.match(harness.snapshot().notice, /时间线末尾/u);
+});
+
+test('a missing insertion anchor stops the remaining additions', async () => {
+  const clips = ['A', 'B', 'C'].map((id) => clipOf(id));
+  const harness = transactionHarness(async (id) => { if (id === 'newest') throw new Error('插入位置对应的片段不存在。'); }, { selectedClipId: 'B', clips });
+  harness.setSelection({ projectId: 'project-a', assetIds: ['newest', 'middle'] });
+  await harness.add(['newest', 'middle'], true);
+  assert.deepEqual(harness.calls, ['newest']);
+  assert.deepEqual(harness.snapshot().timeline.map((clip) => clip.id), ['A', 'B', 'C']);
+  assert.match(harness.snapshot().error, /插入位置对应的片段不存在/u);
+  assert.match(harness.snapshot().error, /剩余 1 个未处理/u);
+  assert.deepEqual(harness.snapshot().selection.assetIds, ['newest', 'middle']);
 });
 
 test('late old-project completion cannot clear a new project selection or continue adding there', async () => {

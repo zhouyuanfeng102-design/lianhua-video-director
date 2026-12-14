@@ -43,7 +43,7 @@ const run = async () => {
 
     const initial = createInitialState();
     const now = Date.now();
-    const project = { ...initial.project, id: 'qa-custom-video-project', name: '自定义视频隔离检查',
+    const project = {...initial.project, id: 'qa-custom-video-project', name: '自定义视频隔离检查',
       sourceDocuments: ['chapter-a', 'chapter-b'].map((id, index) => ({ id, name: `测试章节 ${index + 1}`, content: `测试章节 ${index + 1} 内容`, createdAt: now, updatedAt: now })),
       activeChapterId: 'chapter-a', characters: [], locations: [], props: [], scenes: [], storyboards: [], sequencePlans: [], generationTasks: [], chapterWorkspaces: {},
       assets: ['image-a', 'image-b'].map((id, index) => {
@@ -66,11 +66,11 @@ const run = async () => {
     const h3Api = { enabled: true, provider: 'minimax_h3', model: 'MiniMax-H3', endpoint: 'https://api.minimax.io/v2/video_generation',
       statusEndpointTemplate: 'https://api.minimax.io/v2/query/video_generation/{id}', apiKey: '', authHeader: 'Authorization', authScheme: 'Bearer',
       taskIdPath: 'task_id', statusPath: 'task.status', resultUrlPath: 'task.content.url' };
-    const settings = { ...initial.settings, videoBackend: 'api', videoSource: 'api', videoTaskApi: genericApi,
-      videoApiProfiles: [{ ...h3Api, id: 'qa-h3-api', name: 'QA MiniMax H3 v2', createdAt: now, updatedAt: now }], activeVideoApiProfileId: null,
-      runningHubVideo: { ...initial.settings.runningHubVideo, enabled: true, workflows: [rhWorkflow], activeWorkflowId: rhWorkflow.id },
+    const settings = {...initial.settings, videoBackend: 'api', videoSource: 'api', videoTaskApi: genericApi,
+      videoApiProfiles: [{...h3Api, id: 'qa-h3-api', name: 'QA MiniMax H3 v2', createdAt: now, updatedAt: now }], activeVideoApiProfileId: null,
+      runningHubVideo: {...initial.settings.runningHubVideo, enabled: true, workflows: [rhWorkflow], activeWorkflowId: rhWorkflow.id },
       runningHubWeb: { enabled: true, accounts: [{ id: 'qa-account', name: 'QA', site: 'cn' }], activeAccountId: 'qa-account', apps: [rhWebApp], activeAppId: rhWebApp.id },
-      comfyuiVideo: { ...initial.settings.comfyuiVideo, enabled: true, baseUrl: 'http://127.0.0.1:8188', workflows: [comfyWorkflow], activeWorkflowId: comfyWorkflow.id } };
+      comfyuiVideo: {...initial.settings.comfyuiVideo, enabled: true, baseUrl: 'http://127.0.0.1:8188', workflows: [comfyWorkflow], activeWorkflowId: comfyWorkflow.id } };
     const calls = [];
     const controller = { start: async (draft) => { calls.push(structuredClone(draft)); return `synthetic-${calls.length}`; },
       startBatch: async () => ({ batchId: '', taskIds: [], skipped: [] }), retryDownload: async () => {}, resume: async () => {}, cancel: async () => {},
@@ -101,7 +101,7 @@ const run = async () => {
           element('nav', {}, ['chapter-a', 'chapter-b'].map((id) => element('button', { key: id, onClick: () => window.customVideoTabQa.switchChapter(id) }, `切换 ${id}`))),
           element('button', { onClick: () => window.customVideoTabQa.setPhone(!phone) }, phone ? '桌面视图' : '手机视图'),
           element('div', { className: 'workspace view-video' },
-            element(VideoDirectorView, { key: `${chapter}:${epoch}`, project: { ...currentProject, activeChapterId: chapter }, chapterId: chapter, settings, controller,
+            element(VideoDirectorView, { key: `${chapter}:${epoch}`, project: {...currentProject, activeChapterId: chapter }, chapterId: chapter, settings, controller,
               customVideoDraft: customDraft, phoneLayout: phone,
               onChapterDraftChange: (projectId, chapterId, draft) => setCurrentProject((value) => value.id === projectId
                 ? withChapterWorkspace(value, { videoDirector: structuredClone(draft) }, chapterId) : value),

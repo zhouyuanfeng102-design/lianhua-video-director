@@ -130,7 +130,7 @@ for (const { name, sourceMovement, movement, result, english } of cases) {
         assert.match(system, /人物认出某一特征时，保留认出的对象和反应，把身份细节留在人物资料/u);
         return JSON.stringify({
           speechByShot: [], visualByShot: [
-            { shotIndex: 1, staging: '周舟迈过门槛。', ...(sourceMovement.includes('异色瞳') ? { actions: [] } : {}) },
+            { shotIndex: 1, staging: '周舟迈过门槛。',...(sourceMovement.includes('异色瞳') ? { actions: [] } : {}) },
             { shotIndex: 2, staging: distance + eyes, actions: [scheduled], camera: adoptedCamera, lighting: adoptedLighting },
           ],
         });
@@ -219,7 +219,7 @@ for (const { name, sourceMovement, movement, result, english } of cases) {
   assert.equal(fields.find(({ nodeId }) => nodeId === 'image')?.fieldValue, 'uploaded-opening.png');
   assert.equal(fields.find(({ nodeId }) => nodeId === 'portrait')?.fieldValue, 'uploaded-portrait.png');
   assert.match(submitted, /composition from <Picture 1> applies at the start of Shot 1/u);
-  assert.match(submitted, /周舟, visually referenced from <Picture 2>/u);
+  assert.match(submitted, /周舟, whose face and clothes come from <Picture 2>/u);
   assert.match(submittedSecond, /Several paces of tiled floor separate them/u);
   assert.ok(submittedSecond.includes(eyesEn));
   assert.ok(submitted.includes(identityEn));
