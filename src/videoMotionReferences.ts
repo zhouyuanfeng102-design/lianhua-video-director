@@ -2,7 +2,9 @@ import type { Project, ReferenceAsset, VideoTaskApiConfig } from './types';
 import type { ComfyVideoWorkflowPreset, VideoGenerationDraft } from './videoGenerationTypes';
 import type { VideoMotionReference } from './videoMotionTypes';
 import { sourceContentHash } from './sourceContentHash';
+import { heizhuMediaCapacity, isHeizhuVideoApi } from './heizhuVideoApi';
 import { isReelBoxVideoApi, reelBoxReferenceMediaCapacity } from './reelBoxVideoApi';
+import { isSeedanceNzVideoApi, seedanceNzMediaCapacity } from './seedanceNzVideoApi';
 
 export interface VideoMotionContext {
   backend: 'api' | 'comfyui';
@@ -13,7 +15,7 @@ export interface VideoMotionCapability {
   supported: boolean;
   slotCount: number;
   slots: Array<{ slotIndex: number; bindingId: string; label: string }>;
-  source: 'minimax-h3' | 'reelbox' | 'runninghub-mapping' | 'request-template' | 'comfyui-mapping' | 'unsupported';
+  source: 'minimax-h3' | 'heizhu' | 'reelbox' | 'seedance-nz' | 'runninghub-mapping' | 'request-template' | 'comfyui-mapping' | 'unsupported';
 }
 export const isVideoDirectorMotionVideo = (asset: ReferenceAsset): boolean =>
   asset.mediaType === 'video' || asset.type === 'video' || Boolean(asset.mimeType?.startsWith('video/'));
@@ -30,6 +32,16 @@ export const videoMotionCapability = (context: VideoMotionContext): VideoMotionC
     slots = Array.from({ length: 3 }, (_, slotIndex) => ({ slotIndex,
       bindingId: `minimax-h3-video-${slotIndex + 1}`, label: `参考视频 ${slotIndex + 1}` }));
     source = 'minimax-h3';
+  } else if (context.api && isHeizhuVideoApi(context.api)) {
+    const count = heizhuMediaCapacity(context.api.model).videos;
+    slots = Array.from({ length: count }, (_, slotIndex) => ({ slotIndex,
+      bindingId: `heizhu-video-${slotIndex + 1}`, label: `参考视频 ${slotIndex + 1}` }));
+    if (slots.length) source = 'heizhu';
+  } else if (context.api && isSeedanceNzVideoApi(context.api)) {
+    const count = seedanceNzMediaCapacity(context.api.model).videos;
+    slots = Array.from({ length: count }, (_, slotIndex) => ({ slotIndex,
+      bindingId: `seedance-nz-video-${slotIndex + 1}`, label: `参考视频 ${slotIndex + 1}` }));
+    if (slots.length) source = 'seedance-nz';
   } else if (context.api && isReelBoxVideoApi(context.api)) {
     slots = Array.from({ length: reelBoxReferenceMediaCapacity(context.api.model).video }, (_, slotIndex) => ({ slotIndex,
       bindingId: `reelbox-video-${slotIndex + 1}`, label: `参考视频 ${slotIndex + 1}` }));

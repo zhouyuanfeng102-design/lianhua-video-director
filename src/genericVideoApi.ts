@@ -1,4 +1,6 @@
 import type { VideoTaskApiConfig } from './types';
+import { fetchHeizhuPublicJson, heizhuVideoModelListUrl, isHeizhuVideoApi, parseHeizhuVideoModelIds } from './heizhuVideoApi';
+import { seedanceNzHostname, seedanceNzUserAgent } from './seedanceNzVideoApi';
 import type { VideoDesktopRequest, VideoGenerationDraft } from './videoGenerationTypes';
 import { normalizeGeneratedImageData } from './generatedImageData';
 import { nestedValue, normalizeVideoTaskStatus } from './videoTasks';
@@ -158,6 +160,7 @@ export async function fetchGenericVideoModelMetadata(
   const authScheme = reelBox ? 'Bearer' : config.authScheme ?? 'Bearer';
   if (/[\r\n]/u.test(`${key}${authHeader}${authScheme}`)) throw new Error('API 认证设置包含无效换行。');
   const headers: Record<string, string> = { Accept: 'application/json', ...(key ? { [authHeader]: `${authScheme ? `${authScheme} ` : ''}${key}` } : {}) };
+  if (endpoint.hostname.toLowerCase() === seedanceNzHostname) headers['User-Agent'] = seedanceNzUserAgent;
   const desktop = typeof window !== 'undefined' ? window.lianhuaDesktop : undefined;
   const requestId = `video-models-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
   const controller = new AbortController();
@@ -196,6 +199,12 @@ export async function fetchGenericVideoModels(
   config: AddressConfig & Pick<VideoTaskApiConfig, 'provider' | 'apiKey' | 'authHeader' | 'authScheme'>,
   options: { signal?: AbortSignal; allowPrivateNetwork?: boolean } = {},
 ): Promise<string[]> {
+  if (isHeizhuVideoApi(config)) {
+    const listed = await fetchHeizhuPublicJson(heizhuVideoModelListUrl(config), options.signal);
+    const models = parseHeizhuVideoModelIds(listed);
+    if (!models.length) throw new Error('接口返回成功，但没有可识别的视频模型列表。');
+    return models;
+  }
   return (await fetchGenericVideoModelMetadata(config, options)).models;
 }
 

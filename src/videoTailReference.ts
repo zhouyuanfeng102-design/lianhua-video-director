@@ -486,6 +486,97 @@ export const applyAutomaticVideoTailEntries = ({ current, entries, connectionSco
   return next;
 };
 
+/** The batch choice “本地末帧＋参考图”. Connection only decides the picture slot;
+ * the chosen segment, predecessor and extracted frame stay with the user. */
+export interface VideoTailCharacterMode {
+  kind: 'automatic' | 'static';
+  connectionScope: string;
+  sequenceFingerprint: string;
+  tailAssetId?: string;
+  tailRole?: ReferenceRole;
+  tailFingerprint?: string;
+  sourceFingerprint?: string;
+  editedReferences?: true;
+  sceneReferenceDefaults?: true;
+}
+
+const sameTailPlacement = (current: VideoTailReferencePlacement, option: VideoTailReferencePlacement): boolean => (
+  option.id === current.id && option.referenceFingerprint === current.referenceFingerprint
+  && option.replacedAssetId === current.replacedAssetId && option.semantics === current.semantics
+  && JSON.stringify(option.replacedReferences) === JSON.stringify(current.replacedReferences)
+  && option.mode === current.mode && option.index === current.index && option.role === current.role
+  && option.slotIndex === current.slotIndex
+);
+
+/** Keep every selected tail when the video API or workflow changes, and point
+ * it at a slot the new connection can actually submit. */
+export const rebindVideoTailSelections = ({
+  modes, tails, connectionScope, sourceFingerprints = {}, resolveCharacterPlacement, resolvePlainPlacement,
+}: {
+  modes: Readonly<Record<string, VideoTailCharacterMode>>;
+  tails: Readonly<Record<string, AutomaticVideoTailConfiguration>>;
+  connectionScope: string;
+  sourceFingerprints?: Readonly<Record<string, string | undefined>>;
+  resolveCharacterPlacement: (segmentId: string) => { placement?: VideoTailReferencePlacement; reason?: string };
+  resolvePlainPlacement: (segmentId: string, tail: AutomaticVideoTailConfiguration) => {
+    placement?: VideoTailReferencePlacement; options?: readonly VideoTailReferencePlacement[]; reason?: string;
+  };
+}): {
+  modes: Readonly<Record<string, VideoTailCharacterMode>>;
+  tails: Readonly<Record<string, AutomaticVideoTailConfiguration>>;
+  changed: boolean;
+  unresolved: Array<{ segmentId: string; reason: string }>;
+} => {
+  const nextModes = { ...modes };
+  const nextTails = { ...tails };
+  const unresolved: Array<{ segmentId: string; reason: string }> = [];
+  let changed = false;
+  const writeMode = (segmentId: string, mode: VideoTailCharacterMode) => {
+    if (JSON.stringify(mode) === JSON.stringify(modes[segmentId])) return;
+    nextModes[segmentId] = mode; changed = true;
+  };
+  const writeTail = (segmentId: string, tail: AutomaticVideoTailConfiguration) => {
+    if (JSON.stringify(tail) === JSON.stringify(tails[segmentId])) return;
+    nextTails[segmentId] = tail; changed = true;
+  };
+  for (const segmentId of Object.keys(modes)) {
+    const mode = modes[segmentId];
+    const tail = tails[segmentId];
+    if (mode.connectionScope === connectionScope && (!tail || tail.connectionScope === connectionScope)) continue;
+    const resolved = resolveCharacterPlacement(segmentId);
+    const sourceFingerprint = sourceFingerprints[segmentId] || mode.sourceFingerprint;
+    const retained: VideoTailCharacterMode = {
+      ...mode, connectionScope, ...(sourceFingerprint ? { sourceFingerprint } : {}),
+      ...(resolved.placement && mode.kind === 'static' ? { tailRole: resolved.placement.role } : {}),
+    };
+    writeMode(segmentId, retained);
+    if (!resolved.placement) {
+      unresolved.push({ segmentId, reason: resolved.reason || '当前连接无法确定本地末帧＋参考图的图片槽' });
+      if (tail) writeTail(segmentId, { ...tail, connectionScope });
+      continue;
+    }
+    if (tail) writeTail(segmentId, { ...tail, placement: structuredClone(resolved.placement), connectionScope });
+  }
+  for (const segmentId of Object.keys(tails)) {
+    if (modes[segmentId]) continue;
+    const tail = tails[segmentId];
+    if (tail.connectionScope === connectionScope) continue;
+    const resolved = resolvePlainPlacement(segmentId, tail);
+    const placement = resolved.options?.find((option) => sameTailPlacement(tail.placement, option)) || resolved.placement;
+    if (!placement) {
+      unresolved.push({ segmentId, reason: resolved.reason || '当前连接没有可用的衔接图片槽' });
+      writeTail(segmentId, { ...tail, connectionScope });
+      continue;
+    }
+    writeTail(segmentId, { ...tail, placement: structuredClone(placement), connectionScope });
+  }
+  return {
+    modes: changed ? nextModes : modes,
+    tails: changed ? nextTails : tails,
+    changed, unresolved,
+  };
+};
+
 interface AutomaticVideoTailResolution extends AutomaticVideoTailContext {
   candidate: AutomaticVideoTailCandidate;
   configuration?: AutomaticVideoTailConfiguration;

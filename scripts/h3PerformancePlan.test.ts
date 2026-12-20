@@ -193,8 +193,9 @@ test('explicit voiceover, internal voice, non-verbal voice and simultaneous spee
   assert.match(rendered.prompt, /Voice identity: 叙述者, referenced from <Audio 4>/u);
   assert.doesNotMatch(rendered.prompt, /Voice identity: 叙述者 \(S1\)/u);
   assert.match(rendered.prompt, /叙述者 \(S1\), the established narration voice, with the voice referenced from <Audio 4>, says in an off-screen voiceover/u);
-  assert.equal(rendered.prompt.match(/says in an off-screen voiceover/gu)?.length, 1);
-  assert.match(rendered.prompt, /亚乌拉 \(S3\) says: <d>\[Chinese\] 原来如此。<\/d>/u);
+  assert.equal(rendered.prompt.match(/says in an off-screen voiceover/gu)?.length, 2);
+  assert.match(rendered.prompt, /亚乌拉 \(S3\) says in an off-screen voiceover: <d>\[Chinese\] 原来如此。<\/d>/u);
+  assert.match(rendered.prompt, /On screen, 亚乌拉 and 贝里尤洛's lips remain completely closed\./u);
   assert.doesNotMatch(rendered.prompt, /The mouths already in the picture stay closed|remains outside this shot/u);
   assert.doesNotMatch(rendered.prompt, /speaks from off-screen|speaks on-screen|is heard in an explicitly authored inner voice/u);
   assert.doesNotMatch(rendered.prompt, /<Subject \d+> (?:is )?叙述者/u);
@@ -224,6 +225,51 @@ test('metadata parsing is optional and unknown legacy shapes do not fabricate a 
   assert.equal(parseH3PerformancePlan({ ...segment4, timeBase: undefined }), undefined);
   assert.deepEqual(parseH3PerformancePlan(segment4), normalizeH3PerformancePlan(segment4));
   assert.deepEqual([...h3PerformanceSpeakerTokens(segment5)], [['wolf', '(S1)'], ['shalltear', '(S2)']]);
+});
+
+test('a later shot keeps shot-local lines in order and keeps an inner voice off the visible mouth', () => {
+  const plan: H3PerformancePlan = {
+    version: 1, timeBase: 'clip', descriptionLanguage: 'zh',
+    characters: [
+      { characterId: 'hero', name: '杨过', visualDescription: '盘坐树下的青年', voiceDescription: '青年男性发声身份' },
+      { characterId: 'system', name: '系统', presence: 'offscreen', visualDescription: '', voiceDescription: '冰冷刻板的机械音' },
+    ],
+    shots: [
+      { shotIndex: 1, startSec: 0, visualDescription: '杨过盘坐树下。', events: [
+        { eventId: 'ask', kind: 'speech', dialogueId: 'q', speakerCharacterIds: ['hero'], listenerCharacterIds: ['system'], startSec: 0.3, endSec: 2.1, channel: 'on-screen', language: 'Chinese', text: '系统双修有系统加成吗？' },
+      ] },
+      { shotIndex: 2, startSec: 6.5, visualDescription: '杨过仍看着面板。本段0.20–1.00秒，面板悬停。本段6.90–7.60秒，杨过开口。', events: [
+        { eventId: 'notice', kind: 'speech', dialogueId: 'n1', speakerCharacterIds: ['system'], listenerCharacterIds: ['hero'], startSec: 0.2, endSec: 1, channel: 'inner-voice', language: 'Chinese', text: '请宿主注意，' },
+        { eventId: 'terms', kind: 'speech', dialogueId: 'n2', speakerCharacterIds: ['system'], listenerCharacterIds: ['hero'], startSec: 1.2, endSec: 6.4, channel: 'inner-voice', language: 'Chinese', text: '双修需双方心意相通。' },
+        { eventId: 'reply', kind: 'speech', dialogueId: 'r', speakerCharacterIds: ['hero'], listenerCharacterIds: ['system'], startSec: 6.9, endSec: 7.6, channel: 'on-screen', language: 'Chinese', text: '我明白了，' },
+      ] },
+    ],
+    overallSoundscape: 'N/A', nonDiegeticMusic: 'N/A',
+  };
+  const rendered = renderH3PerformancePlan({
+    plan,
+    characters: [
+      { characterId: 'hero', name: '杨过', referenceAnchor: '杨过' },
+      { characterId: 'system', name: '系统', referenceAnchor: '系统' },
+    ],
+    language: 'zh',
+    durationSec: 15,
+  });
+  const shot = rendered.plan.shots[1];
+  assert.equal(shot.events[0].startSec, 6.7);
+  assert.equal(shot.events[1].startSec, 7.7);
+  assert.equal(shot.events[2].startSec, 13.4);
+  assert.ok((shot.events[2].startSec ?? 0) > (shot.events[1].endSec ?? 0));
+  assert.match(rendered.prompt, /本段6\.70–7\.50秒，系统 \(S2\)，冰冷刻板的机械音，在脑海中说：<d>\[Chinese\] 请宿主注意，<\/d>/u);
+  assert.match(rendered.prompt, /画面里杨过的嘴唇保持闭合。/u);
+  assert.match(rendered.prompt, /本段13\.40–14\.10秒，杨过 \(S1\)，青年男性发声身份，说：<d>\[Chinese\] 我明白了，<\/d>/u);
+  assert.match(rendered.prompt, /本段6\.70–7\.50秒，面板悬停。本段13\.40–14\.10秒，杨过开口。/u);
+  const english = renderH3PerformancePlan({ ...rendered, plan, characters: [
+    { characterId: 'hero', name: '杨过', referenceAnchor: '杨过' },
+    { characterId: 'system', name: '系统', referenceAnchor: '系统' },
+  ], language: 'en', durationSec: 15 });
+  assert.match(english.prompt, /系统 \(S2\), 冰冷刻板的机械音, says in an off-screen voiceover: <d>\[Chinese\] 请宿主注意，<\/d>/u);
+  assert.match(english.prompt, /On screen, 杨过's lips remain completely closed\./u);
 });
 
 test('a hidden mouth is closed on everyone else before the line reaches the speaker', () => {

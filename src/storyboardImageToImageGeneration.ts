@@ -16,6 +16,7 @@ import { defaultStoryboardImageOutputSize, resolveStoryboardImageOutputSize } fr
 import { runStoryboardImageBatch, withStoryboardFirstFrameContinuity, type StoryboardImageBatchLifecycle, type StoryboardReferenceImageLoader } from './storyboardImages';
 import { assertDirectStoryboardImageApiSupport, buildDirectStoryboardImageBatchRequests, directStoryboardImageSourceFingerprint, normalizeStoryboardImageToImageSettings, resolveDirectStoryboardReferenceImages, type DirectStoryboardImagePromptConversion } from './storyboardImageToImage';
 import { buildStoryboardImagePromptWithReferences } from './storyboardImageReferences';
+import { SEEDREAM_STORYBOARD_CONVERTER_EXTRA, seedreamPrivateSkinReference } from './seedreamImagePromptRules';
 import { currentStoryboardFrameSpatialSource } from './storyboardImageReferenceIdentity';
 import { supplementStoryboardImageCharacterReferences } from './storyboardImageCharacterReferences';
 import { requestStoryboardImageFramePlan, validateStoryboardImagePlanCount, type StoryboardImageFramePlan } from './storyboardImagePlan';
@@ -228,9 +229,15 @@ export const generateDirectStoryboardImages = async (
         imagePromptConverterRules = buildImagePromptConverterSystemPrompt(
           imagePromptSelection,
           [
-            directReferenceConversionRule,
+            imagePromptSelection.ruleSet.id === 'image-rule-seedream'
+              ? `${SEEDREAM_STORYBOARD_CONVERTER_EXTRA}有参考图时按上传顺序写图1、图2，人物图只取脸和头发。私密部位图${seedreamPrivateSkinReference('这个人')}`
+              : directReferenceConversionRule,
             gptImage25MicroNsfwConverterExtraRule(imagePromptSelection, 'storyboard', 'storyboard-frame'),
-            requested.count !== undefined ? '本批次为用户自定义数量的分镜静帧。AI 选定时刻与裁切只能解释原镜允许的画面，先保留 H3 明确的具名世界位置、距离端点和通路，再确定机位与可见集合；不能覆盖 H3 明确的站位、距离、机位、身体侧别和画外状态，也不把全部动作阶段同时入画。' : '',
+            requested.count !== undefined
+              ? imagePromptSelection.ruleSet.id === 'image-rule-seedream'
+                ? '本批次为用户自定义数量的分镜静帧。每张只写这一下已经成立的姿势。'
+                : '本批次为用户自定义数量的分镜静帧。AI 选定时刻与裁切只能解释原镜允许的画面，先保留 H3 明确的具名世界位置、距离端点和通路，再确定机位与可见集合；不能覆盖 H3 明确的站位、距离、机位、身体侧别和画外状态，也不把全部动作阶段同时入画。'
+              : '',
           ].join('\n'),
           'storyboard-frame',
         );
@@ -476,6 +483,7 @@ export const generateDirectStoryboardImages = async (
           prompt: projectContext.includeReferenceMetadata
             ? buildStoryboardImagePromptWithReferences(finalPrompt, orderedAssets, {
               ...projectContext, currentFrameSpatialSource: task.currentFrameSpatialSource, continuityAssetId,
+              seedream: imagePromptTrace?.imagePromptRuleSetId === 'image-rule-seedream',
             }) : finalPrompt,
           referenceAssetIds, referenceAssetSnapshots,
           preparationStage: undefined,

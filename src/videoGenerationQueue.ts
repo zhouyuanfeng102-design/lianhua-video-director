@@ -86,6 +86,17 @@ export const isUnsubmittedVideoTask = (task: VideoGenerationTask): boolean => {
     && ['preparing', 'queued', 'stopped', 'failed'].includes(job.stage);
 };
 
+const terminalProviderStatus = (value: unknown): boolean => (
+  /^(?:failed|failure|fail|error|cancelled|canceled|aborted)$/iu.test(String(value || '').trim())
+);
+
+/** Gateway envelopes put the task status under data.status (often FAILURE)
+ * while the saved status path still points at the inner or top-level field. */
+export const videoResponseHasTerminalStatus = (body: unknown, statusPath?: string): boolean => (
+  [statusPath || 'status', 'status', 'data.status', 'data.data.status', 'task.status']
+    .some((path) => terminalProviderStatus(nestedValue(body, path)))
+);
+
 /** Provider completion and local scheduling are separate: stopping observation
  * never proves remote cancellation or permits replaying the original POST. */
 export const videoTaskRemoteGenerationEnded = (task: VideoGenerationTask): boolean => {
@@ -104,12 +115,23 @@ export const videoTaskRemoteGenerationEnded = (task: VideoGenerationTask): boole
     // A rejected submission with no remote ID is over. For an existing remote
     // task a query-envelope/authentication error does not end that task.
     if (!task.remoteTaskId && job.preparation?.phase === 'acknowledged') return true;
-    const rawStatus = String(nestedValue(task.response, config.statusPath || 'status') || '').toLowerCase();
-    return /^(?:failed|fail|error|cancelled|canceled|aborted)$/u.test(rawStatus);
+    return videoResponseHasTerminalStatus(task.response, config.statusPath);
   }
   return ['error', 'success'].includes(String(nestedValue(task.response, 'status_str')))
     || ['error', 'success'].includes(String(nestedValue(task.response, 'status.status_str')))
     || nestedValue(task.response, 'status.completed') === true;
+};
+
+/** A saved provider body already says this remote task ended in failure.
+ * Local stage can still say stopped until continuation reads that body. */
+export const videoTaskTerminalProviderFailure = (task: VideoGenerationTask): boolean => {
+  const job = task.videoJob;
+  const config = job?.snapshot.connection.backend === 'api' ? job.snapshot.connection.api : undefined;
+  if (!job || !config || !task.response || !task.remoteTaskId || task.resultUrl || task.resultAssetId
+    || job.downloadError || job.resultSelectionRequired || job.cancellationPending) return false;
+  const mapped = parseVideoApiResult(task.response, config);
+  if (mapped.status !== 'failed' || mapped.remoteTaskId && mapped.remoteTaskId !== task.remoteTaskId) return false;
+  return videoResponseHasTerminalStatus(task.response, config.statusPath);
 };
 
 /** Retain original task identity while its remote outcome remains unresolved,

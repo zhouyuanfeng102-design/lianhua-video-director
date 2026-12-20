@@ -29,7 +29,7 @@ import { VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT,
 import { MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE } from '../src/nsfwPromptRules';
 
 const onePlace = '同一时刻每人只占一处';
-const ownAppendage = '尾巴、兽耳、翅膀、角、爪只写在拥有它们的那个姓名的同一句里';
+const ownAppendage = '合拢、裹住或挡住另一个人时，根仍留在拥有者身上';
 const customDirection = '这个蒙太奇按原稿先展示抵达，再倒叙回忆行走的过程。';
 assert.equal(stripLegacyVideoQuotaRules(`${LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V4_8_9}\n${customDirection}`),
   `${VIDEO_SPATIAL_CONTINUITY_RULE}\n${customDirection}`);
@@ -62,7 +62,8 @@ for (const rule of [VIDEO_SPATIAL_CONTINUITY_RULE, VIDEO_ACTING_CAMERA_RULES]) {
 assert.match(H3_FINAL_BODY_FORMAT_RULE, /摄影机沿用本镜已经选定的机位与运镜/u);
 assert.match(H3_PERFORMANCE_DELIVERY_RULE, /嘴在取景内清楚可见时写对应口型，在画外时保留声源方位/u);
 assert.match(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT, /转移注意力只改变人物视线/u);
-assert.equal(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('A tail, animal ears, wings, horns, or claws remain on the named person who has them'), true);
+assert.equal(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The wings remain rooted on the owner\'s back'), true);
+assert.equal(VIDEO_PROMPT_ENGLISH_AI_TRANSLATION_SYSTEM_PROMPT.includes('The other person\'s back remains that person\'s own clothes'), true);
 
 // These checks cover generation authority, ordering and request compatibility.
 // They do not claim that a video model executes a pose or a spatial relation.

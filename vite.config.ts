@@ -74,12 +74,13 @@ export default defineConfig({
           // generation / prompt-foundation cycle.
           if (['nsfwActVarietyRules.ts', 'h3PoseCatalog.ts', 'h3RearEntryPose.ts', 'h3CombatCatalog.ts']
             .some((file) => normalized.endsWith(`/src/${file}`))) return 'nsfw-act-variety';
-          // Mirror, hand and groin sentences are read while the camera and
-          // NSFW catalogs initialize. This file has no imports. Keeping it in
-          // domain makes prompt-foundation and generation-contracts import
-          // domain while domain still imports them, and startup dies before
-          // React mounts.
-          if (normalized.endsWith('/src/bodySurfaceContinuity.ts')) return 'body-surface-continuity';
+          // Mirror, hand, groin, and appendage-root sentences are read while
+          // the camera and H3 catalogs initialize. These files have no imports.
+          // Keeping them in domain makes prompt-foundation and
+          // generation-contracts import domain while domain still imports
+          // them, and startup dies before React mounts.
+          if (normalized.endsWith('/src/bodySurfaceContinuity.ts')
+            || normalized.endsWith('/src/appendageRoot.ts')) return 'body-surface-continuity';
           // Dossier editing is independent of the large shared project domain.
           if (['characterDossierApplication.ts', 'components/CharacterDossierApplyDialog.tsx', 'components/CharacterDossierApplyDialog.css']
             .some((file) => normalized.endsWith(`/src/${file}`))) return 'character-dossier';
@@ -218,14 +219,38 @@ export default defineConfig({
           // Shared catalogs and pure text/workflow helpers do not depend on renderer
           // state. Split this leaf layer without creating a domain cycle.
           if ([
-            'comfyui.ts', 'continuity.ts', 'directorStyles.ts', 'generatedImageData.ts', 'imageDimensions.ts', 'imageReferenceData.ts', 'imagePromptRules.ts',
+            'comfyui.ts',
+            // Canvas conversion is read while the Comfy catalog initializes.
+            // Leaving it in domain makes this chunk wait on domain.
+            'comfyuiCanvas.ts',
+            'continuity.ts', 'directorStyles.ts', 'generatedImageData.ts', 'imageDimensions.ts', 'imageReferenceData.ts', 'imagePromptRules.ts',
             // The rule catalog eagerly reads these family definitions; keep
             // them together instead of falling back to the domain cycle.
+            // Seedream tables are spread into those catalogs during
+            // initialization. Leaving that file in domain makes this chunk
+            // read domain before domain finishes, and the window stays blank.
             'imagePromptModelFamilies.ts',
+            'seedreamImagePromptRules.ts',
+            // Pose tables are spread into the image rule catalog during
+            // initialization. Leaving that file in domain makes this chunk
+            // read domain before domain finishes, and the window stays blank.
+            'posePromptRules.ts',
             'imagePropPromptRules.ts',
-            'modelProfiles.ts', 'novelai.ts', 'nsfwPrivateAssets.ts', 'nsfwPromptRules.ts', 'promptConstraints.ts',
+            'modelProfiles.ts', 'novelai.ts', 'nsfwPrivateAssets.ts', 'nsfwPromptRules.ts',
+            // The NSFW catalog reads this prefix while it initializes.
+            'maestroProtocol.ts',
+            'promptConstraints.ts',
             'semanticEvents.ts', 'sourceIntegrity.ts', 'masterTimeline.ts', 'storyboardSubject.ts', 'storyPacing.ts', 'promptDialogueLanguage.ts', 'promptTranslation.ts',
+            // Translation and H3 performance helpers are read while the prompt
+            // catalogs initialize. Keeping them in domain blanks the window.
+            'promptTranslationDocument.ts',
+            'h3PerformancePlan.ts',
+            'h3TraitPictures.ts',
+            'spokenVoiceIdentity.ts',
+            'supineBodyOrientation.ts',
             'userFacingError.ts', 'videoConversionRules.ts', 'visualStyles.ts', 'seedancePrompt.ts',
+            'textPromptLayout.ts',
+            'seedanceTranslationDocument.ts',
           ].some((file) => normalized.endsWith(`/src/${file}`))) return 'prompt-foundation';
           if (
             normalized.endsWith('/src/sequenceReferencePrompt.ts')

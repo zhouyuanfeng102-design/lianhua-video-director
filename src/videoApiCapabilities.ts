@@ -282,6 +282,16 @@ const imageArrayMaximum = (source: unknown, document: JsonRecord, field: 'images
   return limits.length ? Math.min(...limits) : undefined;
 };
 
+const describedReferenceImageCount = (variants: Variant[], document: JsonRecord): number | undefined => {
+  const counts: number[] = [];
+  for (const variant of variants) for (const entries of Object.values(variant.properties)) for (const entry of entries) {
+    const schema = resolve(entry, document);
+    const match = schema && typeof schema.description === 'string' ? schema.description.match(/最多\s*(\d+)\s*张(?:参考)?图/u) : undefined;
+    if (match) counts.push(Number(match[1]));
+  }
+  return counts.length ? Math.max(...counts) : undefined;
+};
+
 const parseImageReferences = (variants: Variant[], document: JsonRecord, source: 'openapi' | 'models'): VideoApiModelParameterCapabilities['imageReferences'] => {
   const entries = variants.map((variant) => {
     const candidates = (['images', 'references'] as const).flatMap((field) => {
@@ -299,7 +309,9 @@ const parseImageReferences = (variants: Variant[], document: JsonRecord, source:
 const parseVariants = (variants: Variant[], document: JsonRecord, source: 'openapi' | 'models'): VideoApiModelParameterCapabilities => {
   const result: VideoApiModelParameterCapabilities = { controls: {}, defaults: {} };
   const imageReferences = parseImageReferences(variants, document, source);
+  const describedImages = imageReferences ? undefined : describedReferenceImageCount(variants, document);
   if (imageReferences) result.imageReferences = imageReferences;
+  else if (describedImages !== undefined) result.imageReferences = { maxCount: describedImages, source, field: 'content' };
   for (const parameter of parameters) {
     const entries = variants.map((variant) => {
       const name = fields[parameter].find((name) => variant.properties[name]);
@@ -346,8 +358,8 @@ export const parseVideoApiRequestSchemaCapabilities = (schema: unknown, document
 export const parseVideoApiOpenApiCapabilities = (document: unknown, ids: string[] = [], submitPath?: string): Pick<VideoApiParameterCapabilities, 'models' | 'common'> => {
   if (!record(document) || !record(document.paths)) return { models: {} };
   const candidates = Object.entries(document.paths).filter(([path, item]) => record(item) && record(item.post) && !path.includes('{') && !/upload|cancel|image|audio/iu.test(path)
-    && (submitPath ? path === submitPath : /videos?(?:\/generations)?\/?$/iu.test(path) || /(?:create|generate|submit).*video|video.*(?:create|generate|submit)/iu.test(String((item.post as JsonRecord).operationId || ''))));
-  const standard = submitPath ? candidates : candidates.filter(([path]) => /\/videos\/?$/iu.test(path));
+    && (submitPath ? path === submitPath : /videos?(?:\/generations|_generation)?\/?$/iu.test(path) || /(?:create|generate|submit).*video|video.*(?:create|generate|submit)/iu.test(String((item.post as JsonRecord).operationId || ''))));
+  const standard = submitPath ? candidates : candidates.filter(([path]) => /\/videos\/?$/iu.test(path) || /\/video_generation\/?$/iu.test(path));
   const selected = standard.length ? standard : candidates;
   if (selected.length !== 1) return { models: {} };
   const operation = (selected[0][1] as JsonRecord).post as JsonRecord;

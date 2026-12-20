@@ -4,15 +4,15 @@
 
 从小说与剧情出发，整理人物、场景、连续分镜和视频提示词的工作台，提供 Windows 便携版和 Android 手机 APK。
 
-当前版本 **6.3.3** · 2026-12-14 · Windows x64 / Android
+当前版本：**6.6.5** · 2026-12-20 · Windows x64 / Android
 
 ## 下载与使用
 
 ### [⬇ 下载 Windows EXE / Android APK](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest)
 
-[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest) · [本版更新说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.3.3/lianhua-video-director-6.3.3-release-notes.md) · [安卓安装说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.3.3/lianhua-video-director-6.3.3-android-install.md) · [反馈问题](https://github.com/zhouyuanfeng102-design/lianhua-video-director/issues)
+[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest) · [本版更新说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-release-notes.md) · [安卓安装说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-android-install.md) · [反馈问题](https://github.com/zhouyuanfeng102-design/lianhua-video-director/issues)
 
-1. 电脑下载 `lianhua-video-director-6.3.3-windows-x64-portable.exe`，放在可写入的文件夹里双击运行。安卓手机下载 `lianhua-video-director-6.3.3-android.apk` 后安装。
+1. 电脑下载 `lianhua-video-director-6.6.5-windows-x64-portable.exe`，放在可写入的文件夹里双击运行。安卓手机下载 `lianhua-video-director-6.6.5-android.apk` 后安装。
 2. 在“API 设置”配置需要使用的文本、图片或视频服务。
 3. 导入 TXT / Markdown 分章原文或手动新建章节，选择章节后解析剧情，再进入导演台生成、编辑和导出提示词。导入不会自动调用 API 批量解析全书。
 
@@ -49,9 +49,229 @@
 - **自定义生视频**：在视频导演台的第三个模式页签自己选图、填写原文提示词，选择视频 API、RunningHub 云端、已适配网页或 ComfyUI 工作流；草稿独立保存，结果全部入库。
 - **项目与资产管理**：管理图片、视频和音频，保存项目包、备份资料并导出提示词。
 
-## 最新更新 · v6.0.3
+## 最新更新 · v6.6.5
 
-新生成的视频提示词会根据剧情延续每个人的衣着状态。同镜头里有人仍穿着原本的服装、有人已更换衣着时，分别按各自的状态写。
+剧情姿势调用文字 API，按所选生图规则集和分类预设，把所选人物和这一段姿势写成提示词，再交给生图模型。姿势库和自定义姿势仍按原成稿生成。已保存的成片和提示词不改。
+
+[查看本版完整说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-release-notes.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.4
+
+视频导演台批量预览的「本次实际提示词」显示即将提交的正文字符数。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.4.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.3
+
+读取 `api.seedance.nz` 的模型参数时，采用该站 MiniMax-H3 接口文档返回的时长、分辨率、画面比例和参考图张数。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.3.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.2
+
+姿势名称都写成「类型-姿势」。原来的体位也带上类型。口交单独有三十四条。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.2.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.1
+
+双人 NSFW 姿势库增到 54 条。每条姿势的承重、朝向或手脚位置不同，骑乘小开只保留一条。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.1.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.5.4
+
+系统在脑海中说的话不再从主角嘴里说出来。同一镜的镜内时间整组只加一次切点，心声写成画外声，画面里的人嘴唇保持闭合。已保存的成片和提示词不改，这一段需要重新生成。
+
+[查看本版完整说明](docs/releases/发布说明-6.5.4.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.5.3
+
+6.5.2 打开时白屏。姿势规则改回和原有生图规则一起加载，窗口可以打开。普通五视图仍不套用私密服装检查。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.5.3.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.5.2
+
+普通五视图不再被私密生图的服装检查打回，也不再因此改写成裸体。私密服装检查只留在私密生图。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.5.2.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.5.1
+
+图像工作台可以生成姿势参考。视频图片槽的动作参考改名为姿势参考。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.5.1.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.5.0
+
+坐姿静帧把腿留在身上。私密参考图只取皮肤的颜色和纹理，脚留在地面。只有原文已经仰躺、人在床面上，才把脚后跟收到髋旁。已保存的成片和提示词不改。
+
+## 历史更新 · v6.4.9
+
+Seedream 分镜恢复人物参考图。正文第一句写回资料里的画面风格，不再把规则口号写进提示词。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.9.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.8
+
+Seedream 分镜不再把私密部位特写、五视图和转身图贴进这一帧。人物脸部图和房间图继续使用。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.8.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.7
+
+Seedream 静帧的最终正文写明出镜的人头一样大。坐着或跪着只让头的位置变低。参考图的占幅不带进这一张。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.7.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.6
+
+Seedream 静帧不再把阴唇、双手、双肩、羽翼和腿拆成各自的名词。每人只留一句姿势。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.6.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.5
+
+Seedream 分镜静帧改成每人一句姿势，同一间屋子共用同一成人比例。手、腿、胸和翅膀只写一次。人物参考图只取脸和头发。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.5.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.4
+
+6.4.3 打开时白屏。Seedream 生图规则改回和原有生图规则一起加载，窗口可以打开。Seedream 规则仍然有效。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.4.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.3
+
+增加 Seedream 普通生图和私密生图两套自然语言规则及分类预设。模型名匹配 Seedream 时，两个页签分别自动选中对应规则。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.3.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.2
+
+私密图生图的参考图只锁定脸、头发、眼睛、翅膀和体型。常驻服装不再写入提示词。文生图的私密图不变。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.2.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.1
+
+`api.seedance.nz` 不再因为没选参考图或尺寸在本地拦住生图和视频。请求按所填模型和已有素材发出。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.1.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.4.0
+
+图片地址填写 `https://api.seedance.nz` 后，按该站文档走 `POST /v1/image/generations` 并查询结果。不再发到 OpenAI 的 `/v1/images/generations`。提示词原文提交。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.4.0.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.9
+
+查询 `api.seedance.nz` 时，把 `"50%"` 这种进度显示为「生成中 50%」。已经提交、仍在查询的任务会在下次轮询时更新，不需要重新提交。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.9.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.8
+
+读取 `api.seedance.nz` 的模型参数时，补上图片张数、时长、画面比例和分辨率。检查并生成不再把内部占位名当成参考图。真正提交前仍先上传本地图片。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.8.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.7
+
+通用视频 API 可以填写 `https://api.seedance.nz` 和自己的密钥。软件按模型使用这个站的视频接口，参考素材先上传再提交。界面没有新增按钮。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.7.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.6
+
+6.3.5 打开时白屏。翅膀归属规则改回和镜头规则一起加载，窗口可以打开。翅膀仍留在拥有者身上。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.6.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.5
+
+尾巴、兽耳、翅膀、角和爪留在剧情里拥有它们的那一个姓名身上。合拢或裹住另一个人时，根仍留在拥有者身上。已保存的成片和提示词不改。重新生成本段后，新提示词才会变。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.5.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.4
+
+分镜生图按已采用的场面地点和镜头自己的空间选场地参考。对白里提到的另一个地方不再挂成场地图。仰躺朝向改写正文后，已保存的中英文提示词不再被标成生成失败。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.4.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.3
+
+视频工作台里先点右边某一分段，再点素材的「＋」或「添加已选」，新视频会插到这一段后面。没有选中分段时，仍接到时间线末尾。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.3.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.2
+
+合并和小分段时，模型返回的原文摘录按返回内容留下。和这一段里已经保存的摘录对不上时，不再整单丢掉。段数仍然必须是合并 1 段、小分段 2 段。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.2.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.3.1
+
+原文只写衣裳凌乱、残破、破烂、破损或油污，又没有换上另一件有名称的衣服时，人物身份写正穿着资料里的那一套，并写上这套已经破损的样子。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.3.1.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.2.1
+
+她仰躺、他跪在她两腿之间时，膝盖正面朝向天花板，脚后跟留在床面上。他的脸对着她的脸，胸口对着她的胸口。摄影机留在两人脸连线的侧面。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.2.1.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.1.7
+
+她仰躺、他覆压、髋在她两腿之间时，他的腹股沟对着她骨盆前面的穴口。肉棒只连在这名男性自己的腹股沟上。对准时龟头对着这个穴口，进入后从他的腹股沟连到这个穴口。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.1.7.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.1.0
+
+对射、举盾和说话时，枪口、盾面和眼睛留在对手的姓名上。机位写成留在这个人与对手连线的一侧，看见侧脸。不再写侧前方、画面左侧或画面右侧。侧前方会把盾面和脸转到镜头。已保存的成片和提示词不改，重新生成本段后才按新机位出稿。
+
+[查看本版完整说明](docs/releases/发布说明-6.1.0.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.9
+
+开枪、举盾、说话和看人时，枪口、盾面、胸口和眼睛写在这一拍的姓名或这个人的部位上。交叉火线写成弹道飞向这个人，在这个人身边交会。上一段停在半空时，下一拍按原文实时继续下落；很短的凝滞就停在这一下，下一击紧接着发生。身份句不把半空下落留成整镜姿势。已保存的成片和提示词不改，重新生成本段后才按新写法出稿。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.9.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.8
+
+同段一起出镜的群体人物也会关联参考图。名字写成“甲与乙”时，剧情用其中一边的名字写出镜动作，或稿里写明入镜状态，都会带上这条人物已绑定的参考图。只在对白里被提到的人物不自动配图。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.8.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.7
+
+HappyWan、Wan 3.0 和普通稿按本段已保存的原稿人物关联参考图。英文稿或正文没有重复人名时，仍使用这份人物身份。选图会列出本段人物，并带上已绑定的人物参考图。提示词正文保持原样。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.7.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.6
+
+写稿前不再由程序判定全身赤裸。模型阅读本段原文、上一段原文和上一段成稿：上一段成稿里还在身上的衣服，这一镜原文没有脱掉，就沿用；前文脱光且后面没有把衣服写回身上，才写赤裸。人物资料里的常驻服装不是这一镜的衣着。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.6.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.4
+
+长剧情的当前段可以单独改秒数。5 秒、10 秒、15 秒是快捷选项，自定义为 1–300 秒、步进 0.5 秒。只改这一段，后面各段的全局起点随之平移。已保存的提示词和成片不改，重新生成本段后才按新秒数重排。
+
+[查看本版完整说明](docs/releases/发布说明-6.0.4.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.0.3
+
+前面剧情已经脱光、本段没有再穿上时，人物身份写全身赤裸。资料里的常驻服装不再写回这一镜。剧情写明没脱、仍穿着或衣服还在身上时，继续用资料服装。已保存的成片和提示词不改。
 
 [查看本版完整说明](docs/releases/发布说明-6.0.3.md) · [历史版本归档](docs/releases/README.md)
 
@@ -1183,7 +1403,7 @@
 - Android 接入原生文件、存档、素材和网络能力，继续共用原有提示词与任务业务。
 - 后续常规版本统一生成 EXE 和 APK；仅某一端独立 UI 调整时，才使用明确的单端交付参数。
 
-已有提示词和成片保持原样。安装、备份和能力范围见[安卓说明](docs/android-install.md)。
+已有提示词和成片保持原样。安装、备份和能力范围见[安卓说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-android-install.md)。
 
 [查看上一版完整说明](docs/releases/发布说明-3.9.5.md) · [历史版本归档](docs/releases/README.md)
 
@@ -1432,4 +1652,3 @@ npm run desktop:dev
 | `scripts/` | 测试、验证和交付脚本 |
 
 分享软件下载，请使用：[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest)。
-

@@ -1,5 +1,6 @@
 
 
+import { applyAppendageRoot } from './appendageRoot';
 import { NAMED_AIM_AND_REALTIME_ENTRY_RULE } from './videoInteractionRules';
 
 /** Exact previous request blocks; compatibility only, never composed into current rules. */
@@ -73,14 +74,14 @@ export const NAMED_APPROACH_CAMERA_RULE = [
   SHOT_BLOCKING_CAMERA_RULE,
 ].join('\n');
 
-export const SCENE_STAGING_GENERATION_RULE = [
+export const SCENE_STAGING_GENERATION_RULE = applyAppendageRoot([
   scopeBuiltinEyelineExamples(scopeBuiltinWalkingExamples(LEGACY_SCENE_STAGING_GENERATION_RULE_V4_9_0))
    .split('参考图只提供这一个身体的脸和衣服').join('参考图只提供这一个身体的脸和头发。这一镜的衣着写在人物身份里')
    .split('The reference image keeps the face and clothes of that body').join('The reference image keeps the face and hair of that body. The identity sentence names the clothes of this shot'),
   "安排摄影前，分别确定同行者彼此的队形、沿路径的共同目的地、停点，以及每个人随事件推进的具名视线目标。‘某人侧后半步’描述同行者之间的位置，不能代替他们与目的地人物的关系。切镜从前镜退出状态承接。",
   NAMED_APPROACH_CAMERA_RULE,
   NAMED_AIM_AND_REALTIME_ENTRY_RULE,
-].join('\n\n');
+].join('\n\n'));
 
 export const SPATIAL_COORDINATE_RULE = "分别表达主体自身左右、由固定地标与主体关系确定的世界位置，以及当前摄影机投影出的screen-left/screen-right与前后景。先采用该事件的世界站位和身体朝向，再根据已定机位写出必要投影；某主体身体的前方不等于摄影机前景，运动方向不等于最终落点。接触部位绑定身体所属者，机位改变可以改变画面左右，但不互换真实身体侧别。只写当前行动与辨认需要的定位，不按名单或上传顺序推定站位，不强加固定坐标或米数。";
 

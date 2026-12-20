@@ -259,6 +259,9 @@ main:has(> .workspace.view-video) > .chapter-toolbar svg { width: 13px; height: 
 .vd-batch-reference-checks .vd-h3-reference-details { max-height: none; overflow: visible; }
 .vd-batch-preview-body .vd-prompt-preview { max-height: none; margin: 0; overflow: visible; font-size: calc(11px * var(--ui-font-scale, 1)); line-height: 1.6; }
 .vd-batch-preview-body .field-hint { margin: 0 0 6px; }
+.vd-batch-preview-body .vd-batch-prompt-count { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.vd-batch-preview-body .vd-batch-prompt-count > span:first-child { min-width: 0; }
+.vd-batch-preview-body .vd-batch-prompt-count > span:last-child { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vd-batch-reference-preview { display: flex; flex-direction: column; gap: 7px; }
 .vd-batch-reference-preview > div { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px; border: 1px solid var(--line); border-radius: 6px; }
 .vd-batch-reference-preview img { width: 64px; height: 64px; flex-shrink: 0; object-fit: contain; background: var(--panel-2); }

@@ -40,6 +40,9 @@ assert.equal(unsavedChoice.profileId, null, 'unsaved execution edits cannot be b
 const unsavedSnapshot = await captureImageApiSnapshot(unsavedChoice.config, unsavedChoice.profileId);
 assert.deepEqual(await resolveImageApiForRegeneration(unsaved, unsavedSnapshot), unsaved.imageApi, 'no later edit means a private current-config task can immediately retry');
 assert.equal(resolveWorkbenchImageApi({ ...state.settings, customImageApiProfileId: b.id }, 'custom').config.model, b.model);
+assert.equal(resolveWorkbenchImageApi({ ...state.settings, privateImageApiProfileId: null, poseImageApiProfileId: b.id }, 'pose').config.model, b.model);
+assert.equal(resolveWorkbenchImageApi({ ...state.settings, privateImageApiProfileId: null, poseImageApiProfileId: b.id }, 'ordinary').config.model, a.model);
+assert.equal(resolveWorkbenchImageApi({ ...state.settings, privateImageApiProfileId: null, poseImageApiProfileId: b.id }, 'private').config.model, a.model);
 assert.equal(resolveWorkbenchImageApi({ ...state.settings, customImageApiProfileId: b.id }, 'ordinary').config.model, a.model);
 assert.equal(resolveWorkbenchImageApi({ ...state.settings, customImageApiProfileId: b.id, privateImageApiProfileId: null }, 'private').config.model, a.model);
 assert.equal(resolveWorkbenchImageApi({ ...state.settings, privateImageApiProfileId: 'deleted' }, 'private').config.enabled, false);
@@ -171,8 +174,10 @@ try {
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const workbench = app.slice(app.indexOf('function ImageWorkbenchView'), app.indexOf('function AssetsView'));
 assert.match(workbench, /aria-label="私密生图 API 配置"/u);
+assert.match(workbench, /aria-label="姿势生图 API 配置"/u);
 assert.match(workbench, /const requestedImageApi = cloneImageBatchConfig\(imageWorkbenchApi\)/u);
 assert.match(workbench, /privateImageApiProfileId: profileId \|\| null/u);
+assert.match(workbench, /poseImageApiProfileId: profileId \|\| null/u);
 assert.match(workbench, /imageApiSnapshot: requestedImageApiSnapshot/u);
-assert.match(app, /await resolveImageApiForRegeneration\(state.settings, originalTask.imageApiSnapshot\)/u);
+assert.match(app, /await resolveImageApiForRegeneration\(state\.settings, requestedApiSnapshot\)/u);
 console.log('Private API selection checks passed: independent selection, frozen A/B transport, credential isolation, safe snapshots, model/key retry, changed-option rejection, restart and deletion/disable safety; zero live requests.');

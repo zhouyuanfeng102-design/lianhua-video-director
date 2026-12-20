@@ -135,6 +135,15 @@ export interface StoryboardImageBuildContext {
   visibleCharacterNamesByShotId?: Readonly<Record<string, readonly string[]>>;
   /** Prevent H3-specific authored text from overriding another selected model's shot facts. */
   promptFormat?: VideoPromptFormat;
+  /** Adopted story-conversion scenes. scene.location is the current place. */
+  visualScenes?: readonly StoryboardImageVisualScene[];
+}
+
+export interface StoryboardImageVisualScene {
+  id: string;
+  chapterId?: string;
+  title?: string;
+  location?: string;
 }
 
 const storyboardImageH3Source = (
@@ -436,9 +445,11 @@ export const storyboardOpeningFrameSource = (
     const body = (pairedDescription || official
      .replace(/^\[Shot\s*\d+\]\s*(?:At \d{2}:\d{2}\.\d{3}[,，\s]*)?/u, '')
      .replace(/^(?:人物身份|声音身份|Character identity|Voice identity)\s*[：:].*$/gimu, ''))
-     .trim().replace(/^(?:画面风格\s*[：:][^。\n]*。|Picture style\s*:[^\n]*?\.)(?:\s*)/iu, '');
-    const opening = openingClause(body);
-    const proseCamera = beforeFrameChange(body).match(/(?:^|[。！？；;\n]|[.!?]\s+)\s*((?:起始机位|镜头|摄影机|机位|(?:the )?camera\b)[^。！？；;\n]*)/iu)?.[1];
+     .trim();
+    const styleSentence = body.match(/^(?:画面风格\s*[：:][^。\n]*。|Picture style\s*:[^\n]*?\.)/iu)?.[0] || '';
+    const actionBody = body.replace(/^(?:画面风格\s*[：:][^。\n]*。|Picture style\s*:[^\n]*?\.)(?:\s*)/iu, '');
+    const opening = openingClause(actionBody);
+    const proseCamera = beforeFrameChange(actionBody).match(/(?:^|[。！？；;\n]|[.!?]\s+)\s*((?:起始机位|镜头|摄影机|机位|(?:the )?camera\b)[^。！？；;\n]*)/iu)?.[1];
     const camera = openingClause((pairedDescription ? shot.camera : '') || proseCamera || shot.camera);
     const cast = (storyboard.h3CharacterParticipation?.characters || [])
      .filter((entry) => entry.shotIndex === shot.index && entry.evidence && official.includes(entry.evidence));
@@ -446,7 +457,7 @@ export const storyboardOpeningFrameSource = (
     // exclusively offscreen participant supplies a whole-shot visibility fact.
     const offscreen = cast.filter((entry) => entry.presence === 'offscreen'
       && !cast.some((other) => other.characterId === entry.characterId && other.presence === 'visible'));
-    return [opening, line('切入机位与可见范围', camera !== opening ? camera : ''),
+    return [styleSentence, opening, line('切入机位与可见范围', camera !== opening ? camera : ''),
       line('本镜画外人物', [...new Set(offscreen.map((entry) => entry.name))].join('、'))]
      .filter(Boolean).join('\n');
   }
@@ -746,6 +757,131 @@ export const resolveStoryboardReferenceImages = async (
 const entityNameAppears = (name: string, source: string): boolean => {
   const normalizedName = cleanText(name);
   return normalizedName.length > 0 && source.includes(normalizedName);
+};
+
+/** Keep the longer place when a short name is only part of it. */
+const specificNamedLocations = (
+  locations: readonly Location[],
+  source: string,
+): Location[] => {
+  const text = cleanText(source);
+  if (!text) return [];
+  const matches = locations.filter((location) => {
+    const name = cleanText(location.name);
+    return name.length >= 2 && text.includes(name);
+  });
+  return matches.filter((location) => {
+    const name = cleanText(location.name);
+    return !matches.some((other) => {
+      const otherName = cleanText(other.name);
+      return otherName.length > name.length && otherName.includes(name);
+    });
+  });
+};
+
+/** "客厅沙发前" identifies 樱井智树家宅邸客厅 when that tail is unique. */
+const uniquePlaceSuffixLocation = (
+  locations: readonly Location[],
+  source: string,
+): Location | undefined => {
+  const text = cleanText(source);
+  if (!text) return undefined;
+  const hits = locations.flatMap((location) => {
+    const name = cleanText(location.name);
+    if (name.length < 2 || text.includes(name)) return [];
+    let score = 0;
+    for (let length = name.length - 1; length >= 2; length -= 1) {
+      if (text.includes(name.slice(name.length - length))) {
+        score = length;
+        break;
+      }
+    }
+    return score ? [{ location, score }] : [];
+  });
+  if (!hits.length) return undefined;
+  const best = Math.max(...hits.map((hit) => hit.score));
+  const top = hits.filter((hit) => hit.score === best);
+  return top.length === 1 ? top[0].location : undefined;
+};
+
+const stagingPlaceText = (staging: Storyboard['sceneStaging']): string => cleanText(
+  (staging || []).flatMap((item) => [
+    ...(item.worldRelations || []),
+    ...(item.participants || []).flatMap((participant) => participant.position ? [participant.position] : []),
+  ]).join('\n'),
+);
+
+/** The picture's place comes from the adopted scene and the shot's own space.
+ * A location name spoken in dialogue, such as "不要像天空大殿那样", is not a scene change. */
+const selectStoryboardImageLocations = (
+  storyboard: Storyboard,
+  shot: VideoShot,
+  context: StoryboardImageBuildContext,
+  sceneLocationIds: ReadonlySet<string>,
+  evidenceSource: string,
+): Location[] => {
+  const spatial = cleanText([
+    shot.space,
+    structuredVisibleSpace(storyboard, shot, context.promptFormat) || '',
+    stagingPlaceText(shot.sceneStaging),
+    stagingPlaceText(storyboard.sceneStaging),
+  ].filter(Boolean).join('\n'));
+  const spatialNamed = specificNamedLocations(context.locations, spatial);
+  if (spatialNamed.length) return spatialNamed;
+
+  const stagingIds = new Set([
+    ...(storyboard.sceneStaging || []).map((item) => item.sceneId),
+    ...(shot.sceneStaging || []).map((item) => item.sceneId),
+  ].map((id) => cleanText(id)).filter(Boolean));
+  const authored = (context.visualScenes || []).filter((scene) => stagingIds.has(scene.id)
+    && (!scene.chapterId || !storyboard.chapterId || scene.chapterId === storyboard.chapterId));
+  const authoredPlace = cleanText(authored.map((scene) => scene.location || '').filter(Boolean).join('\n'));
+  const authoredNamed = specificNamedLocations(context.locations, authoredPlace);
+  if (authoredNamed.length) return authoredNamed;
+  const authoredByTitle = specificNamedLocations(
+    context.locations,
+    authored.map((scene) => scene.title || '').join('\n'),
+  );
+  if (authoredByTitle.length) return authoredByTitle;
+  const authoredSuffix = uniquePlaceSuffixLocation(context.locations, authoredPlace);
+  if (authoredSuffix) return [authoredSuffix];
+
+  const spatialSuffix = uniquePlaceSuffixLocation(context.locations, spatial);
+  if (spatialSuffix) return [spatialSuffix];
+
+  const linked = context.locations.filter((item) => sceneLocationIds.has(item.id));
+  if (linked.length) return linked;
+  // Spatial text or an adopted scene already says where this shot is. Do not
+  // scan the dialogue for a different place name.
+  if (spatial || authored.length) return [];
+  return context.locations.filter((item) => entityNameAppears(item.name, evidenceSource));
+};
+
+export const visualScenesForStoryboardImages = (
+  project: {
+    storyVisualConversions?: readonly {
+      chapterId?: string;
+      actionPlan?: {
+        scenes?: readonly { id?: string; title?: string; location?: string }[];
+      };
+    }[];
+  },
+): StoryboardImageVisualScene[] => {
+  const scenes: StoryboardImageVisualScene[] = [];
+  for (const conversion of project.storyVisualConversions || []) {
+    for (const scene of conversion.actionPlan?.scenes || []) {
+      const id = cleanText(scene.id);
+      if (!id) continue;
+      const chapterId = cleanText(conversion.chapterId);
+      scenes.push({
+        id,
+        ...(chapterId ? { chapterId } : {}),
+        title: cleanText(scene.title),
+        location: cleanText(scene.location),
+      });
+    }
+  }
+  return scenes;
 };
 
 const STORYBOARD_IMAGE_REQUIRED_CHARACTER_FIELDS = [
@@ -1380,9 +1516,13 @@ const storyboardImageContinuityContext = (
   ].filter(Boolean).join('\n'));
   const characters = visibleCharactersForShot(storyboard, shot, context)
     .sort((left, right) => right.name.length - left.name.length);
-  const locations = context.locations
-    .filter((item) => sceneLocationIds.has(item.id) || entityNameAppears(item.name, evidenceSource))
-    .sort((left, right) => right.name.length - left.name.length);
+  const locations = selectStoryboardImageLocations(
+    storyboard,
+    shot,
+    context,
+    sceneLocationIds,
+    evidenceSource,
+  ).sort((left, right) => right.name.length - left.name.length);
   const props = context.props
     .filter((item) => (
       scenePropIds.has(item.id)

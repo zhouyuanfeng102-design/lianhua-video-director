@@ -8,6 +8,8 @@ import { nestedValue } from './videoTasks';
 import { buildStandardVideoMultipart, decodeVideoBinaryBody, genericVideoStatusEndpoint, isLaoliVideoApi, isLaoliVideoBuiltinProtocol, laoliVideoUsesInlineImages, uploadLaoliVideoImage, type buildStandardVideoApiBody } from './genericVideoApi';
 import { buildV6kVideoApiRequest, isV6kVideoBuiltinProtocol } from './v6kVideoApi';
 import { buildReelBoxVideoApiBody, buildReelBoxVideoApiRequest, isReelBoxVideoApi, reelBoxVideoStatusUrl } from './reelBoxVideoApi';
+import { heizhuStatusTemplate, isHeizhuVideoApi } from './heizhuVideoApi';
+import { isSeedanceNzVideoApi, seedanceNzAcceptsReferenceAudio, seedanceNzAuthorizeDownload, seedanceNzStatusTemplate, seedanceNzUserAgent, uploadSeedanceNzFile } from './seedanceNzVideoApi';
 import { formatVideoHttpError } from './videoHttpError';
 import { formatVideoImageSize, videoImageDataSize } from './videoReferenceCompression';
 import { hasObsoleteVideoFileMapping, videoApiFileQueryEndpoint } from './videoApiLegacyConfig';
@@ -28,7 +30,7 @@ import { videoBatchContinuationPersistenceIssue } from './videoBatchContinuation
 import { videoTaskIsClearedStoppedHistory } from './videoTaskDeletionSafety';
 import { runningHubRemoteSucceeded } from './videoResultRecovery';
 import { canRecoverComfyPreviewResult } from './comfyuiVideo';
-import { isUnsubmittedVideoTask, resolveVideoExecutionLimit, videoExecutionScopesMayShareCapacity, videoTaskExecutionScope, videoTaskLacksWebRemoteId, videoTaskOccupiesGenerationSlot, videoTaskRemoteGenerationEnded, videoTaskStoppedLocally, videoTasksMayShareExecutionScope, type VideoExecutionScope } from './videoGenerationQueue';
+import { isUnsubmittedVideoTask, resolveVideoExecutionLimit, videoExecutionScopesMayShareCapacity, videoTaskExecutionScope, videoTaskLacksWebRemoteId, videoTaskOccupiesGenerationSlot, videoTaskRemoteGenerationEnded, videoTaskStoppedLocally, videoTaskTerminalProviderFailure, videoTasksMayShareExecutionScope, type VideoExecutionScope } from './videoGenerationQueue';
 import { videoQueueBlockerSummary } from './videoQueuePresentation';
 import { getOfficialH3SubmissionIssue, isOfficialH3TargetId } from './officialPrompt';
 import { officialH3ContextForStoryboard } from './officialH3Context';
@@ -292,8 +294,11 @@ interface SavedBatchContinuation {
   publicPlan: VideoBatchContinuationPlan;
   signature: string;
   taskIds: string[];
+  /** True when this item must wait for the previous continued item. An island
+   * head is false even when its tail comes from an already saved segment. */
+  linksPrevious: boolean[];
   chain: boolean;
-  preparedFirstFrame?: ReferenceAsset;
+  preparedFrames?: Array<ReferenceAsset | undefined>;
 }
 
 interface BatchContinuationCreation {
@@ -1247,6 +1252,7 @@ export class VideoGenerationEngine {
     const config = task.videoJob!.snapshot.connection;
     this.requireRunningHubCredential(config.api, key);
     if (key && config.backend === 'api' && isReelBoxVideoApi(config.api)) return { Authorization: `Bearer ${key}` };
+    if (config.backend === 'api' && isSeedanceNzVideoApi(config.api)) return { ...(key ? { Authorization: `Bearer ${key}` } : {}), 'User-Agent': seedanceNzUserAgent };
     const header = config.backend === 'api' ? config.api?.authHeader || 'Authorization' : 'Authorization';
     const scheme = config.backend === 'api' ? config.api?.authScheme ?? 'Bearer' : 'Bearer';
     return key ? { [header]: `${scheme ? `${scheme} ` : ''}${key}` } : {};
@@ -1403,7 +1409,7 @@ export class VideoGenerationEngine {
   }
 
   private assertAudioConnection(draft: VideoGenerationDraft, config?: Omit<VideoTaskApiConfig, 'apiKey'>): void {
-    if (draft.audioReferences?.length && (draft.backend !== 'api' || (config?.provider !== 'runninghub' && config?.provider !== 'rh_web' && config?.provider !== 'minimax_h3' && !isReelBoxVideoApi(config)))) {
+    if (draft.audioReferences?.length && (draft.backend !== 'api' || (config?.provider !== 'runninghub' && config?.provider !== 'rh_web' && config?.provider !== 'minimax_h3' && !isReelBoxVideoApi(config) && !seedanceNzAcceptsReferenceAudio(config) && !isHeizhuVideoApi(config)))) {
       throw new Error('当前连接不支持参考音频，请选择支持音频输入的 H3 API、RunningHub 工作流或 RH 网页应用。');
     }
   }
@@ -1709,7 +1715,11 @@ export class VideoGenerationEngine {
       // director UI as a warning only; it must not block a valid upload or
       // change the user's selected image order.
     } else {
-      const body = buildVideoApiBody(config!, validationDraft, validationImages, audioAssets.map((_, audioIndex) => `audio-validation-${audioIndex}.wav`));
+      const seedanceProbe = isSeedanceNzVideoApi(config);
+      const body = buildVideoApiBody(config!, validationDraft,
+        seedanceProbe ? validationImages.map((_, imageIndex) => `https://validation.invalid/image-${imageIndex}`) : validationImages,
+        audioAssets.map((_, audioIndex) => seedanceProbe ? `https://validation.invalid/audio-${audioIndex}` : `audio-validation-${audioIndex}.wav`),
+        seedanceProbe ? videoAssets.map((_, videoIndex) => `https://validation.invalid/video-${videoIndex}`) : []);
       assertOfficialH3Submission(body, validationDraft, project);
     }
     // This must be byte-for-byte identical to the candidate fingerprint shown
@@ -2167,7 +2177,11 @@ export class VideoGenerationEngine {
     if (draft.backend === 'comfyui') assertNoEmbeddedVideoCredentials(parseComfyVideoWorkflow(workflow!.workflowJson), 'ComfyUI 视频工作流');
     if (draft.backend === 'comfyui') bindComfyVideoWorkflow(workflow!, draft.prompt, assets.map((asset) => asset.fileName || asset.name), draft.parameters, draft.references);
     if (draft.backend === 'api') {
-      const body = buildVideoApiBody(config!, draft, assets.map((_, index) => `image-validation-${index}`), audioAssets.map((_, index) => `audio-validation-${index}.wav`));
+      const seedanceProbe = isSeedanceNzVideoApi(config);
+      const body = buildVideoApiBody(config!, draft,
+        assets.map((_, index) => seedanceProbe ? `https://validation.invalid/image-${index}` : `image-validation-${index}`),
+        audioAssets.map((_, index) => seedanceProbe ? `https://validation.invalid/audio-${index}` : `audio-validation-${index}.wav`),
+        seedanceProbe ? videoAssets.map((_, index) => `https://validation.invalid/video-${index}`) : []);
       assertOfficialH3Submission(body, draft, project);
     }
     // Physical workflow slot roles are informational metadata.  Each segment
@@ -2310,6 +2324,8 @@ export class VideoGenerationEngine {
           uploadedValue = remote;
         } else if (isLaoliVideoBuiltinProtocol(config!) && !laoliVideoUsesInlineImages(config!)) {
           uploadedValue = await uploadLaoliVideoImage(config!, dataUrl, headers, (payload) => this.request(task, payload));
+        } else if (isSeedanceNzVideoApi(config)) {
+          uploadedValue = await uploadSeedanceNzFile(config!, dataUrl, image.fileName || 'reference.png', headers, (payload) => this.request(task, payload));
         } else if (!reelBox && config!.imageUploadEndpoint && !laoliVideoUsesInlineImages(config!)) {
           const result = await this.request(task, { url: config!.imageUploadEndpoint, method: 'POST', headers, multipart: {
             files: [{ fieldName: config!.imageUploadField || 'file', fileName: image.fileName || 'reference.png', dataUrl }],
@@ -2339,6 +2355,7 @@ export class VideoGenerationEngine {
         const frozen = await this.freezeAudio(taskId, originalAudio);
         this.ensureActive(task);
         const receipt = task.videoJob!.preparation!.uploadedAudios?.[index];
+        if (isSeedanceNzVideoApi(config) && typeof receipt === 'string' && /^https?:\/\//iu.test(receipt)) { audioValues.push(receipt); continue; }
         if (receipt && !reelBox) {
           if (!runningHubAudioFileName(receipt)) throw new Error('参考音频上传回执无效，已停止提交。');
           audioValues.push(receipt); continue;
@@ -2346,8 +2363,15 @@ export class VideoGenerationEngine {
         const audios = [...task.videoJob!.snapshot.audios!]; audios[index] = frozen.audio;
         task = await this.checkpoint({ ...task, videoJob: { ...task.videoJob!, snapshot: { ...task.videoJob!.snapshot, audios },
           message: `已保存音频快照，正在传入音频 ${index + 1}/${audios.length}` } });
-        if (config?.provider === 'minimax_h3' || reelBox) {
+        if (config?.provider === 'minimax_h3' || reelBox || isHeizhuVideoApi(config)) {
           audioValues.push(frozen.dataUrl);
+          continue;
+        }
+        if (isSeedanceNzVideoApi(config)) {
+          const remote = await uploadSeedanceNzFile(config!, frozen.dataUrl, frozen.audio.fileName || 'reference.wav', headers, (payload) => this.request(task, payload));
+          audioValues.push(remote);
+          const uploadedAudios = [...(task.videoJob!.preparation!.uploadedAudios || [])]; uploadedAudios[index] = remote;
+          task = await this.checkpoint({ ...task, videoJob: { ...task.videoJob!, preparation: { ...task.videoJob!.preparation!, uploadedAudios } } });
           continue;
         }
         if (config?.provider === 'rh_web') {
@@ -2389,6 +2413,8 @@ export class VideoGenerationEngine {
             multipart: { fields: { overwrite: 'false', type: 'input' }, files: [{ fieldName: 'image', fileName: `${taskId}_video_${index}_${fileName}`, dataUrl: frozen.dataUrl }] } });
           if (!record(result) || typeof result.name !== 'string') throw new Error('ComfyUI 视频上传未返回文件名。');
           uploadedValue = `${result.subfolder ? `${result.subfolder}/` : ''}${result.name}`;
+        } else if (isSeedanceNzVideoApi(config)) {
+          uploadedValue = await uploadSeedanceNzFile(config!, frozen.dataUrl, fileName, headers, (payload) => this.request(task, payload));
         } else if (!reelBox && (config?.provider === 'runninghub' || config?.videoUploadEndpoint)) {
           const runningHub = config.provider === 'runninghub';
           const url = runningHub ? new URL('/openapi/v2/media/upload/binary', videoApiSubmitEndpoint(config)).toString() : config.videoUploadEndpoint!;
@@ -2415,7 +2441,7 @@ export class VideoGenerationEngine {
       }
       // Build the transport before persisting the paid submission boundary.
       const submitHeaders = { ...headers, 'Content-Type': 'application/json',
-        ...(draft.backend === 'api' && isLaoliVideoApi(config!) ? { 'Idempotency-Key': task.id } : {}),
+        ...(draft.backend === 'api' && (isLaoliVideoApi(config!) || isSeedanceNzVideoApi(config!)) ? { 'Idempotency-Key': task.id } : {}),
       };
       const submitRequest: Omit<RequestInput, 'requestId'> = reelBox
         ? buildReelBoxVideoApiRequest(config!, body as ReturnType<typeof buildReelBoxVideoApiBody>, submitHeaders)
@@ -2561,7 +2587,7 @@ export class VideoGenerationEngine {
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
   }
 
-  private continuationBatchState(batchId: string, ignoreClaims = false) {
+  private continuationBatchState(batchId: string, ignoreClaims = false, guardedTaskIds?: readonly string[]) {
     const tasks = this.tasksForBatch(batchId);
     if (!tasks.length) throw new Error('原批次已不存在，无法继续。');
     const projectId = tasks[0].videoJob?.snapshot.projectId;
@@ -2573,17 +2599,25 @@ export class VideoGenerationEngine {
       const issue = videoBatchContinuationPersistenceIssue(task, projectId);
       if (issue) throw new Error(issue);
     }
-    const signature = canonicalText([projectId, tasks.map((task) => ({
+    const guarded = guardedTaskIds ? new Set(guardedTaskIds) : undefined;
+    const completedIds = new Set(tasks.filter((task) => this.completedLocalAsset(task, owner.id)).map((task) => task.id));
+    const signature = canonicalText([projectId, tasks.map((task) => {
+      // Query recovery of a segment that is not being regenerated updates its
+      // stage while the confirmation dialog is open. That must not discard the
+      // already checked continuation of the other segments.
+      const volatile = Boolean(guarded && !guarded.has(task.id) && !completedIds.has(task.id));
+      return {
       id: task.id, batchId: task.batchId, batchIndex: task.batchIndex, batchTotal: task.batchTotal,
-      requestFingerprint: task.requestFingerprint, status: task.status, remoteTaskId: task.remoteTaskId,
+      requestFingerprint: task.requestFingerprint, status: volatile ? undefined : task.status, remoteTaskId: task.remoteTaskId,
       resultAssetId: task.resultAssetId, resultUrl: task.resultUrl,
       snapshot: task.videoJob?.snapshot, preparation: task.videoJob?.preparation,
-      tailPreparation: task.videoJob?.tailPreparation, batchQueueState: task.videoJob?.batchQueueState,
-      stage: task.videoJob?.stage, trackingStopped: task.videoJob?.trackingStopped,
+      tailPreparation: volatile ? undefined : task.videoJob?.tailPreparation, batchQueueState: volatile ? undefined : task.videoJob?.batchQueueState,
+      stage: volatile ? undefined : task.videoJob?.stage, trackingStopped: volatile ? undefined : task.videoJob?.trackingStopped,
       downloadError: task.videoJob?.downloadError, resultSelectionRequired: task.videoJob?.resultSelectionRequired,
       cancellationPending: task.videoJob?.cancellationPending,
       batchContinuation: ignoreClaims ? undefined : task.videoJob?.batchContinuation,
-    })), owner.assets.filter((asset) => tasks.some((task) => task.resultAssetId === asset.id))
+      };
+    }), owner.assets.filter((asset) => tasks.some((task) => task.resultAssetId === asset.id))
       .map((asset) => [asset.id, asset.relativePath, asset.checksum, asset.missing, asset.sourceVideoTaskId])]);
     return { tasks, project: owner, signature, chain: tasks.some((task) => task.videoJob?.snapshot.batchCompletionOrder) };
   }
@@ -2596,8 +2630,62 @@ export class VideoGenerationEngine {
     if (job.preparation?.version === 1 && job.preparation.phase === 'preparing' && !task.remoteTaskId) {
       return job.batchQueueState === 'cancelled' || job.tailPreparation?.phase === 'cancelled' ? 'cancelled' : 'preparing';
     }
-    // A missing ID after POST-started is not proof of a remote failure.
-    return task.remoteTaskId && task.status === 'failed' && job.stage === 'failed' && !job.downloadError ? 'failed' : undefined;
+    // Uncertain POSTs stay unknown / submission-unknown and are excluded above.
+    // A definite terminal failure can be listed for explicit confirmation even
+    // when the provider response did not include a task id.
+    return task.status === 'failed' && job.stage === 'failed' && !job.downloadError
+      && (Boolean(task.remoteTaskId) || job.preparation?.phase === 'post-started') ? 'failed' : undefined;
+  }
+
+  /** Split a mixed chain into runs that can continue without crossing a saved
+   * segment or a segment that is still unresolved. Items with no tail
+   * dependency start their own run. */
+  private continuationGroups(tasks: VideoGenerationTask[], candidates: VideoGenerationTask[], completed: Set<string>): {
+    tasks: VideoGenerationTask[];
+    linksPrevious: boolean[];
+    blocked: Array<{ taskId: string; message: string }>;
+  } {
+    const candidateIds = new Set(candidates.map((task) => task.id));
+    const selected: VideoGenerationTask[] = [];
+    const linksPrevious: boolean[] = [];
+    const blocked: Array<{ taskId: string; message: string }> = [];
+    let islandTailId = '';
+    const flush = () => { islandTailId = ''; };
+    tasks.forEach((task, index) => {
+      if (completed.has(task.id) || !candidateIds.has(task.id)) {
+        flush();
+        return;
+      }
+      const definition = task.videoJob?.snapshot.previousTail;
+      if (!definition) {
+        flush();
+        selected.push(task);
+        linksPrevious.push(false);
+        islandTailId = task.id;
+        return;
+      }
+      const previous = index > 0 ? tasks[index - 1] : undefined;
+      if (islandTailId && definition.predecessorTaskId === islandTailId && previous?.id === islandTailId) {
+        selected.push(task);
+        linksPrevious.push(true);
+        islandTailId = task.id;
+        return;
+      }
+      if (!islandTailId && previous && completed.has(previous.id) && definition.predecessorTaskId === previous.id) {
+        selected.push(task);
+        linksPrevious.push(false);
+        islandTailId = task.id;
+        return;
+      }
+      flush();
+      const segment = task.segmentIndex || task.batchIndex || index + 1;
+      const predecessor = definition.predecessorSegmentIndex || Math.max(1, segment - 1);
+      blocked.push({
+        taskId: task.id,
+        message: `第 ${segment} 段要衔接第 ${predecessor} 段的成片，第 ${predecessor} 段还没有可衔接的已保存视频，本次不会为这一段新建任务。`,
+      });
+    });
+    return { tasks: selected, linksPrevious, blocked };
   }
 
   private continuationFirstParent(task: VideoGenerationTask, projectId: string) {
@@ -2699,6 +2787,15 @@ export class VideoGenerationEngine {
     }
     let state = this.continuationBatchState(batchId);
     if (await this.followBatchContinuation(state, result, visited)) return result;
+    for (const task of state.tasks) {
+      if (!videoTaskTerminalProviderFailure(task) || task.status === 'failed' && task.videoJob?.stage === 'failed') continue;
+      const message = task.error || task.videoJob?.message || '服务端已判定此任务失败';
+      this.patch(task, {
+        status: 'failed', error: message,
+        videoJob: { ...task.videoJob!, remoteGenerationEnded: true },
+      }, { stage: 'failed', trackingStopped: false, message, completedAt: task.videoJob?.completedAt || Date.now() });
+    }
+    state = this.continuationBatchState(batchId);
     if (result.issues.length) {
       result.waitingTaskIds = state.tasks.filter((task) => !this.completedLocalAsset(task, state.project.id)).map((task) => task.id);
       return result;
@@ -2731,36 +2828,57 @@ export class VideoGenerationEngine {
     result.waitingTaskIds = remaining.map((task) => task.id);
     if (!remaining.some((task) => Boolean(this.continuationReason(task)))) return result;
     let candidates = remaining.filter((task) => Boolean(this.continuationReason(task)) && !this.checkpointErrors.has(task.id));
+    let linksPrevious = candidates.map(() => false);
     if (state.chain) {
       if (state.tasks.some((task, index) => task.batchIndex !== index + 1 || task.batchTotal !== state.tasks.length)) {
         issue(remaining[0].id, '原链任务不完整或段落序号冲突，不能猜测续跑前驱。'); return result;
       }
-      const firstIndex = state.tasks.findIndex((task) => !completed.has(task.id));
-      const suffix = state.tasks.slice(firstIndex);
-      if (suffix.some((task) => completed.has(task.id))) { issue(suffix[0].id, '未完成段之间夹有已成功段，不能跳过成功段后盲目重接新链；已成功视频不会重做。'); return result; }
-      if (suffix.some((task) => !candidates.some((candidate) => candidate.id === task.id))) {
-        issue(suffix[0].id, '原链仍有结果待确认、正在运行或待保存的任务，已恢复原任务查询；明确结果前不建立新收费任务。'); return result;
+      const grouped = this.continuationGroups(state.tasks, candidates, completed);
+      for (const blocked of grouped.blocked) issue(blocked.taskId, blocked.message);
+      const acceptedTasks: VideoGenerationTask[] = [];
+      const acceptedLinks: boolean[] = [];
+      for (let index = 0; index < grouped.tasks.length;) {
+        const island = [grouped.tasks[index]];
+        let cursor = index + 1;
+        while (cursor < grouped.tasks.length && grouped.linksPrevious[cursor]) {
+          island.push(grouped.tasks[cursor]);
+          cursor += 1;
+        }
+        try {
+          for (let offset = 0; offset < island.length; offset += 1) {
+            const task = island[offset];
+            const definition = task.videoJob?.snapshot.previousTail;
+            if (!definition) {
+              if (offset > 0) throw new Error('原后缀的前后段关系不完整，未改接其他任务。');
+              continue;
+            }
+            if (!this.tailIdentityMatches(task)) throw new Error('原尾帧前驱身份或冻结请求指纹不一致，未改接其他段。');
+            if (offset === 0) this.continuationFirstParent(task, state.project.id);
+            else if (definition.predecessorTaskId !== island[offset - 1].id) throw new Error('原后缀的前后段关系不完整，未改接其他任务。');
+          }
+          acceptedTasks.push(...island);
+          acceptedLinks.push(false, ...island.slice(1).map(() => true));
+        } catch (error) { issue(island[0].id, messageOf(error)); }
+        index = cursor;
       }
-      candidates = suffix;
+      candidates = acceptedTasks;
+      linksPrevious = acceptedLinks;
     }
     if (!candidates.length) return result;
-    let parent: ReturnType<VideoGenerationEngine['continuationFirstParent']>;
-    try {
-      if (state.chain) {
-        candidates.forEach((task, index) => {
-          const definition = task.videoJob?.snapshot.previousTail;
-          if (definition && (!this.tailIdentityMatches(task) || index > 0 && definition.predecessorTaskId !== candidates[index - 1].id)) throw new Error('原后缀的前后段关系不完整，未改接其他任务。');
-        });
-        parent = this.continuationFirstParent(candidates[0], state.project.id);
-      }
-    } catch (error) { issue(candidates[0].id, messageOf(error)); return result; }
+    const externalParent = (task: VideoGenerationTask, index: number) => linksPrevious[index] ? undefined : this.continuationFirstParent(task, state.project.id);
     const plan: VideoBatchContinuationPlan = {
       id: id('video_continue'), batchId, projectId: state.project.id, label: `${state.tasks[0].batchLabel || '批量视频'} · 继续`,
       items: candidates.map((task) => ({ taskId: task.id, name: task.videoJob!.snapshot.draft.name || `第 ${task.segmentIndex || task.batchIndex} 段`,
         segmentIndex: task.segmentIndex, reason: this.continuationReason(task)!, willRegenerate: this.continuationReason(task) === 'failed' })),
-      completedTaskIds: [...result.completedTaskIds], requiresAiTail: Boolean(parent && !parent.frozen && parent.definition.selectionMode === 'ai-assisted'), predecessorTaskId: parent?.parent.id,
+      completedTaskIds: [...result.completedTaskIds],
+      requiresAiTail: candidates.some((task, index) => {
+        const parent = externalParent(task, index);
+        return Boolean(parent && !parent.frozen && parent.definition.selectionMode === 'ai-assisted');
+      }),
+      predecessorTaskId: candidates.map(externalParent).find((parent) => parent?.parent.id)?.parent.id,
     };
-    this.continuationPlans.set(plan.id, { publicPlan: structuredClone(plan), signature: state.signature, taskIds: candidates.map((task) => task.id), chain: state.chain });
+    const taskIds = candidates.map((task) => task.id);
+    this.continuationPlans.set(plan.id, { publicPlan: structuredClone(plan), signature: this.continuationBatchState(batchId, false, taskIds).signature, taskIds, linksPrevious, chain: state.chain && linksPrevious.some(Boolean) });
     result.continuation = plan; return result;
   }
 
@@ -2783,14 +2901,14 @@ export class VideoGenerationEngine {
     let creation: BatchContinuationCreation | undefined;
     const check = () => {
       if (this.disposed || controller.signal.aborted) throw Object.assign(new Error('已取消本次批次续跑，未继续提交。'), { name: 'AbortError' });
-      const state = this.continuationBatchState(plan.publicPlan.batchId);
+      const state = this.continuationBatchState(plan.publicPlan.batchId, false, plan.taskIds);
       if (state.signature !== plan.signature) throw new Error('原批次、成片或冻结快照已经变化，请重新点击继续并核对。');
       return state;
     };
     try {
       let state = check();
       let tasks = plan.taskIds.map((taskId) => state.tasks.find((task) => task.id === taskId)!);
-      const firstParent = plan.chain ? this.continuationFirstParent(tasks[0], state.project.id) : undefined;
+      const linksPrevious = plan.linksPrevious.length === tasks.length ? plan.linksPrevious : tasks.map((_, index) => plan.chain && index > 0);
       if (!this.options.desktop?.saveVideoTaskCheckpoint || !this.options.persistState) throw new Error('批次续跑需要持久任务认领记录，当前环境不能安全创建新的收费任务。');
       if (tasks.some((task) => !task?.requestFingerprint || !task.batchItemKey
         || task.videoJob?.batchContinuation && !task.videoJob.batchContinuation.released)) throw new Error('原任务已被另一续跑认领，请返回继续现有续跑批次。');
@@ -2812,7 +2930,7 @@ export class VideoGenerationEngine {
           return { ...task, videoJob: { ...task.videoJob!, batchContinuation: claim }, updatedAt: Date.now() };
         }),
       })));
-      plan.signature = this.continuationBatchState(plan.publicPlan.batchId).signature;
+      plan.signature = this.continuationBatchState(plan.publicPlan.batchId, false, plan.taskIds).signature;
       for (const original of tasks) {
         check();
         const claimed = this.liveTask(original.id)!;
@@ -2829,26 +2947,31 @@ export class VideoGenerationEngine {
         check();
         this.requireRunningHubCredential(original.videoJob!.snapshot.connection.api, apiKey);
       }
-      if (firstParent && !firstParent.frozen && !plan.preparedFirstFrame) {
-        const aiAssisted = firstParent.definition.selectionMode === 'ai-assisted';
-        const source = { assetId: firstParent.video.id, relativePath: firstParent.video.relativePath!, expectedChecksum: firstParent.video.checksum };
+      plan.preparedFrames = plan.preparedFrames || tasks.map(() => undefined);
+      for (let index = 0; index < tasks.length; index += 1) {
+        if (linksPrevious[index] || plan.preparedFrames[index]) continue;
+        const head = tasks[index];
+        const headParent = this.continuationFirstParent(head, state.project.id);
+        if (!headParent || headParent.frozen) continue;
+        const aiAssisted = headParent.definition.selectionMode === 'ai-assisted';
+        const source = { assetId: headParent.video.id, relativePath: headParent.video.relativePath!, expectedChecksum: headParent.video.checksum };
         let frame: WorkbenchExtractedFrame;
         if (aiAssisted) {
           // Historical chains retain their frozen AI contract. New local
           // chains must not acquire a vision dependency just by continuing.
           if (!this.options.selectTailFrame || !this.options.desktop?.extractWorkbenchFrames) throw new Error('AI 选帧服务暂不可用，未生成新的后段视频。');
-          const promptSource = tasks[0].videoJob!.snapshot.draft.source;
+          const promptSource = head.videoJob!.snapshot.draft.source;
           const chapterId = promptSource?.chapterId ?? state.project.sequencePlans.find((entry) =>
-            entry.id === (promptSource?.sequencePlanId || tasks[0].sequencePlanId))?.chapterId;
+            entry.id === (promptSource?.sequencePlanId || head.sequencePlanId))?.chapterId;
           const selection = await this.options.selectTailFrame({
             desktop: this.options.desktop, jobId: id('video_continue_tail'), projectId: state.project.id,
             usageContext: {
               projectId: state.project.id, projectName: state.project.name, chapterId,
               chapterName: state.project.sourceDocuments.find((chapter) => chapter.id === chapterId)?.name,
-              segmentIndex: promptSource?.segmentIndex ?? tasks[0].segmentIndex,
+              segmentIndex: promptSource?.segmentIndex ?? head.segmentIndex,
             },
             source,
-            previousPrompt: firstParent.parent.videoJob!.snapshot.draft.prompt, nextPrompt: tasks[0].videoJob!.snapshot.draft.prompt,
+            previousPrompt: headParent.parent.videoJob!.snapshot.draft.prompt, nextPrompt: head.videoJob!.snapshot.draft.prompt,
             requireAiSelection: true, signal: controller.signal, onBeforeAI: async () => { check(); },
           });
           state = check();
@@ -2866,7 +2989,7 @@ export class VideoGenerationEngine {
           try {
             check();
             const extracted = await this.options.desktop.extractWorkbenchFrames({
-              jobId, projectId: state.project.id, source, mode: 'last', fileName: `${tasks[0].videoJob!.snapshot.draft.name}-续跑上段尾帧.png`,
+              jobId, projectId: state.project.id, source, mode: 'last', fileName: `${head.videoJob!.snapshot.draft.name}-续跑上段尾帧.png`,
             });
             state = check();
             if (extracted.frames.length !== 1) throw new Error(`尾帧抽取返回 ${extracted.frames.length} 张图片，无法确定唯一尾帧。`);
@@ -2878,25 +3001,27 @@ export class VideoGenerationEngine {
           }
         }
         const timestamp = Date.now();
-        const asset: ReferenceAsset = { ...frame, id: id('asset_continue_tail'), name: `${tasks[0].videoJob!.snapshot.draft.name} · ${aiAssisted ? '续跑 AI 衔接帧' : '续跑上段尾帧'}`,
-          type: aiAssisted ? 'reference' : 'last-frame', role: aiAssisted ? 'composition' : 'last-frame', referenceRole: firstParent.definition.referenceRole, mediaType: 'image', source: 'derived',
-          sourceVideoAssetId: firstParent.video.id, sourceVideoChecksum: firstParent.video.checksum,
+        const asset: ReferenceAsset = { ...frame, id: id('asset_continue_tail'), name: `${head.videoJob!.snapshot.draft.name} · ${aiAssisted ? '续跑 AI 衔接帧' : '续跑上段尾帧'}`,
+          type: aiAssisted ? 'reference' : 'last-frame', role: aiAssisted ? 'composition' : 'last-frame', referenceRole: headParent.definition.referenceRole, mediaType: 'image', source: 'derived',
+          sourceVideoAssetId: headParent.video.id, sourceVideoChecksum: headParent.video.checksum,
           sourceTimeSec: frame.timeSec, sourceFrameIndex: frame.frameIndex,
           tags: ['视频抽帧', aiAssisted ? 'AI 辅助选帧' : '自动衔接尾帧', '批次续跑'], createdAt: timestamp, updatedAt: timestamp };
         this.options.setState((current) => applyOwnedProjectUpdate(current, state.project.id, (owner) => ({ ...owner, assets: [asset, ...owner.assets] })));
-        plan.preparedFirstFrame = asset;
+        plan.preparedFrames[index] = asset;
         await this.options.persistState?.(); check();
+        tasks = plan.taskIds.map((taskId) => state.tasks.find((task) => task.id === taskId)!);
       }
       state = check(); tasks = plan.taskIds.map((taskId) => state.tasks.find((task) => task.id === taskId)!);
       const items: VideoBatchItemInput[] = tasks.map((task, index) => {
         const snapshot = task.videoJob!.snapshot;
         const draft = { ...structuredClone(snapshot.draft), reuseTaskId: task.id };
         const definition = snapshot.previousTail;
-        if (index === 0 && definition && plan.preparedFirstFrame) {
-          draft.references[definition.referenceIndex] = { ...draft.references[definition.referenceIndex], assetId: plan.preparedFirstFrame.id, role: definition.referenceRole };
+        const preparedFrame = plan.preparedFrames?.[index];
+        if (!linksPrevious[index] && definition && preparedFrame) {
+          draft.references[definition.referenceIndex] = { ...draft.references[definition.referenceIndex], assetId: preparedFrame.id, role: definition.referenceRole };
           draft.referenceSlotRoles = videoReferenceSelection(draft.references, draft.referenceSlotRoles).referenceSlotRoles;
         }
-        const previousTail = index > 0 && definition ? {
+        const previousTail = linksPrevious[index] && definition ? {
           predecessorItemKey: tasks[index - 1].batchItemKey!, selectionMode: definition.selectionMode,
           requireAiSelection: definition.requireAiSelection,
           placement: { mode: 'replace' as const, index: definition.referenceIndex, role: definition.referenceRole,
@@ -2909,7 +3034,7 @@ export class VideoGenerationEngine {
       // or successful tasks and their immutable cancellation journals stay put.
       if (tasks.some((task) => this.continuationReason(task) === 'preparing')) {
         await this.cancelBatch(plan.publicPlan.batchId, planId);
-        plan.signature = this.continuationBatchState(plan.publicPlan.batchId).signature;
+        plan.signature = this.continuationBatchState(plan.publicPlan.batchId, false, plan.taskIds).signature;
       }
       check();
       return await this.startBatchInternal({ projectId: plan.publicPlan.projectId, label: plan.publicPlan.label, items,
@@ -2922,8 +3047,8 @@ export class VideoGenerationEngine {
       if (creation && ![...creation.sources.values()].some(({ targetTaskId }) => Boolean(this.liveTask(targetTaskId)))) {
         let unchangedSource: string | undefined;
         try {
-          if (this.continuationBatchState(plan.publicPlan.batchId).signature === plan.signature) {
-            unchangedSource = this.continuationBatchState(plan.publicPlan.batchId, true).signature;
+          if (this.continuationBatchState(plan.publicPlan.batchId, false, plan.taskIds).signature === plan.signature) {
+            unchangedSource = this.continuationBatchState(plan.publicPlan.batchId, true, plan.taskIds).signature;
           }
         } catch { /* switched/deleted projects invalidate the old confirmation */ }
         for (const { task: original } of creation.sources.values()) {
@@ -2943,8 +3068,8 @@ export class VideoGenerationEngine {
         // AI preparation. Only our own claim release can refresh this token;
         // edits to inputs, parent pixels or project ownership still invalidate it.
         try {
-          if (unchangedSource && this.continuationBatchState(plan.publicPlan.batchId, true).signature === unchangedSource) {
-            plan.signature = this.continuationBatchState(plan.publicPlan.batchId).signature;
+          if (unchangedSource && this.continuationBatchState(plan.publicPlan.batchId, true, plan.taskIds).signature === unchangedSource) {
+            plan.signature = this.continuationBatchState(plan.publicPlan.batchId, false, plan.taskIds).signature;
           }
         } catch { /* leave the original token stale */ }
       }
@@ -3476,7 +3601,7 @@ export class VideoGenerationEngine {
           }); return;
         }
         const reelBox = isReelBoxVideoApi(config);
-        const statusEndpoint = reelBox ? reelBoxVideoStatusUrl(task.remoteTaskId!) : config.provider === 'rhtv_web' ? defaultRhTvApi.statusEndpointTemplate : config.provider === 'rh_web' ? `${RHWEB_ORIGIN}/v1/videos/{id}` : config.statusEndpointTemplate || (config.provider === 'minimax_h3'
+        const statusEndpoint = isHeizhuVideoApi(config) ? heizhuStatusTemplate(config) : isSeedanceNzVideoApi(config) ? seedanceNzStatusTemplate(config) : reelBox ? reelBoxVideoStatusUrl(task.remoteTaskId!) : config.provider === 'rhtv_web' ? defaultRhTvApi.statusEndpointTemplate : config.provider === 'rh_web' ? `${RHWEB_ORIGIN}/v1/videos/{id}` : config.statusEndpointTemplate || (config.provider === 'minimax_h3'
           ? defaultMiniMaxH3VideoApi.statusEndpointTemplate : config.provider === 'minimax'
           ? defaultMiniMaxVideoApi.statusEndpointTemplate
           : config.provider === 'runninghub' ? defaultRunningHubVideoApi.statusEndpointTemplate : genericVideoStatusEndpoint(config));
@@ -3488,7 +3613,7 @@ export class VideoGenerationEngine {
         if (!currentPoll()) return;
         const mapped = parseVideoApiResult(response, config);
         if ((config.provider === 'rhtv_web' || config.provider === 'rh_web') && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('网页任务编号和原任务不一致，未接收其他结果');
-        if ((reelBox || config.baseUrl?.trim() || isLaoliVideoApi(config) || usesStandardVideoApi(config)) && mapped.remoteTaskId && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('视频接口返回的任务编号与原任务不一致，未接收其他任务结果。');
+        if ((reelBox || config.baseUrl?.trim() || isLaoliVideoApi(config) || isSeedanceNzVideoApi(config) || usesStandardVideoApi(config)) && mapped.remoteTaskId && mapped.remoteTaskId !== task.remoteTaskId) throw new Error('视频接口返回的任务编号与原任务不一致，未接收其他任务结果。');
         if (mapped.status === 'failed') {
           const remoteGenerationEnded = videoTaskRemoteGenerationEnded({ ...task, response });
           if (!remoteGenerationEnded) {
@@ -3591,7 +3716,9 @@ export class VideoGenerationEngine {
         try {
           // Each alternative can be hosted on a different origin. Never reuse
           // authorization from a failed same-origin link on a public CDN URL.
-          headers = origin && new URL(candidate.resultUrl).origin === new URL(origin).origin ? await this.headers(task) : undefined;
+          headers = source.api && isSeedanceNzVideoApi(source.api)
+            ? (origin && seedanceNzAuthorizeDownload(candidate.resultUrl, new URL(origin).origin) ? await this.headers(task) : undefined)
+            : origin && new URL(candidate.resultUrl).origin === new URL(origin).origin ? await this.headers(task) : undefined;
           ensureDownloadActive();
           this.progress(task, { stage: 'downloading', receivedBytes: undefined, totalBytes: undefined,
             message: candidates.length > 1 ? `正在接收云端输出 ${candidateIndex + 1}/${candidates.length}；只获取原任务文件，不会重新生成` : '视频已生成，正在保存到视频资产库' });

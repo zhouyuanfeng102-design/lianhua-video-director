@@ -1,4 +1,5 @@
 import type { Character, Location, Prop, ReferenceAsset } from './types';
+import { seedreamPrivateSkinReference } from './seedreamImagePromptRules';
 import { buildStoryboardReferenceIdentityLines } from './storyboardImageReferenceIdentity';
 
 export interface StoryboardImageReferenceContext {
@@ -14,6 +15,8 @@ export interface StoryboardImageReferenceContext {
   /** Proven first result from this same boundary batch; never a character
    * ownership or a camera/position/action source for the tail image. */
   continuityAssetId?: string;
+  /** Seedream reads 图号分工。不附加角色 ID、身体结构清单或原稿空间原句。 */
+  seedream?: boolean;
 }
 
 const REFERENCE_METADATA_START = '【莲华程序参考用途 v1 开始】';
@@ -116,8 +119,46 @@ export const buildStoryboardImagePromptWithReferences = (
   assetsInActualUploadOrder: readonly ReferenceAsset[],
   context: StoryboardImageReferenceContext = {},
 ): string => {
-  const authoredBody = stripStoryboardImageReferenceMetadata(body);
+  const authoredBody = stripStoryboardImageReferenceMetadata(body)
+    .replace(/图\d+只给[^。\n]*不增加手、腿或另一个身体。/gu, '');
   if (!assetsInActualUploadOrder.length) return authoredBody;
+  if (context.seedream) {
+    const lines = assetsInActualUploadOrder.map((asset, index) => {
+      const picture = index + 1;
+      if (asset.id === context.continuityAssetId) {
+        return `图${picture}只取上一张已成功画面的光线和房间，不取它的站姿和人物位置。`;
+      }
+      const characters = storyboardReferenceCharacters(asset, context);
+      const privateReference = asset.referenceScope === 'nsfw-private-profile'
+        || Boolean(asset.nsfwPrivatePart)
+        || (asset.imageVariant || '').startsWith('private-');
+      if (privateReference) {
+        const names = characters.map((character) => character.name).join('、') || '这个人';
+        return `图${picture}${seedreamPrivateSkinReference(names)}`;
+      }
+      if (characters.length) {
+        const names = characters.map((character) => character.name).join('、');
+        return `图${picture}只取${names}的脸和头发。这个人若有翅膀、兽耳或尾巴，只取长在这个人身上的那一处。不取这张图的站姿、多视角和多出来的身体。`;
+      }
+      const binding = asset.referenceEntityBinding;
+      if (binding?.kind === 'location') {
+        const location = context.locations?.find((item) => item.id === binding.entityId);
+        return `图${picture}只取${location ? location.name : '这个场景'}的房间。`;
+      }
+      if (binding?.kind === 'prop') {
+        const prop = context.props?.find((item) => item.id === binding.entityId);
+        return `图${picture}只取${prop ? prop.name : '这个道具'}的外形。`;
+      }
+      if ((asset.referenceRole || asset.role) === 'scene' || asset.sourceEntityKind === 'location') {
+        return `图${picture}只取这个场景的房间。`;
+      }
+      if ((asset.referenceRole || asset.role) === 'prop' || asset.sourceEntityKind === 'prop') {
+        return `图${picture}只取这个道具的外形。`;
+      }
+      return `图${picture}按本镜正文使用。`;
+    });
+    return [authoredBody, lines.join('\n')].join('\n');
+  }
   const hasCharacterIdentityReference = assetsInActualUploadOrder.some((asset) => asset.id !== context.continuityAssetId && (
     storyboardReferenceCharacters(asset, context).length > 0
     || asset.referenceEntityBinding === undefined && asset.characterReferenceId === undefined

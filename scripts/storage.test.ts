@@ -643,8 +643,8 @@ const kreaCatalogControl = normalizeState({ ...legacyKreaCatalogState,
   imagePromptRules: { ...legacyKreaCatalogState.imagePromptRules, catalogVersion: IMAGE_PROMPT_RULE_CATALOG_VERSION } });
 const upgradedKreaCatalogState = normalizeState(legacyKreaCatalogState);
 assert.equal(upgradedKreaCatalogState.imagePromptRules.catalogVersion, IMAGE_PROMPT_RULE_CATALOG_VERSION);
-assert.equal(upgradedKreaCatalogState.imagePromptRules.ruleSets.length, 11);
-assert.deepEqual(upgradedKreaCatalogState.imagePromptRules.ruleSets.slice(0, 10), legacyKreaCatalogBefore.imagePromptRules.ruleSets);
+assert.equal(upgradedKreaCatalogState.imagePromptRules.ruleSets.length, 15);
+assert.deepEqual(upgradedKreaCatalogState.imagePromptRules.ruleSets.slice(0, 14), legacyKreaCatalogBefore.imagePromptRules.ruleSets);
 assert.deepEqual(upgradedKreaCatalogState.imagePromptRules.categoryPresets, legacyKreaCatalogBefore.imagePromptRules.categoryPresets);
 assert.deepEqual(upgradedKreaCatalogState.imagePromptRules.defaultRuleSetByBackend, legacyKreaCatalogBefore.imagePromptRules.defaultRuleSetByBackend);
 assert.deepEqual(upgradedKreaCatalogState.settings, kreaCatalogControl.settings, 'Krea backfill must not change saved selections, model or workflow parameters');
@@ -656,7 +656,7 @@ assert.deepEqual(upgradedKreaCatalogReloaded, upgradedKreaCatalogState, 'catalog
 const userDeletedKreaCatalogState = clone(upgradedKreaCatalogState);
 userDeletedKreaCatalogState.imagePromptRules.ruleSets = userDeletedKreaCatalogState.imagePromptRules.ruleSets
   .filter((rule) => rule.id !== 'image-rule-krea-2');
-assert.equal(normalizeState(JSON.parse(JSON.stringify(userDeletedKreaCatalogState))).imagePromptRules.ruleSets.length, 10,
+assert.equal(normalizeState(JSON.parse(JSON.stringify(userDeletedKreaCatalogState))).imagePromptRules.ruleSets.length, 14,
   'deleting Krea after the catalog upgrade must remain effective after reload');
 
 // ComfyUI settings are executable workflow state, not a decorative model

@@ -72,7 +72,7 @@ const unwrapError = (input: string): string => {
 const referenceRoleLabels: Readonly<Record<string, string>> = {
   'first-frame': '首帧', 'last-frame': '尾帧', composition: '构图参考',
   character: '人物参考', 'private-part': '私密部位', subject: '主体参考', general: '通用参考', unknown: '未分类',
-  scene: '场景参考', prop: '道具参考', style: '风格参考', motion: '动作参考',
+  scene: '场景参考', prop: '道具参考', style: '风格参考', motion: '姿势参考',
   camera: '摄影参考', audio: '声音参考', dialogue: '对白参考',
   'clay-render': '白模参考', creative: '创意参考',
 };

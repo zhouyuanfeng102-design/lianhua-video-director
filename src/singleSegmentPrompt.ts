@@ -67,6 +67,7 @@ import {
 } from './nsfwPromptRules';
 import { hasNsfwDetailSignal } from './promptConstraints';
 import { repairSupineBodyOrientation, supineBodyOrientationIssues } from './supineBodyOrientation';
+import { sourceContentHash } from './sourceContentHash';
 import { STORY_CAUSALITY_RULE, STORY_CAUSALITY_TRANSLATION_RULE, STORY_UNDERSTANDING_CONTEXT_RULE } from './storyCausalityRules';
 import { CHARACTER_PARTICIPATION_RULE, characterParticipationAliases, resolvePromptCharacterParticipation, stampCharacterParticipation } from './characterParticipation';
 import type {
@@ -1403,15 +1404,22 @@ export async function generateSingleSegmentPrompt(
     if (input.purpose !== 'reference-refresh') {
       prompt = repairSupineBodyOrientation(orientationSource, prompt);
       const repairField = (value: string): string => repairSupineBodyOrientation(orientationSource, value, false);
+      const finalPrompt = repairField(synchronized.finalPrompt || '');
       synchronized = {
        ...synchronized,
-        finalPrompt: repairField(synchronized.finalPrompt || ''),
+        finalPrompt,
         shots: synchronized.shots.map((shot) => ({
          ...shot,
           camera: repairField(shot.camera || ''),
           action: repairField(shot.action || ''),
           space: repairField(shot.space || ''),
         })),
+        promptPlan: synchronized.promptPlan
+          ? { ...synchronized.promptPlan, canonicalPrompt: finalPrompt }
+          : synchronized.promptPlan,
+        promptTrace: synchronized.promptTrace
+          ? { ...synchronized.promptTrace, convertedPromptFingerprint: sourceContentHash(finalPrompt) }
+          : synchronized.promptTrace,
       };
     }
     assertCurrent();

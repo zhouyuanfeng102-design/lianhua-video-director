@@ -7,12 +7,14 @@ import { buildRhWebBody, RHWEB_ORIGIN } from './runningHubWeb';
 import { videoReferenceUsage } from './videoReferenceUsage';
 import { assertVideoReferenceSlots, videoReferenceSlotIndex, videoReferenceSlotSpan } from './videoReferenceSlots';
 import { buildLaoliVideoApiBody, buildStandardVideoApiBody, genericVideoSubmitEndpoint, isLaoliVideoBuiltinProtocol, isStandardVideoApi, parseGenericVideoApiResult } from './genericVideoApi';
+import { buildHeizhuVideoApiBody, heizhuSubmitUrl, isHeizhuVideoApi, parseHeizhuVideoResult } from './heizhuVideoApi';
+import { buildSeedanceNzVideoApiBody, isSeedanceNzVideoApi, parseSeedanceNzVideoResult, seedanceNzSubmitUrl, seedanceNzVideoRoute } from './seedanceNzVideoApi';
 import { getVideoApiImageCapacity } from './videoImageCapacity';
 import { buildV6kVideoApiBody, isV6kVideoBuiltinProtocol } from './v6kVideoApi';
 import { buildReelBoxVideoApiBody, isReelBoxVideoApi, parseReelBoxVideoResult } from './reelBoxVideoApi';
 
 export const usesStandardVideoApi = (config: Omit<VideoTaskApiConfig, 'apiKey'>): boolean =>
-  isStandardVideoApi(config) && !isV6kVideoBuiltinProtocol(config) && !isLaoliVideoBuiltinProtocol(config);
+  isStandardVideoApi(config) && !isV6kVideoBuiltinProtocol(config) && !isLaoliVideoBuiltinProtocol(config) && !isSeedanceNzVideoApi(config) && !isHeizhuVideoApi(config);
 
 export const defaultMiniMaxVideoApi: VideoTaskApiConfig = {
   enabled: true, provider: 'minimax', model: 'MiniMax-Hailuo-2.3',
@@ -62,7 +64,9 @@ export const defaultRunningHubVideoApi: VideoTaskApiConfig = {
 };
 
 /** Resolve the standard RunningHub submit URL without ever putting a credential in it. */
-export const videoApiSubmitEndpoint = (config: Pick<VideoTaskApiConfig, 'provider' | 'endpoint' | 'runningHubAppId'> & Partial<Pick<VideoTaskApiConfig, 'baseUrl'>>): string => {
+export const videoApiSubmitEndpoint = (config: Pick<VideoTaskApiConfig, 'provider' | 'endpoint' | 'runningHubAppId'> & Partial<Pick<VideoTaskApiConfig, 'baseUrl' | 'model' | 'requestTemplate'>>): string => {
+  if (isHeizhuVideoApi(config)) return heizhuSubmitUrl(config);
+  if (isSeedanceNzVideoApi(config)) return seedanceNzSubmitUrl(config);
   if (config.provider === 'rhtv_web') return defaultRhTvApi.endpoint;
   const endpoint = config.endpoint.trim();
   if (config.provider !== 'runninghub') return config.provider === 'generic' || !config.provider ? genericVideoSubmitEndpoint(config) : endpoint;
@@ -126,9 +130,9 @@ const clearUnusedRunningHubTemplateImages = (value: unknown, occupiedSlots: Read
 export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, draft: VideoGenerationDraft, images: string[], audios: string[] = [], videos: string[] = []): Record<string, unknown> => {
   if (config.provider === 'rh_web') return buildRhWebBody(config, draft, images, audios);
   const imageCapacity = getVideoApiImageCapacity(config);
-  if (imageCapacity && imageCapacity.source !== 'presets' && images.length > imageCapacity.maxCount) throw new Error(`当前接口返回的模型图片容量为 ${imageCapacity.maxCount} 张，本次选了 ${images.length} 张；不会丢弃图片，尚未提交视频。`);
+  if (!isSeedanceNzVideoApi(config) && imageCapacity && imageCapacity.source !== 'presets' && images.length > imageCapacity.maxCount) throw new Error(`当前接口返回的模型图片容量为 ${imageCapacity.maxCount} 张，本次选了 ${images.length} 张；不会丢弃图片，尚未提交视频。`);
   const reelBox = isReelBoxVideoApi(config);
-  if ((draft.audioReferences?.length || audios.length) && config.provider !== 'runninghub' && config.provider !== 'minimax_h3' && !reelBox) {
+  if ((draft.audioReferences?.length || audios.length) && config.provider !== 'runninghub' && config.provider !== 'minimax_h3' && !reelBox && !isSeedanceNzVideoApi(config) && !isHeizhuVideoApi(config)) {
     throw new Error('当前连接不支持参考音频，请选择 RunningHub 音频工作流。');
   }
   assertVideoReferenceSlots(draft.references);
@@ -137,6 +141,11 @@ export const buildVideoApiBody = (config: Omit<VideoTaskApiConfig, 'apiKey'>, dr
   // first/last fields or ordered references. Never mutate a saved task draft.
   draft = { ...draft, references: videoReferenceUsage(draft.references, { backend: 'api', api: config, slotRoles: draft.referenceSlotRoles }) };
   if (reelBox) return buildReelBoxVideoApiBody(config, draft, images, audios, videos);
+  if (isHeizhuVideoApi(config)) return buildHeizhuVideoApiBody(config, draft, images, audios, videos);
+  if (isSeedanceNzVideoApi(config)) {
+    if (seedanceNzVideoRoute(config.model) === 'minimax-h3') return buildVideoApiBody({ ...config, provider: 'minimax_h3' }, draft, images, audios, videos);
+    return buildSeedanceNzVideoApiBody(config, draft, images, audios, videos);
+  }
   const firstIndex = draft.references.findIndex((image) => image.role === 'first-frame');
   const lastIndex = draft.references.findIndex((image) => image.role === 'last-frame');
   const slots = draft.references.map(videoReferenceSlotIndex);
@@ -345,6 +354,14 @@ export const parseVideoApiResult = (body: unknown, config: Omit<VideoTaskApiConf
   remoteTaskId: string; stage: VideoGenerationStage; status: 'submitted' | 'running' | 'succeeded' | 'failed' | 'unknown'; resultUrl?: string; archiveHint?: boolean; downloadError?: string; fileId?: string; progress?: number; message?: string;
 } => {
   if (isReelBoxVideoApi(config)) return parseReelBoxVideoResult(body);
+  if (isHeizhuVideoApi(config)) return parseHeizhuVideoResult(body);
+  if (isSeedanceNzVideoApi(config)) {
+    const parsed = parseSeedanceNzVideoResult(body, config);
+    return {
+      ...parsed,
+      stage: parsed.status === 'succeeded' ? 'downloading' : parsed.status === 'failed' ? 'failed' : parsed.status === 'running' ? 'running' : parsed.status === 'unknown' ? 'reconnecting' : 'queued',
+    };
+  }
   if (config.provider === 'minimax_h3') {
     const task = nestedValue(body, 'task');
     const remoteTaskId = String(nestedValue(task, 'id') || nestedValue(body, config.taskIdPath || 'task_id') || '');

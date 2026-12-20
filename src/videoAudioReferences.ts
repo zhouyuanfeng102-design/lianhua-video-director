@@ -1,5 +1,7 @@
 import type { Project, ReferenceAsset, VideoTaskApiConfig } from './types';
+import { isHeizhuVideoApi } from './heizhuVideoApi';
 import { isReelBoxVideoApi } from './reelBoxVideoApi';
+import { isSeedanceNzVideoApi } from './seedanceNzVideoApi';
 import type { VideoGenerationDraft } from './videoGenerationTypes';
 import type { AudioRetainMode, FrozenVideoAudioReference, ProjectVoicePresets, VideoAudioReference, VideoAudioTarget, VideoVoicePreset } from './videoAudioTypes';
 import { sourceContentHash } from './sourceIntegrity';
@@ -24,6 +26,8 @@ export const videoAudioMappedFields = (api: AudioApi) => api?.provider === 'runn
 export const videoAudioSlotCount = (api: AudioApi): number => videoAudioCapability(api).capacity;
 export const videoAudioBindingId = (api: AudioApi, slotIndex: number): string => {
   if (isReelBoxVideoApi(api)) return `reelbox-audio-${slotIndex + 1}`;
+  if (isHeizhuVideoApi(api)) return `heizhu-audio-${slotIndex + 1}`;
+  if (isSeedanceNzVideoApi(api)) return `seedance-nz-audio-${slotIndex + 1}`;
   if (api?.provider === 'minimax_h3') return `minimax-h3-audio-${slotIndex + 1}`;
   if (api?.provider === 'rh_web') return `rh-web-audio-${slotIndex + 1}`;
   const field = videoAudioMappedFields(api).find((entry) => entry.audioIndex === slotIndex);

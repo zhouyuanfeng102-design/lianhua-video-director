@@ -14,7 +14,7 @@ export const nestedValue = (source: unknown, dottedPath: string): unknown => dot
 export const normalizeVideoTaskStatus = (value: unknown): VideoTaskStatus => {
   const status = String(value || '').toLowerCase();
   if (/^(success|succeeded|completed|done)$/u.test(status)) return 'succeeded';
-  if (/^(fail|failed|error|cancelled|canceled)$/u.test(status)) return 'failed';
+  if (/^(fail|failed|failure|error|cancelled|canceled|aborted)$/u.test(status)) return 'failed';
   if (/^(running|processing|generating|in_progress)$/u.test(status)) return 'running';
   if (/^(queued|pending|submitted|created)$/u.test(status)) return 'submitted';
   return 'unknown';

@@ -9,7 +9,7 @@ import { createImageReferenceAssetSnapshot, imageReferenceSnapshotAssets } from 
 import { enqueueImageTask } from './imageTaskQueue';
 import { resolveImageOutputSize, imageReturnedSizeWarning, type ImageOutputSizePreference } from './imageOutputSize';
 import { requestImageModel } from './services/llm';
-import { captureCustomImageRule, requestCustomImagePrompt } from './customImagePrompt';
+import { captureCustomImageRule, requestCustomImagePrompt, requestPoseStoryPrompt } from './customImagePrompt';
 import { assertDirectStoryboardImageApiSupport, resolveDirectStoryboardReferenceImages } from './storyboardImageToImage';
 import type { StoryboardReferenceImageLoader } from './storyboardImages';
 import { withCustomImageRegenerationSnapshot } from './imageAssetRegenerationSnapshot';
@@ -29,6 +29,7 @@ export interface CustomImageGenerationContext {
   storeImage?: (payload: { dataUrl: string; fileName?: string }) => Promise<ManagedMediaResult>;
   generateImage?: typeof requestImageModel;
   convertPrompt?: typeof requestCustomImagePrompt;
+  convertPoseStoryPrompt?: typeof requestPoseStoryPrompt;
   notify: (message: string, tone?: 'normal' | 'error') => void;
   reportError?: (error: unknown) => void;
 }
@@ -38,6 +39,10 @@ export interface CustomImageSubmission {
   sizePreference: ImageOutputSizePreference;
   promptMode?: 'raw' | 'rules';
   ruleSetId?: string;
+  presetId?: string;
+  poseReference?: boolean;
+  poseStory?: boolean;
+  taskName?: string;
 }
 
 // Results are retained until local saving succeeds. The task also carries its
@@ -137,13 +142,15 @@ const saveResult = async (ctx: CustomImageGenerationContext, projectId: string, 
   assertSaveActive();
   if (!managed.managed || !managed.relativePath || !managed.url || !managed.checksum) throw new Error('图片托管未完成，请重试保存。');
   const timestamp = Date.now();
+  const poseReference = task.customImageInput?.poseReference === true;
   const asset = withCustomImageRegenerationSnapshot({
     id: task.resultAssetId || `custom_asset_${task.id}`, name: task.name,
-    type: 'reference', role: 'composition', referenceRole: 'general', referenceScope: 'general', mediaType: 'image',
+    type: 'reference', role: poseReference ? 'motion' : 'composition',
+    referenceRole: poseReference ? 'motion' : 'general', referenceScope: 'general', mediaType: 'image',
     source: 'generated', managed: true, missing: false, url: managed.url, relativePath: managed.relativePath,
     checksum: managed.checksum, sizeBytes: managed.sizeBytes, fileName: managed.fileName, mimeType: managed.mimeType,
     width: actual?.width, height: actual?.height, customImageInput: cloneImageBatchConfig(task.customImageInput),
-    tags: ['自定义生图'], createdAt: timestamp, updatedAt: timestamp,
+    tags: poseReference ? ['姿势参考'] : ['自定义生图'], createdAt: timestamp, updatedAt: timestamp,
   }, task);
   let committed = false;
   ctx.updateBackground((state) => applyOwnedProjectUpdate(state, projectId, (project) => {
@@ -160,7 +167,7 @@ const saveResult = async (ctx: CustomImageGenerationContext, projectId: string, 
   }));
   if (!committed) throw new GenerationTaskCancelledError();
   pendingResults.delete(taskKey(projectId, task.id));
-  announce(ctx, projectId, '自定义图片已生成并保存到资产库。');
+  announce(ctx, projectId, poseReference ? '姿势参考图已生成并保存到资产库。' : '自定义图片已生成并保存到资产库。');
 };
 
 const startWorker = (
@@ -192,9 +199,14 @@ const startWorker = (
           if (!rule) throw new Error('原任务所选规则快照缺失，不能使用当前规则代替。');
           validateTextApi(textApi);
           patchTask(ctx, projectId, task, { preparationStage: 'prompt-convert' });
-          const prompt = await (ctx.convertPrompt || requestCustomImagePrompt)(textApi, {
-            userPrompt: task.customImageInput.userPrompt, rule, width: task.width, height: task.height, signal,
-          });
+          const prompt = task.customImageInput.poseStory
+            ? await (ctx.convertPoseStoryPrompt || requestPoseStoryPrompt)(textApi, {
+              userPrompt: task.customImageInput.userPrompt, rule, preset: task.customImageInput.posePreset,
+              width: task.width, height: task.height, signal,
+            })
+            : await (ctx.convertPrompt || requestCustomImagePrompt)(textApi, {
+              userPrompt: task.customImageInput.userPrompt, rule, width: task.width, height: task.height, signal,
+            });
           assertActive();
           if (!prompt.trim()) throw new Error('规则转换未返回有效提示词；本次未提交生图。');
           task = { ...task, prompt, preparationStage: undefined };
@@ -246,7 +258,7 @@ export const submitCustomImage = async (ctx: CustomImageGenerationContext, input
   try {
     if (!input.userPrompt.trim()) throw new Error('请输入本次生图要求。');
     const ids = orderedIds(input.referenceAssetIds);
-    const selection = resolveWorkbenchImageApi(initial.settings, 'custom');
+    const selection = resolveWorkbenchImageApi(initial.settings, input.poseReference ? 'pose' : 'custom');
     if (selection.issue) throw new Error(selection.issue);
     const api = cloneImageBatchConfig(selection.config);
     validateImageApi(api, ids.length);
@@ -256,8 +268,28 @@ export const submitCustomImage = async (ctx: CustomImageGenerationContext, input
     const textApi = withTextApiUsageContext(cloneImageBatchConfig(initial.settings.textApi), {
       projectId, projectName: initial.project.name, connectionName: '文本 API',
     }, 'image-custom-convert');
+    const poseStory = input.poseStory === true;
     const ruleSelection = promptMode === 'rules'
       ? captureCustomImageRule(initial.imagePromptRules.ruleSets, input.ruleSetId || '', api) : undefined;
+    let posePreset: CustomImageInput['posePreset'];
+    if (ruleSelection && (input.presetId || poseStory)) {
+      const preset = initial.imagePromptRules.categoryPresets.find((item) => item.id === input.presetId);
+      if (!preset) throw new Error('所选分类预设不存在，请重新选择。');
+      if (!preset.enabled) throw new Error(`分类预设“${preset.name}”已禁用，请重新选择。`);
+      if (poseStory) {
+        posePreset = {
+          version: 1, id: preset.id, name: preset.name, presetVersion: preset.version,
+          systemPrompt: preset.systemPrompt, outputRules: preset.outputRules,
+        };
+        const negativePrompt = [ruleSelection.negativePrompt, preset.negativePrompt].filter((part) => part?.trim()).join('\n');
+        if (negativePrompt) ruleSelection.negativePrompt = negativePrompt;
+      } else {
+        ruleSelection.systemPrompt = [ruleSelection.systemPrompt, preset.systemPrompt].filter((part) => part.trim()).join('\n');
+        ruleSelection.outputRules = [ruleSelection.outputRules, preset.outputRules].filter((part) => part.trim()).join('\n');
+        const negativePrompt = [ruleSelection.negativePrompt, preset.negativePrompt].filter((part) => part?.trim()).join('\n');
+        if (negativePrompt) ruleSelection.negativePrompt = negativePrompt;
+      }
+    }
     if (promptMode === 'rules') validateTextApi(textApi);
     const assets = ids.map((id) => {
       const asset = initial.project.assets.find((item) => item.id === id);
@@ -266,9 +298,14 @@ export const submitCustomImage = async (ctx: CustomImageGenerationContext, input
     });
     const imageApiSnapshot = await captureImageApiSnapshot(api, selection.profileId);
     if (!ownerProject(ctx.getState(), projectId)) throw new Error('原项目已不存在，未创建生图任务。');
-    const customImageInput: CustomImageInput = { version: 1, userPrompt: input.userPrompt, promptMode, ruleSelection, operation: 'initial' };
+    const customImageInput: CustomImageInput = {
+      version: 1, userPrompt: input.userPrompt, promptMode, ruleSelection, operation: 'initial',
+      ...(input.poseReference ? { poseReference: true } : {}),
+      ...(poseStory && posePreset ? { poseStory: true, posePreset } : {}),
+    };
     const task = createImageGenerationTask({
-      id: createId('image_task'), name: `${initial.project.name} · 自定义生图 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`,
+      id: createId('image_task'),
+      name: input.taskName || `${initial.project.name} · ${input.poseReference ? '姿势参考' : '自定义生图'} ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`,
       assetKind: 'custom', imageVariant: 'reference', imageGenerationMode: ids.length ? 'image-to-image' : 'text-to-image',
       imageInputMode: ids.length ? 'image-to-image' : 'text-to-image', customImageInput,
       prompt: promptMode === 'raw' ? input.userPrompt : '', negativePrompt: ruleSelection?.negativePrompt,

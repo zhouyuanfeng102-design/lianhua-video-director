@@ -1456,12 +1456,27 @@ export interface CustomImageRuleSnapshot {
   negativePrompt?: string;
 }
 
+/** Frozen category preset for one story-pose text API conversion. */
+export interface PoseStoryPresetSnapshot {
+  version: 1;
+  id: string;
+  name: string;
+  presetVersion: string;
+  systemPrompt: string;
+  outputRules: string;
+}
+
 export interface CustomImageInput {
   version: 1;
   userPrompt: string;
   promptMode: 'raw' | 'rules';
   ruleSelection?: CustomImageRuleSnapshot;
   operation?: 'initial' | 'saved-final' | 'reconvert';
+  /** Pose plates save as the video image-slot pose reference. */
+  poseReference?: boolean;
+  /** Story poses ask the text API to write the image prompt from the selected rule set and category preset. */
+  poseStory?: boolean;
+  posePreset?: PoseStoryPresetSnapshot;
 }
 
 export interface CustomImageDraft {
@@ -1760,6 +1775,12 @@ export interface AppSettings {
   privateImageApiProfileId?: string | null;
   /** Custom-image workbench override only. Null/absent follows the normal image API setting. */
   customImageApiProfileId?: string | null;
+  /** Pose-image workbench override only. Null/absent follows the normal image API setting. */
+  poseImageApiProfileId?: string | null;
+  /** Explicit pose-image rule. Null/absent uses the rule recommended for the selected API. */
+  poseImagePromptRuleSetId?: string | null;
+  /** Explicit pose-image category preset. Null/absent uses a preset compatible with the selected rule. */
+  poseImagePromptPresetId?: string | null;
   /** Last explicit image rule choice for each generation backend. */
   imagePromptRuleSetIdByBackend: Partial<Record<ImageApiConfig['backend'], string>>;
   /** Private-image rule choices are kept separate from ordinary generation. */

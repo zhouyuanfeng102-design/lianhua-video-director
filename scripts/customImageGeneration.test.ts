@@ -121,6 +121,32 @@ const reference = (id: string): ReferenceAsset => ({ id, name: `参考 ${id}`, t
   assert.equal(f.owner().assets.length, 1); assert.equal(f.getState().project.assets.length, 0);
 }
 
+// Story poses call the text API with the selected rule and preset kept apart, then send that result to the image model.
+{
+  const f = fixture();
+  const rule = f.getState().imagePromptRules.ruleSets.find((item) => item.enabled && item.format === 'natural-language')!;
+  const preset = f.getState().imagePromptRules.categoryPresets.find((item) => item.enabled)!;
+  f.mutate((state) => ({ ...state, settings: { ...state.settings, textApi: { ...state.settings.textApi, enabled: true, baseUrl: 'https://text.invalid', model: 'text-fixture' } } }));
+  f.ctx.convertPoseStoryPrompt = async (_api, input) => {
+    assert.equal(input.rule.id, rule.id);
+    assert.equal(input.rule.systemPrompt, rule.systemPrompt);
+    assert.equal(input.preset?.id, preset.id);
+    assert.equal(input.preset?.systemPrompt, preset.systemPrompt);
+    assert.equal(input.userPrompt, '对应人物：\n小舞，女性人模\n这一段要画的姿势：\n她跪着。');
+    return '文字接口按规则和预设写成的姿势提示词';
+  };
+  await f.run({
+    userPrompt: '对应人物：\n小舞，女性人模\n这一段要画的姿势：\n她跪着。',
+    promptMode: 'rules', ruleSetId: rule.id, presetId: preset.id, poseReference: true, poseStory: true,
+  });
+  assert.equal(f.conversions.length, 0);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].input.prompt, '文字接口按规则和预设写成的姿势提示词');
+  assert.equal(f.tasks()[0].customImageInput?.poseStory, true);
+  assert.equal(f.tasks()[0].customImageInput?.posePreset?.id, preset.id);
+  assert.equal(f.tasks()[0].customImageInput?.userPrompt.includes('她跪着。'), true);
+}
+
 // An explicit selected rule is frozen, and failure never falls back to raw.
 {
   const f = fixture(); const rule = f.getState().imagePromptRules.ruleSets.find((item) => item.enabled && item.format === 'natural-language')!;

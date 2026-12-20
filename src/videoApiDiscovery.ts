@@ -1,6 +1,8 @@
 import type { VideoTaskApiConfig } from './types';
 import type { VideoApiParameterCapabilities } from './videoApiCapabilityTypes';
 import { fetchGenericVideoModelMetadata, genericVideoApiBaseUrl, genericVideoApiEndpoints, isReelBoxVideoApi } from './genericVideoApi';
+import { fetchHeizhuPublicJson, heizhuModelDocumentUrl, heizhuModelParameters, heizhuStatusTemplate, heizhuSubmitUrl, heizhuVideoModelListUrl, isHeizhuVideoApi, parseHeizhuVideoModelIds } from './heizhuVideoApi';
+import { seedanceNzHostname, seedanceNzUserAgent } from './seedanceNzVideoApi';
 import { mergeVideoApiParameterCapabilities, parseVideoApiModelMetadata, parseVideoApiOpenApiCapabilities, videoApiCapabilityScope } from './videoApiCapabilities';
 import { reelBoxVideoMode } from './reelBoxVideoApi';
 
@@ -50,6 +52,7 @@ const getDiscoveryJson = async (url: URL, config: VideoTaskApiConfig, signal: Ab
   const authScheme = config.authScheme ?? 'Bearer';
   if (/[\r\n]/u.test(`${key}${authHeader}${authScheme}`)) throw new Error('API 认证设置包含无效换行。');
   const headers: Record<string, string> = { Accept: 'application/json', ...(key ? { [authHeader]: `${authScheme ? `${authScheme} ` : ''}${key}` } : {}) };
+  if (url.hostname.toLowerCase() === seedanceNzHostname) headers['User-Agent'] = seedanceNzUserAgent;
   const desktop = typeof window !== 'undefined' ? window.lianhuaDesktop : undefined;
   const requestId = `video-discovery-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
   const controller = new AbortController();
@@ -237,7 +240,7 @@ const parseDocument = (document: JsonRecord, base: URL, fallback: Partial<VideoT
     }
   }
   const createCandidates = operations.filter((entry) => entry.method === 'post' && !entry.path.includes('{') && !/upload|cancel|receipt|image|audio/iu.test(entry.path)
-    && (/videos?(?:\/generations)?\/?$/iu.test(entry.path) || /(?:create|generate|submit).*video|video.*(?:create|generate|submit)/iu.test(String(entry.operation.operationId || ''))))
+    && (/videos?(?:\/generations|_generation)?\/?$/iu.test(entry.path) || /(?:create|generate|submit).*video|video.*(?:create|generate|submit)/iu.test(String(entry.operation.operationId || ''))))
     .map((entry) => ({ entry, score: /\/videos\/?$/iu.test(entry.path) ? 2 : 1 })).filter(({ entry }) => operationUrl(document, entry, base));
   const maximum = Math.max(...createCandidates.map(({ score }) => score));
   const selected = createCandidates.filter(({ score }) => score === maximum);
@@ -295,6 +298,45 @@ export async function discoverGenericVideoApi(
   options.signal?.addEventListener('abort', onAbort, { once: true });
   try {
     if (options.signal?.aborted) controller.abort();
+    if (isHeizhuVideoApi(config)) {
+      const listed = await fetchHeizhuPublicJson(heizhuVideoModelListUrl(config), controller.signal);
+      const models = parseHeizhuVideoModelIds(listed);
+      const model = config.model?.trim() || '';
+      const ids = [...new Set([...models, model].filter(Boolean))].sort((left, right) => left.localeCompare(right));
+      if (!ids.length) throw new Error('未读取到黑猪视频模型列表，请检查 API 地址与网络后重试。');
+      const endpoint = heizhuSubmitUrl(config);
+      const statusEndpointTemplate = heizhuStatusTemplate(config);
+      const patched = { ...config, endpoint, statusEndpointTemplate };
+      const capabilities: VideoApiParameterCapabilities['models'] = Object.create(null);
+      let sourceUrl = heizhuVideoModelListUrl(config);
+      if (model) {
+        const detailUrl = heizhuModelDocumentUrl(config, model);
+        const detail = await fetchHeizhuPublicJson(detailUrl, controller.signal);
+        const parsed = heizhuModelParameters(detail, model);
+        if (Object.keys(parsed.controls).length || parsed.imageReferences) {
+          capabilities[model] = parsed;
+          sourceUrl = detailUrl;
+        }
+      }
+      return {
+        models: ids,
+        patch: {
+          provider: 'generic', endpoint, statusEndpointTemplate,
+          authHeader: 'Authorization', authScheme: 'Bearer',
+          taskIdPath: 'data.task_id', statusPath: 'data.state', resultUrlPath: 'data.result_url',
+          progressPath: 'data.progress', errorPath: 'msg', requestTemplate: '',
+          fileIdPath: '', fileEndpointTemplate: '', fileUrlPath: '', cancelEndpointTemplate: '', cancelMethod: 'POST',
+          imageUploadEndpoint: '', imageUploadField: '', imageUploadUrlPath: '',
+          videoUploadEndpoint: '', videoUploadField: '', videoUploadUrlPath: '',
+          parameterCapabilities: {
+            models: capabilities, scope: videoApiCapabilityScope(patched), source: 'models', fetchedAt: Date.now(), sourceUrl,
+          },
+        },
+        source: 'standard',
+        warnings: [],
+        message: `已按黑猪媒体协议补齐接口，并获取 ${ids.length} 个视频模型。${capabilities[model] ? '已读取所选模型的时长、比例、分辨率和图片容量。' : ''}`,
+      };
+    }
     const { models, body } = await fetchGenericVideoModelMetadata(config, { ...options, signal: controller.signal });
     const fallback = standardPatch(config);
     const versioned = new URL(genericVideoApiEndpoints({ ...config, baseUrl: genericVideoApiBaseUrl(config), endpoint: '', statusEndpointTemplate: '' }).models);
@@ -309,6 +351,7 @@ export async function discoverGenericVideoApi(
       `${base.origin}${unversionedPath}/openapi.json`,
       `${versioned.origin}${versioned.pathname.replace(/\/models\/?$/u, '')}/openapi.json`,
       `${base.origin}/docs/video-api/openapi.json`,
+      ...(base.hostname.toLowerCase() === seedanceNzHostname ? [`${base.origin}/docs/minimax-h3-openapi.json`] : []),
       ...(unversionedPath ? [`${base.origin}/openapi.json`] : []),
     ])].map((url) => new URL(url));
     const documents = await Promise.all(candidates.map((url) => getDocument(url, config, controller.signal))).catch((error: unknown) => {
@@ -354,6 +397,18 @@ export async function refreshGenericVideoParameterCapabilities(
   options.signal?.addEventListener('abort', onAbort, { once: true });
   try {
     if (options.signal?.aborted) controller.abort();
+    if (isHeizhuVideoApi(config)) {
+      const model = config.model?.trim();
+      if (!model) throw new Error('请先填写视频模型 ID。');
+      const sourceUrl = heizhuModelDocumentUrl(config, model);
+      const detail = await fetchHeizhuPublicJson(sourceUrl, controller.signal);
+      const parsed = heizhuModelParameters(detail, model);
+      if (!Object.keys(parsed.controls).length && !parsed.imageReferences) throw new Error('黑猪未返回此模型的参数限制，请确认模型 ID。');
+      return {
+        models: { [model]: parsed },
+        scope: videoApiCapabilityScope(config), source: 'models', fetchedAt: Date.now(), sourceUrl,
+      };
+    }
     if (isReelBoxVideoApi(config)) {
       const presetsUrl = new URL('/api/v1/presets', genericVideoApiEndpoints(config).submit);
       const catalog = await getDiscoveryJson(presetsUrl, {...config, authHeader: 'Authorization', authScheme: 'Bearer' }, controller.signal, 15_000);
@@ -371,8 +426,10 @@ export async function refreshGenericVideoParameterCapabilities(
     const versioned = new URL(genericVideoApiEndpoints(config).models);
     const unversionedPath = base.pathname.replace(/\/(?:v\d+(?:beta|alpha)?)(?:\/(?:videos|models))?\/?$/iu, '').replace(/\/+$/u, '');
     const candidates = [...new Set([
+      ...(base.hostname.toLowerCase() === seedanceNzHostname ? [`${base.origin}/docs/minimax-h3-openapi.json`] : []),
       `${base.origin}${unversionedPath}/openapi.json`, `${versioned.origin}${versioned.pathname.replace(/\/models\/?$/u, '')}/openapi.json`,
-      `${base.origin}/docs/video-api/openapi.json`, ...(unversionedPath ? [`${base.origin}/openapi.json`] : []),
+      `${base.origin}/docs/video-api/openapi.json`,
+      ...(unversionedPath ? [`${base.origin}/openapi.json`] : []),
     ])].map((url) => new URL(url));
     const [modelsResult, documents] = await Promise.all([
       fetchGenericVideoModelMetadata(config, { ...options, signal: controller.signal }).then((value) => ({ value, error: undefined as unknown }), (error: unknown) => ({ value: undefined, error })),
@@ -383,11 +440,19 @@ export async function refreshGenericVideoParameterCapabilities(
     const ids = [...(modelsResult.value?.models || []), config.model || ''];
     const specifications: Array<{ parsed: ReturnType<typeof parseVideoApiOpenApiCapabilities>; index: number }> = [];
     // Documents declaring another host are not evidence about the configured connection.
-    for (const [index, document] of documents.entries()) if (record(document) && parseDocument(document, base, standardPatch(config))?.patch.endpoint === genericVideoApiEndpoints(config).submit) {
-      const parsed = parseVideoApiOpenApiCapabilities(document, ids);
+    for (const [index, document] of documents.entries()) if (record(document)) {
+      const discovered = parseDocument(document, base, standardPatch(config));
+      const endpoint = discovered?.patch.endpoint;
+      let sameOrigin = false;
+      try { sameOrigin = Boolean(endpoint && new URL(endpoint).origin === base.origin); } catch { sameOrigin = false; }
+      if (!sameOrigin || endpoint !== genericVideoApiEndpoints(config).submit && base.hostname.toLowerCase() !== seedanceNzHostname) continue;
+      let parsed = parseVideoApiOpenApiCapabilities(document, ids);
+      const selectedModel = config.model?.trim() || '';
+      const parsedEntries = Object.values(parsed.models);
+      if (selectedModel && !parsed.models[selectedModel] && parsedEntries.length === 1) parsed = { ...parsed, models: { ...parsed.models, [selectedModel]: parsedEntries[0] } };
       if (Object.keys(parsed.models).length || parsed.common) specifications.push({ parsed, index });
     }
-    const specification = specifications[0];
+    const specification = specifications.find((item) => candidates[item.index].pathname.endsWith('/minimax-h3-openapi.json')) || specifications[0];
     if (!modelsResult.value && !specification) {
       if (timedOut) throw new Error('读取模型参数超时，请检查 API 地址与网络后重试。');
       throw modelsResult.error instanceof Error ? modelsResult.error : new Error('未读取到模型参数，请检查 API 地址与网络后重试。');

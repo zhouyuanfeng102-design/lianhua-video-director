@@ -2995,6 +2995,15 @@ const PRIVATE_PROMPT_NEGATIVE_CONTROL = /(?:负面|反向|negative)\s*(?:提示�
 
 /** Private image facts are sent to local models as positive visual facts only.
  * Historic age gates and negative-prompt prose are metadata, not appearance. */
+const privateAppearanceWithoutOutfit = (fields: Record<string, string>): string => {
+  const outfit = sanitizePrivateImageFact(fields.outfit);
+  let text = sanitizePrivateImageFact(fields.appearance);
+  outfit.split(/[，,、]/u).map((piece) => piece.trim()).filter((piece) => piece.length >= 2).forEach((piece) => {
+    text = text.split(piece).join('');
+  });
+  return text.replace(/[，,；;]{2,}/gu, '，').replace(/^[，,；;\s]+|[，,；;\s]+$/gu, '').trim();
+};
+
 const sanitizePrivateImageFact = (value: unknown): string => String(value || '')
   .split(/[；;\r\n]+/u)
   .map((fragment) => fragment.trim())
@@ -3208,7 +3217,7 @@ export const buildImagePrompt = (
         ? morphologyPromptText(fields, characterMorphology)
         : []),
       !closeUpVariant && sanitizePrivateImageFact(fields.height) ? `身高/高度比例：${sanitizePrivateImageFact(fields.height)}` : '',
-      !closeUpVariant && sanitizePrivateImageFact(fields.appearance) ? `身份外观：${sanitizePrivateImageFact(fields.appearance)}` : '',
+      !closeUpVariant && privateAppearanceWithoutOutfit(fields) ? `身份外观：${privateAppearanceWithoutOutfit(fields)}` : '',
       privateVisualStyleClause(fields.style),
     ].filter(Boolean).join('；');
     const composition = variant === 'private-five-view'

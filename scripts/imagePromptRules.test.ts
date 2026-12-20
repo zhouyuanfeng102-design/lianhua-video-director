@@ -35,6 +35,8 @@ import {
   MODEL_FAMILY_CATEGORY_PRESETS,
   MODEL_FAMILY_RULE_SETS,
 } from '../src/imagePromptModelFamilies';
+import { SEEDREAM_CATEGORY_PRESETS, SEEDREAM_PRIVATE_RULE_ID, SEEDREAM_RULE_ID } from '../src/seedreamImagePromptRules';
+import { POSE_CATEGORY_PRESETS } from '../src/posePromptRules';
 import {
   MOSE_JIANGHU_PRIVATE_IMAGE_PROMPT_RULE,
   MOSE_JIANGHU_NSFW_IMAGE_PROMPT_RULE,
@@ -540,7 +542,11 @@ test('catalog eleven adds five-view presets once without rebinding any sheet def
   assert.equal(migrated.catalogVersion, IMAGE_PROMPT_RULE_CATALOG_VERSION);
   assert.deepEqual(migrated.categoryPresets.slice(0, before.categoryPresets.length), before.categoryPresets.map((preset) =>
     BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.find((current) => current.id === preset.id)!));
-  assert.deepEqual(migrated.categoryPresets.slice(before.categoryPresets.length).map((preset) => preset.id), fiveViewPresetIds);
+  assert.deepEqual(migrated.categoryPresets.slice(before.categoryPresets.length).map((preset) => preset.id), [
+    ...fiveViewPresetIds,
+    ...SEEDREAM_CATEGORY_PRESETS.map((preset) => preset.id),
+    ...POSE_CATEGORY_PRESETS.map((preset) => preset.id),
+  ]);
   for (const previous of before.ruleSets) {
     const next = migrated.ruleSets.find((rule) => rule.id === previous.id)!;
     assert.deepEqual(next, BUILT_IN_IMAGE_PROMPT_RULE_SETS.find((current) => current.id === previous.id));
@@ -708,7 +714,13 @@ test('built-ins expose provider and visual rule sets with every required categor
   );
   const presetIds = new Set(BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.map((item) => item.id));
   BUILT_IN_IMAGE_PROMPT_RULE_SETS.forEach((ruleSet) => {
-    const supportedKinds = modelFamilyRuleIds.includes(ruleSet.id) ? ordinaryAssetKinds : requiredAssetKinds;
+    const supportedKinds = modelFamilyRuleIds.includes(ruleSet.id) || ruleSet.id === SEEDREAM_RULE_ID
+      ? ordinaryAssetKinds
+      : ruleSet.id === SEEDREAM_PRIVATE_RULE_ID
+        ? ['character-private' as const]
+        : ruleSet.id.startsWith('image-rule-pose-')
+          ? []
+          : requiredAssetKinds;
     supportedKinds.forEach((assetKind) => {
       const presetId = ruleSet.defaultPresetByAssetKind[assetKind];
       assert.ok(presetId, `${ruleSet.name} does not bind ${assetKind}`);
@@ -1017,7 +1029,9 @@ test('ComfyUI can manually select every enabled rule without coercing its format
     assert.equal(selected.ruleSet.id, rule.id, 'manual cross-backend choices must never fall back to the ComfyUI rule');
     assert.equal(selected.ruleSource, 'manual');
     assert.equal(selected.ruleSet.format, rule.format);
-    assert.equal(selected.preset.id, rule.defaultPresetByAssetKind.storyboard);
+    const boundStoryboard = rule.defaultPresetByAssetKind.storyboard;
+    if (boundStoryboard) assert.equal(selected.preset.id, boundStoryboard);
+    else assert.equal(selected.preset.assetKind, 'storyboard');
     const contract = buildImagePromptConverterSystemPrompt(selected);
     assert.ok(contract.includes(`目标后端：comfyui；规则集：${rule.name}`));
     assert.ok(contract.includes(`输出格式 ${rule.format}：`));
@@ -1613,7 +1627,9 @@ test('legacy nine-rule libraries gain Krea and the private character catalog onc
       ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.filter((preset) => kreaMultiPersonBindingPresetIds.includes(
         preset.id as (typeof kreaMultiPersonBindingPresetIds)[number],
       )),
-      ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.filter((preset) => preset.assetKind === 'character-private'),
+      ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.filter((preset) => (
+        preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream')
+      )),
       ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.filter((preset) => [
         'image-preset-gpt-image-2-5-micro-nsfw-character',
         'image-preset-gpt-image-2-5-micro-nsfw-storyboard',
@@ -1624,6 +1640,8 @@ test('legacy nine-rule libraries gain Krea and the private character catalog onc
       ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.filter((preset) => novelAiPresetIds.includes(preset.id)),
       ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS.filter((preset) => fiveViewPresetIds.includes(preset.id)),
       ...MODEL_FAMILY_CATEGORY_PRESETS,
+      ...SEEDREAM_CATEGORY_PRESETS,
+      ...POSE_CATEGORY_PRESETS,
     ],
   );
   assert.deepEqual(migrated.defaultRuleSetByBackend, before.defaultRuleSetByBackend);
@@ -1704,7 +1722,7 @@ test('catalog-v2 built-in private presets migrate to positive-only prompts while
     .filter((preset) => preset.assetKind === 'character-private')
     .map((preset) => [preset.id, preset]));
   migrated.categoryPresets
-    .filter((preset) => preset.assetKind === 'character-private')
+    .filter((preset) => preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream'))
     .forEach((preset) => {
       const expected = expectedById.get(preset.id)!;
       assert.equal(preset.systemPrompt, expected.systemPrompt);
@@ -1740,7 +1758,7 @@ test('catalog-v3 built-in private presets migrate to current-target private layo
     .filter((preset) => preset.assetKind === 'character-private')
     .map((preset) => [preset.id, preset]));
   migrated.categoryPresets
-    .filter((preset) => preset.assetKind === 'character-private')
+    .filter((preset) => preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream'))
     .forEach((preset) => {
       const expected = expectedById.get(preset.id)!;
       assert.equal(preset.version, '1.7.0');
@@ -1775,7 +1793,7 @@ test('catalog-v7 built-in private presets migrate away from mixed layout wording
   const migrated = migrateImagePromptRulesState(legacy);
   assert.equal(migrated.catalogVersion, IMAGE_PROMPT_RULE_CATALOG_VERSION);
   migrated.categoryPresets
-    .filter((preset) => preset.assetKind === 'character-private')
+    .filter((preset) => preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream'))
     .forEach((preset) => {
       assert.equal(preset.version, '1.7.0');
       assert.match(preset.outputRules, /当前画面规格是唯一版式合同/u);
@@ -1807,7 +1825,7 @@ test('catalog-v8 private presets migrate away from single-image self-trigger wor
   const migrated = migrateImagePromptRulesState(legacy);
   assert.equal(migrated.catalogVersion, IMAGE_PROMPT_RULE_CATALOG_VERSION);
   migrated.categoryPresets
-    .filter((preset) => preset.assetKind === 'character-private')
+    .filter((preset) => preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream'))
     .forEach((preset) => {
       assert.equal(preset.version, '1.7.0');
       assert.match(preset.outputRules, /当前画面规格是唯一版式合同/u);
@@ -1848,7 +1866,7 @@ test('catalog-v9 upgrades untouched Krea and private presets to single-subject f
   const krea = migrated.ruleSets.find((rule) => rule.id === 'image-rule-krea-2')!;
   assert.equal(krea.version, BUILT_IN_IMAGE_PROMPT_RULE_SETS.find((rule) => rule.id === krea.id)!.version);
   assert.match(krea.systemPrompt, /只有一个实际主体.*连续背景/u);
-  migrated.categoryPresets.filter((preset) => preset.assetKind === 'character-private').forEach((preset) => {
+  migrated.categoryPresets.filter((preset) => preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream')).forEach((preset) => {
     assert.equal(preset.version, '1.7.0');
     assert.match(preset.outputRules, /唯一完整主体.*中央轴.*两侧.*同一背景/u);
   });
@@ -1881,7 +1899,7 @@ test('catalog migration adds only missing Krea dependencies, private, GPT Image 
       'image-preset-prop',
       ...kreaMultiPersonBindingPresetIds,
       ...BUILT_IN_IMAGE_PROMPT_CATEGORY_PRESETS
-        .filter((preset) => preset.assetKind === 'character-private')
+        .filter((preset) => preset.assetKind === 'character-private' && !preset.id.startsWith('image-preset-seedream'))
         .map((preset) => preset.id),
       'image-preset-gpt-image-2-5-micro-nsfw-character',
       'image-preset-gpt-image-2-5-micro-nsfw-storyboard',
@@ -1889,6 +1907,8 @@ test('catalog migration adds only missing Krea dependencies, private, GPT Image 
       ...novelAiPresetIds,
       ...fiveViewPresetIds,
       ...modelFamilyPresetIds,
+      ...SEEDREAM_CATEGORY_PRESETS.map((preset) => preset.id),
+      ...POSE_CATEGORY_PRESETS.map((preset) => preset.id),
     ],
   );
 });

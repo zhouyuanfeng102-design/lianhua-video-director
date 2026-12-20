@@ -545,6 +545,103 @@ assert.deepEqual(
   'a user-selected per-shot reference must be mandatory while inferred entity assets remain supplemental',
 );
 
+const skyPalaceLocation: Location = {
+  ...contextLocation,
+  id: 'location-sky-palace',
+  name: '天空大殿',
+  description: '云上的白色大殿',
+  assetIds: ['asset-location-sky-palace'],
+};
+const livingRoomLocation: Location = {
+  ...contextLocation,
+  id: 'location-living-room',
+  name: '樱井智树家宅邸客厅',
+  description: '早晨的落地窗和木地板客厅',
+  assetIds: ['asset-location-living-room'],
+};
+const skyPalaceReference: ReferenceAsset = {
+  ...locationReference,
+  id: 'asset-location-sky-palace',
+  name: '天空大殿',
+  sourceEntityId: skyPalaceLocation.id,
+};
+const livingRoomReference: ReferenceAsset = {
+  ...locationReference,
+  id: 'asset-location-living-room',
+  name: '樱井智树家宅邸客厅',
+  sourceEntityId: livingRoomLocation.id,
+};
+const embraceBoard: Storyboard = {
+  ...storyboard,
+  id: 'board-embrace',
+  sceneId: 'sequence-scene-embrace',
+  sourceStoryTitle: '扑抱与不会的承诺',
+  sourceStoryContent: '不要像天空大殿那样，把我一个人丢下。',
+  sceneStaging: [{
+    version: 1,
+    sceneId: 's2',
+    worldRelations: ['两人相拥，沙发在樱井智树身后'],
+    participants: [{ id: 'c1', name: '樱井智树', position: '蹲着承接扑抱' }],
+  }],
+  shots: [makeShot(1, {
+    subject: '伊卡洛斯与樱井智树',
+    space: '两人相拥，沙发在樱井智树身后。',
+    action: '伊卡洛斯扑进樱井智树怀里',
+    prompt: '台词：不要像天空大殿那样，把我一个人丢下。',
+    referenceAssetIds: [],
+  })],
+};
+const embraceContext = {
+  characters: [] as Character[],
+  locations: [skyPalaceLocation, livingRoomLocation],
+  props: [] as Prop[],
+  scenes: [] as Scene[],
+  assets: [skyPalaceReference, livingRoomReference],
+  visualScenes: [{
+    id: 's2',
+    title: '一个月后，樱井智树家宅邸客厅',
+    location: '日本一座安静的沿海小镇，樱井智树家宅邸客厅',
+  }],
+};
+const embraceRequest = buildStoryboardImageRequests(embraceBoard, 'storyboard-shots', embraceContext)[0];
+assert.deepEqual(
+  embraceRequest?.referenceAssetIds,
+  [livingRoomReference.id],
+  'a spoken comparison with 天空大殿 must not replace the adopted living-room scene',
+);
+assert.ok(
+  !(embraceRequest?.conversionSource || '').includes('地点“天空大殿”'),
+  'dialogue that only mentions 天空大殿 must not become the still location facts',
+);
+const skyPalaceShotRequest = buildStoryboardImageRequests({
+  ...embraceBoard,
+  shots: [makeShot(1, {
+    subject: '伊卡洛斯',
+    space: '天空大殿中央，高台前。',
+    prompt: '伊卡洛斯站在天空大殿中央。',
+    referenceAssetIds: [],
+  })],
+}, 'storyboard-shots', embraceContext)[0];
+assert.deepEqual(
+  skyPalaceShotRequest?.referenceAssetIds,
+  [skyPalaceReference.id],
+  'a shot whose own space names 天空大殿 still uses that place',
+);
+const suffixOnlyRequest = buildStoryboardImageRequests({
+  ...embraceBoard,
+  shots: [makeShot(1, {
+    subject: '伊卡洛斯与樱井智树',
+    space: '客厅沙发前，樱井智树蹲着，伊卡洛斯站在他面前。',
+    prompt: '台词：不要像天空大殿那样，把我一个人丢下。',
+    referenceAssetIds: [],
+  })],
+}, 'storyboard-shots', { ...embraceContext, visualScenes: [] })[0];
+assert.deepEqual(
+  suffixOnlyRequest?.referenceAssetIds,
+  [livingRoomReference.id],
+  '客厅 in the shot space selects 樱井智树家宅邸客厅 when no adopted scene is available',
+);
+
 const temporaryFoodProp: Prop = {
   ...contextProp,
   id: 'prop-lotus-dish',

@@ -15,7 +15,7 @@ import { buildImagePromptIdentityContext } from './imagePromptIdentityContext';
 import { characterDossierFormForRequest, dossierUsesStory } from './characterDossierPolicy';
 import { buildLandscapeImageSource, IMAGE_PROMPT_LANDSCAPE_SCOPE_CONTRACT, isLandscapeImageRequest } from './imageLocationScope';
 import { buildImagePrompt } from './promptEngine';
-import { applyStoryboardImageOutputSize, assertUsableConvertedStoryboardImagePrompt, buildSelectedStoryboardLandscapeImageRequests, buildStoryboardImageAssetVisualAnchor, buildStoryboardImageRequestFromFrame, buildStoryboardImageRequests, selectStoryboardImageReferences } from './storyboardImages';
+import { applyStoryboardImageOutputSize, assertUsableConvertedStoryboardImagePrompt, buildSelectedStoryboardLandscapeImageRequests, buildStoryboardImageAssetVisualAnchor, buildStoryboardImageRequestFromFrame, buildStoryboardImageRequests, selectStoryboardImageReferences, visualScenesForStoryboardImages } from './storyboardImages';
 import { isGenerationTaskRevoked, settleImageGenerationTask } from './generationTasks';
 import {
   isNsfwPrivateProfileAsset,
@@ -284,6 +284,7 @@ const currentShotRegenerationRequest = (task: ImageGenerationTask, project: Proj
     projectName: project.name, characters: project.characters, locations: project.locations,
     props: project.props, scenes: project.scenes, assets: project.assets,
     generationTaskNames: project.generationTasks.flatMap((item) => item.kind === 'image' || item.kind === 'autofill' ? [item.name] : []),
+    visualScenes: visualScenesForStoryboardImages(project),
   };
   const purpose = storyboardPurpose(task);
   // Deliberately rebuild from the current shot. An old selected-frame caption
@@ -550,6 +551,7 @@ export const resolveImageRegenerationSource = (
         projectName: project.name, characters: project.characters, locations: project.locations,
         props: project.props, scenes: project.scenes, assets: project.assets,
         generationTaskNames: project.generationTasks.flatMap((item) => item.kind === 'image' || item.kind === 'autofill' ? [item.name] : []),
+        visualScenes: visualScenesForStoryboardImages(project),
       };
       const hasCustomFrame = task.imageFrameIndex !== undefined || task.imageFrameCount !== undefined
         || task.imageFrameDescription !== undefined || task.imageFrameTimeSec !== undefined;

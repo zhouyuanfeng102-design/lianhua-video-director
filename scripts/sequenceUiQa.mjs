@@ -1634,7 +1634,7 @@ const runLegacyKreaCatalogRegression = async (sourceState) => {
   fixture.imagePromptRules.schemaVersion = 1;
   delete fixture.imagePromptRules.catalogVersion;
   fixture.imagePromptRules.ruleSets = fixture.imagePromptRules.ruleSets.filter((rule) => rule.id !== kreaRuleId);
-  assert.equal(fixture.imagePromptRules.ruleSets.length, 10, 'legacy QA must begin with the current catalog minus Krea');
+  assert.equal(fixture.imagePromptRules.ruleSets.length, 14, 'legacy QA must begin with the current catalog minus Krea');
   const editedRule = fixture.imagePromptRules.ruleSets.find((rule) => rule.id === editedRuleId);
   assert.ok(editedRule, 'legacy QA must contain the existing ComfyUI rule');
   Object.assign(editedRule, {
@@ -1766,7 +1766,7 @@ const runLegacyKreaCatalogRegression = async (sourceState) => {
       return library?.catalogVersion === catalogVersion && library.ruleSets.filter((rule) => rule.id === ruleId).length === 1;
     }, { key: storageKey, ruleId: kreaRuleId, catalogVersion: currentCatalogVersion });
     const migrated = await readState();
-    assert.equal(migrated.imagePromptRules.ruleSets.length, 11);
+    assert.equal(migrated.imagePromptRules.ruleSets.length, 15);
     assertPreserved(migrated);
     await selectKreaInLibrary();
     assert.equal(await regressionPage.getByLabel('输出格式', { exact: true }).inputValue(), 'natural-language');
@@ -1785,7 +1785,7 @@ const runLegacyKreaCatalogRegression = async (sourceState) => {
     assert.equal(await rules.inputValue(), manualRuleId, 'opening ComfyUI must preserve the pre-upgrade manual rule');
     assert.equal(await category.inputValue(), manualPresetId, 'opening ComfyUI must preserve the pre-upgrade category');
     const ruleOptions = await rules.locator('option').evaluateAll((options) => options.map((option) => ({ id: option.value, label: option.textContent })));
-    assert.equal(ruleOptions.length, 11, 'ComfyUI dropdown must expose all enabled migrated rules');
+    assert.equal(ruleOptions.length, 15, 'ComfyUI dropdown must expose all enabled migrated rules');
     assert.match(ruleOptions.find((option) => option.id === kreaRuleId)?.label || '', /Krea-2.*自然语言/u);
     await rules.selectOption(kreaRuleId);
     await regressionPage.waitForFunction(({ key, ruleId }) => JSON.parse(localStorage.getItem(key) || '{}')

@@ -7,6 +7,7 @@ import { VideoGenerationEngine, type VideoGenerationEngineOptions } from '../src
 import { createInitialState, normalizeState, serializeStateForStorage } from '../src/storage';
 import type { AppState, Project, VideoGenerationTask, VideoTaskApiConfig } from '../src/types';
 import type { VideoBatchResumeResult, VideoBatchStartInput, VideoBatchStartResult, VideoGenerationDesktop } from '../src/videoGenerationTypes';
+import { videoTaskTerminalProviderFailure } from '../src/videoGenerationQueue';
 import type { VideoTailFrameSelectionResult } from '../src/videoFrameSelection';
 
 // Independent boundary tests. No real API, credentials, media, production
@@ -423,12 +424,62 @@ test('changed parent after confirmation planning invalidates the suffix before g
   } finally { h.engine.dispose(); }
 });
 
+test('seedance FAILURE envelope counts as a finished provider failure', async () => {
+  const task = { kind: 'video', remoteTaskId: 'task_x', status: 'submitted', response: {
+    code: 'success', data: { status: 'FAILURE', task_id: 'task_x', fail_reason: 'provider rejected the prompt', data: { status: 'failed', id: 'task_x' } },
+  }, videoJob: { stage: 'stopped', trackingStopped: true, snapshot: { connection: { backend: 'api', api: {
+    enabled: true, provider: 'generic', endpoint: 'https://api.seedance.nz/v1/videos', baseUrl: 'https://api.seedance.nz',
+    statusEndpointTemplate: 'https://api.seedance.nz/v1/videos/{id}', model: 'minimax-h3-comfyui-max',
+    statusPath: 'status', taskIdPath: 'id', resultUrlPath: 'download_url', apiKey: '',
+  } } } } } as VideoGenerationTask;
+  assert.equal(videoTaskTerminalProviderFailure(task), true);
+});
+
+test('provider FAILURE on a stopped submitted segment is continued together with the unsubmitted successor', async () => {
+  const h = harness('success');
+  try {
+    const batch = await h.engine.startBatch(inputFor(h.holder.state.project.id, 4));
+    await waitFor(() => h.tasks(batch.batchId).length === 4 && h.tasks(batch.batchId).every((task) => Boolean(task.resultAssetId)), 'provider-failure fixture was not saved');
+    const originals = h.tasks(batch.batchId);
+    const rejected = originals[1];
+    const waiting = originals[2];
+    h.holder.state.project.generationTasks = h.holder.state.project.generationTasks.map((raw) => {
+      if (raw.id === rejected.id) {
+        const task = raw as VideoGenerationTask;
+        const stopped: VideoGenerationTask = { ...task, status: 'submitted', resultAssetId: undefined, resultUrl: undefined,
+          response: { id: task.remoteTaskId, status: 'FAILURE', error: { message: 'provider rejected the prompt' } },
+          error: 'provider rejected the prompt',
+          videoJob: { ...task.videoJob!, stage: 'stopped', trackingStopped: true, resultAssetIds: undefined, downloadError: undefined } };
+        h.journals.set(stopped.id, structuredClone(stopped));
+        return stopped;
+      }
+      if (raw.id !== waiting.id) return raw;
+      const task = raw as VideoGenerationTask;
+      const cancelled: VideoGenerationTask = { ...task, status: 'failed', remoteTaskId: undefined, resultAssetId: undefined, resultUrl: undefined,
+        videoJob: { ...task.videoJob!, stage: 'stopped', batchQueueState: 'cancelled', resultAssetIds: undefined, downloadError: undefined,
+          preparation: { ...task.videoJob!.preparation!, phase: 'preparing' },
+          tailPreparation: { ...task.videoJob!.tailPreparation, phase: 'cancelled', revision: (task.videoJob!.tailPreparation?.revision || 0) + 1, message: 'fixture stopped before submit' } } };
+      h.journals.set(cancelled.id, structuredClone(cancelled));
+      return cancelled;
+    });
+    const summary = await h.engine.resumeBatch(batch.batchId);
+    assert.deepEqual(summary.continuation?.items.map((item) => item.taskId), [rejected.id, waiting.id]);
+    assert.equal(h.tasks(batch.batchId).find((task) => task.id === rejected.id)?.status, 'failed');
+    assert.equal(h.tasks(batch.batchId).find((task) => task.id === rejected.id)?.videoJob?.stage, 'failed');
+    const continued = await h.engine.confirmContinueBatch(summary.continuation!.id);
+    await waitFor(() => h.tasks(continued.batchId).length === 2 && h.tasks(continued.batchId).every((task) => Boolean(task.resultAssetId)), 'rejected segment and its successor were not generated');
+    assert.equal(h.tasks(continued.batchId)[1].videoJob?.snapshot.previousTail?.predecessorTaskId, h.tasks(continued.batchId)[0].id);
+    assert.equal(h.generationRequests().filter((request) => request.method === 'POST' && request.url === config.endpoint).length, 6);
+  } finally { h.engine.dispose(); }
+});
+
 test('historical chain holes never regenerate successful middle tasks or reconnect across them', async () => {
   const h = harness('success');
   try {
     const batch = await h.engine.startBatch(inputFor(h.holder.state.project.id, 4));
     await waitFor(() => h.tasks(batch.batchId).length === 4 && h.tasks(batch.batchId).every((task) => Boolean(task.resultAssetId)), 'four-task completed fixture was not saved');
     const originals = structuredClone(h.tasks(batch.batchId));
+    const keptAssets = [originals[0].resultAssetId, originals[2].resultAssetId];
     const failedIds = new Set([originals[1].id, originals[3].id]);
     h.holder.state.project.generationTasks = h.holder.state.project.generationTasks.map((raw) => {
       if (!failedIds.has(raw.id)) return raw;
@@ -439,11 +490,62 @@ test('historical chain holes never regenerate successful middle tasks or reconne
       return failed;
     });
     const summary = await h.engine.resumeBatch(batch.batchId);
-    assert.equal(summary.continuation, undefined);
-    assert.ok(summary.issues.some((issue) => /夹有已成功段|前驱|新链/u.test(issue.message)));
+    assert.deepEqual(summary.continuation?.items.map((item) => item.taskId), [originals[1].id, originals[3].id]);
     assert.ok(summary.completedTaskIds.includes(originals[0].id) && summary.completedTaskIds.includes(originals[2].id));
-    await settle();
-    assert.equal(h.generationRequests().length, 4, 'a gap cannot cause regeneration of the old successful middle task');
+    assert.equal(h.generationRequests().length, 4, 'opening the split continuation does not regenerate the saved middle segment');
+    const continued = await h.engine.confirmContinueBatch(summary.continuation!.id);
+    await waitFor(() => h.tasks(continued.batchId).length === 2 && h.tasks(continued.batchId).every((task) => Boolean(task.resultAssetId)), 'hole continuation did not finish the two failed segments');
+    const created = h.tasks(continued.batchId);
+    assert.equal(created[0].videoJob?.snapshot.previousTail, undefined);
+    assert.equal(created[1].videoJob?.snapshot.previousTail, undefined);
+    assert.notEqual(created[1].videoJob?.snapshot.batchPredecessorTaskId, created[0].id);
+    assert.deepEqual(h.tasks(batch.batchId).filter((task) => task.resultAssetId).map((task) => task.resultAssetId).filter((id) => keptAssets.includes(id)), keptAssets);
+    assert.equal(h.generationRequests().length, 6, 'only the two failed segments are submitted again');
+  } finally { h.engine.dispose(); }
+});
+
+test('an unlinked failed segment can continue while a tail segment without a saved predecessor waits', async () => {
+  const h = harness('success');
+  try {
+    const batch = await h.engine.startBatch(inputFor(h.holder.state.project.id, 4));
+    await waitFor(() => h.tasks(batch.batchId).length === 4 && h.tasks(batch.batchId).every((task) => Boolean(task.resultAssetId)), 'independent-segment fixture was not saved');
+    const originals = h.tasks(batch.batchId);
+    const unresolved = originals[1];
+    const waiting = originals[2];
+    const independent = originals[3];
+    h.holder.state.project.generationTasks = h.holder.state.project.generationTasks.map((raw) => {
+      if (raw.id === unresolved.id) {
+        const task = raw as VideoGenerationTask;
+        const stopped: VideoGenerationTask = { ...task, status: 'submitted', resultAssetId: undefined, resultUrl: undefined,
+          videoJob: { ...task.videoJob!, stage: 'stopped', trackingStopped: true, resultAssetIds: undefined, downloadError: undefined } };
+        h.journals.set(stopped.id, structuredClone(stopped));
+        return stopped;
+      }
+      if (raw.id === waiting.id) {
+        const task = raw as VideoGenerationTask;
+        const cancelled: VideoGenerationTask = { ...task, status: 'failed', remoteTaskId: undefined, resultAssetId: undefined, resultUrl: undefined,
+          videoJob: { ...task.videoJob!, stage: 'stopped', batchQueueState: 'cancelled', resultAssetIds: undefined, downloadError: undefined,
+            preparation: { ...task.videoJob!.preparation!, phase: 'preparing' },
+            tailPreparation: { ...task.videoJob!.tailPreparation, phase: 'cancelled', revision: (task.videoJob!.tailPreparation?.revision || 0) + 1, message: 'fixture stopped before submit' } } };
+        h.journals.set(cancelled.id, structuredClone(cancelled));
+        return cancelled;
+      }
+      if (raw.id !== independent.id) return raw;
+      const task = raw as VideoGenerationTask;
+      const snapshot = { ...task.videoJob!.snapshot, previousTail: undefined };
+      const failed: VideoGenerationTask = { ...task, status: 'failed', remoteTaskId: undefined, resultAssetId: undefined, resultUrl: undefined,
+        videoJob: { ...task.videoJob!, stage: 'failed', snapshot, preparation: { ...task.videoJob!.preparation!, phase: 'post-started' }, resultAssetIds: undefined, downloadError: undefined } };
+      h.journals.set(failed.id, structuredClone(failed));
+      return failed;
+    });
+    const summary = await h.engine.resumeBatch(batch.batchId);
+    assert.deepEqual(summary.continuation?.items.map((item) => item.taskId), [independent.id]);
+    assert.ok(summary.issues.some((issue) => issue.taskId === waiting.id && /还没有可衔接的已保存视频/u.test(issue.message)));
+    const continued = await h.engine.confirmContinueBatch(summary.continuation!.id);
+    await waitFor(() => h.tasks(continued.batchId).length === 1 && Boolean(h.tasks(continued.batchId)[0].resultAssetId), 'unlinked failure was not generated');
+    assert.equal(h.tasks(continued.batchId)[0].videoJob?.snapshot.previousTail, undefined);
+    assert.equal(h.tasks(batch.batchId).find((task) => task.id === waiting.id)?.remoteTaskId, undefined);
+    assert.equal(h.generationRequests().filter((request) => request.method === 'POST' && request.url === config.endpoint).length, 5);
   } finally { h.engine.dispose(); }
 });
 

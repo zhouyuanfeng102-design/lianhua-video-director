@@ -286,6 +286,44 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
   plan.overallSoundscape = soundscape || (input.audioMode === 'none' ? 'N/A'
     : en ? H3_EXISTING_SOUND_SUMMARY_EN : H3_EXISTING_SOUND_SUMMARY_ZH);
   plan.nonDiegeticMusic = musicLine(plan.nonDiegeticMusic);
+  const canAdjustTiming = (event: H3PerformanceEvent) => !input.preserveSpeechTiming || event.kind !== 'speech';
+  const shiftEvent = (event: H3PerformanceEvent, offset: number) => {
+    if (event.startSec !== undefined) event.startSec = Number((event.startSec + offset).toFixed(3));
+    if (event.endSec !== undefined) event.endSec = Number((event.endSec + offset).toFixed(3));
+  };
+  // A shot clock that was left unmarked still starts near zero. Adding the cut
+  // once keeps the later lines after the earlier ones. Repacking only the lines
+  // that fall before the cut leaves the later shot-local numbers in place, and
+  // those numbers then overlap the lines that were moved to the cut.
+  const usesShotClock = (starts: number[], windowStart: number) => {
+    if (!(windowStart > 0.001) || !starts.length) return false;
+    const earliest = Math.min(...starts);
+    return windowStart - earliest > Math.max(0.5, windowStart / 2);
+  };
+  plan.shots.forEach((shot, index) => {
+    const windowStart = shot.startSec;
+    const windowEnd = plan.shots[index + 1]?.startSec;
+    const adjustable = shot.events.filter((event) => canAdjustTiming(event) && (event.startSec !== undefined || event.endSec !== undefined));
+    if (usesShotClock(adjustable.map((event) => event.startSec ?? windowStart), windowStart)) {
+      adjustable.forEach((event) => shiftEvent(event, windowStart));
+      return;
+    }
+    const timed = adjustable.filter((event) => (event.startSec ?? windowStart) < windowStart - 0.001);
+    if (timed.length) {
+      const spans = timed.map((event) => Math.max(0.4, (event.endSec ?? event.startSec ?? windowStart) - (event.startSec ?? windowStart)));
+      const available = windowEnd !== undefined ? Math.max(0.4 * timed.length, windowEnd - windowStart) : spans.reduce((sum, span) => sum + span, 0);
+      const total = spans.reduce((sum, span) => sum + span, 0) || available;
+      const scale = total > available ? available / total : 1;
+      let cursor = windowStart;
+      timed.forEach((event, eventIndex) => {
+        const length = Math.max(0.2, spans[eventIndex] * scale);
+        const end = windowEnd === undefined ? cursor + length : Math.min(windowEnd, cursor + length);
+        event.startSec = Number(cursor.toFixed(3));
+        event.endSec = Number(end.toFixed(3));
+        cursor = event.endSec;
+      });
+    }
+  });
   const fullReference = input.mode === 'full-reference';
   const speakerTokens = h3PerformanceSpeakerTokens(plan);
   const entries = new Map(input.characters.map((entry) => [entry.characterId, entry]));
@@ -465,14 +503,22 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
     };
     const speakers = unseen && event.channel !== 'off-screen'
       ? spokenNames(event.speakerCharacterIds) : voiceLabel(event.speakerCharacterIds);
+    const inner = event.channel === 'inner-voice';
     const verb = event.channel === 'off-screen' ? (en ? 'says from off-screen' : '从画外说')
-      : en ? narration ? 'says in an off-screen voiceover' : 'says'
-        : narration ? '以画外旁白说' : '说';
+      : en ? (narration || inner) ? 'says in an off-screen voiceover' : 'says'
+        : narration ? '以画外旁白说' : inner ? '在脑海中说' : '说';
     if (event.kind === 'speech') {
       const dialogue = `<d>[${dialogueLanguageTag(event.language)}] ${event.continuesFromPreviousShot ? '<scenetrans>' : ''}${event.text}${event.continuesInNextShot ? '<scenetrans>' : ''}</d>`;
       const preface = voicePreface(event.speakerCharacterIds);
       const comma = preface ? (en ? ',' : '，') : '';
       output.push(`${time(event)}${speakers}${preface}${comma}${en ? ` ${verb}: ` : `${verb}：`}${dialogue}`);
+      if (narration || inner) {
+        const faces = unique([...event.speakerCharacterIds, ...[...visibleShots.keys()]])
+          .filter((id) => visible(shot, id));
+        if (faces.length) output.push(en
+          ? `On screen, ${faces.map(name).join(' and ')}'s lips remain completely closed.`
+          : `画面里${faces.map(name).join('与')}的嘴唇保持闭合。`);
+      }
     } else {
       const position = event.channel === 'on-screen' ? (en ? 'on-screen' : '画内') : (en ? 'off-screen' : '画外');
       const vocal = authored(event.vocalDescription || '');
@@ -527,26 +573,6 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
       }
     }
   }
-  const canAdjustTiming = (event: H3PerformanceEvent) => !input.preserveSpeechTiming || event.kind !== 'speech';
-  plan.shots.forEach((shot, index) => {
-    const windowStart = shot.startSec;
-    const windowEnd = plan.shots[index + 1]?.startSec;
-    const timed = shot.events.filter((event) => canAdjustTiming(event) && (event.startSec ?? windowStart) < windowStart - 0.001);
-    if (timed.length) {
-      const spans = timed.map((event) => Math.max(0.4, (event.endSec ?? event.startSec ?? windowStart) - (event.startSec ?? windowStart)));
-      const available = windowEnd !== undefined ? Math.max(0.4 * timed.length, windowEnd - windowStart) : spans.reduce((sum, span) => sum + span, 0);
-      const total = spans.reduce((sum, span) => sum + span, 0) || available;
-      const scale = total > available ? available / total : 1;
-      let cursor = windowStart;
-      timed.forEach((event, eventIndex) => {
-        const length = Math.max(0.2, spans[eventIndex] * scale);
-        const end = windowEnd === undefined ? cursor + length : Math.min(windowEnd, cursor + length);
-        event.startSec = Number(cursor.toFixed(3));
-        event.endSec = Number(end.toFixed(3));
-        cursor = event.endSec;
-      });
-    }
-  });
   const clipEnd = Number.isFinite(input.durationSec) && (input.durationSec || 0) > 0 ? Number(input.durationSec) : undefined;
   if (clipEnd) {
     const timedEvents = plan.shots.flatMap((shot) => shot.events.filter((event) =>
@@ -577,9 +603,13 @@ export const renderH3PerformancePlan = (input: RenderH3PerformancePlanInput): Re
     const windowStart = shot.startSec;
     const windowEnd = plan.shots[index + 1]?.startSec;
     let proseCursor = windowStart;
+    const proseStarts = [...shot.visualDescription.matchAll(/本段\s*(\d+(?:\.\d+)?)\s*[–\-到至]\s*\d+(?:\.\d+)?\s*秒|From\s+(\d+(?:\.\d+)?)\s+to\s+\d+(?:\.\d+)?\s+seconds of this clip/giu)]
+      .map((match) => Number(match[1] ?? match[2]));
+    const shiftProse = usesShotClock(proseStarts, windowStart);
     const moveRange = (startText: string, endText: string, write: (from: number, to: number) => string): string => {
       const start = Number(startText);
       const end = Number(endText);
+      if (shiftProse) return write(Number((start + windowStart).toFixed(2)), Number((end + windowStart).toFixed(2)));
       if (!(start < windowStart - 0.001)) return '';
       const span = Math.max(0.2, end - start);
       const room = windowEnd !== undefined ? Math.max(0.2, windowEnd - proseCursor) : span;

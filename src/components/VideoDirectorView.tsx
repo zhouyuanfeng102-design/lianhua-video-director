@@ -50,7 +50,7 @@ import type { TailFrameTools, TailFrameSelectionContext } from './PreviousVideoT
 import {
   applyAutomaticVideoTailEntries, automaticVideoTailIssue, buildOneClickVideoTailEntries,
   applyVideoTailReference, getVideoTailReferencePlacements, getVideoTailCharacterPlacement, lookupPreviousSequenceSegment, lookupPreviousSegmentVideos,
-  oneClickVideoTailReferencePlacement, resolveAutomaticVideoTailInput, videoTailSequenceFingerprint, videoTailTaskPresentation,
+  oneClickVideoTailReferencePlacement, rebindVideoTailSelections, resolveAutomaticVideoTailInput, videoTailSequenceFingerprint, videoTailTaskPresentation,
   type AutomaticVideoTailConfiguration, type VideoTailReferencePlacement,
 } from '../videoTailReference';
 import { prepareVideoTailCharacterDraft } from '../videoTailCharacters';
@@ -200,7 +200,7 @@ function VideoH3MediaModeNotice({ draft, onRefresh, onUpdated, onBusy, disabled 
 const imageRoles: Array<[ReferenceRole, string]> = [
   ['general', '通用参考'], ['character', '人物参考'], ['private-part', '私密部位'], ['subject', '主体参考'], ['scene', '场景参考'],
   ['composition', '构图参考'], ['first-frame', '首帧'], ['middle-frame', '中间帧'], ['last-frame', '尾帧'], ['style', '风格参考'],
-  ['prop', '道具参考'], ['camera', '摄影参考'], ['motion', '动作参考'], ['clay-render', 'Clay Render'], ['creative', '创意参考'],
+  ['prop', '道具参考'], ['camera', '摄影参考'], ['motion', '姿势参考'], ['clay-render', 'Clay Render'], ['creative', '创意参考'],
 ];
 const imageRoleLabel = (role: ReferenceRole) => imageRoles.find(([key]) => key === role)?.[1] || role;
 type ReferenceUsageContext = Parameters<typeof videoReferenceUsage>[1];
@@ -1100,16 +1100,6 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
       runningHubImageRoles: api.runningHubImageRoles, runningHubMappedFields: api.runningHubMappedFields } : undefined }),
     [backend, workflowId, apiProfileId, runningHubWorkflowId, runningHubWebAppId, workflow, retryConnection, settings.comfyuiVideo?.baseUrl, api]);
   const connectionScopeRef = useRef(connectionScope);
-  useEffect(() => {
-    if (connectionScopeRef.current === connectionScope) return;
-    connectionScopeRef.current = connectionScope;
-    setAutomaticTails((current) => {
-      if (Object.keys(current).length) setNotice('视频连接或工作流已变化，已清除本轮自动衔接；请按新图片槽重新设置。');
-      return {};
-    });
-    setTailCharacterModes({});
-    setConfirmation(undefined);
-  }, [connectionScope]);
   const parameters = useMemo(() => readVideoParameterText(parameterText), [parameterText]);
   const presentationApi = useMemo(() => videoConfiguredApiState(settings, { backend, apiProfileId, runningHubWorkflowId, runningHubWebAppId, parameters: parameters.value },
     retryConnection?.backend === 'api' ? retryConnection.api : undefined).api || api,
@@ -1242,6 +1232,44 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
     return [candidate.draft, prepared.issue, prepared.draft.prompt,
       videoBatchReferenceFingerprint(prepared.draft, project.assets)];
   }));
+  useEffect(() => {
+    if (connectionScopeRef.current === connectionScope) return;
+    connectionScopeRef.current = connectionScope;
+    setConfirmation(undefined);
+    if (!Object.keys(tailCharacterModes).length && !Object.keys(automaticTails).length) return;
+    const candidateFor = (segmentId: string) => {
+      const row = baseRows.find((entry) => entry.segmentId === segmentId);
+      if (!row) return undefined;
+      const language = languages[row.segmentId] || (row.zh ? 'zh' : 'en');
+      return row[language] || row.zh || row.en;
+    };
+    const rebound = rebindVideoTailSelections({
+      modes: tailCharacterModes, tails: automaticTails, connectionScope,
+      sourceFingerprints: Object.fromEntries(baseRows.filter((row) => tailCharacterModes[row.segmentId]).map((row) => [row.segmentId, characterSourceFingerprint(row)])),
+      resolveCharacterPlacement: (segmentId) => {
+        const candidate = candidateFor(segmentId);
+        if (!candidate) return { reason: '本段当前没有可提交稿件' };
+        const prepared = prepareVideoTailCharacterDraft(project, candidate.draft, { preserveSlots: hasEditedTailReferences(segmentId) });
+        if (prepared.issue) return { reason: prepared.issue };
+        return getVideoTailCharacterPlacement({ ...usageContextForDraft(candidate.draft), references: prepared.draft.references });
+      },
+      resolvePlainPlacement: (segmentId) => {
+        const candidate = candidateFor(segmentId);
+        if (!candidate) return { reason: '本段当前没有可提交稿件' };
+        const placements = getVideoTailReferencePlacements({ ...usageContextForDraft(candidate.draft), references: candidate.draft.references });
+        return { options: placements.options, placement: oneClickVideoTailReferencePlacement(placements.options, candidate.draft.references), reason: placements.reason };
+      },
+    });
+    if (rebound.changed) { setTailCharacterModes({ ...rebound.modes }); setAutomaticTails({ ...rebound.tails }); }
+    const kept = [Object.keys(tailCharacterModes).length ? '本地末帧＋参考图' : '', Object.keys(automaticTails).length ? '上段尾帧衔接' : ''].filter(Boolean).join('和');
+    const reasons = rebound.unresolved.map((item) => {
+      const row = baseRows.find((entry) => entry.segmentId === item.segmentId);
+      return `${row ? `第 ${row.segmentIndex} 段：` : ''}${item.reason}`;
+    });
+    setNotice(reasons.length
+      ? `已换到当前视频连接。已选的${kept}仍保留。${reasons.join('；')}。尚未提交视频。`
+      : `已换到当前视频连接。已选的${kept}仍保留，衔接位置已按新图片槽更新。尚未提交视频。`);
+  }, [connectionScope]);
   const frozenConnectionForDraft = (draft: VideoGenerationDraft) => {
     const snapshot = draft.reuseTaskId ? findReusableVideoTask(project, draft.reuseTaskId)?.videoJob?.snapshot : undefined;
     const connection = snapshot?.projectId === project.id && snapshot.connection.backend === draft.backend
@@ -1831,7 +1859,7 @@ function VideoBatchPanel({ project: ownerProject, chapterId, savedBatch, onBatch
         </div>
         <div id="vd-batch-preview-content" className="vd-batch-preview-body" role="tabpanel" aria-label={referenceChecksActive ? '参考检查详情' : previewPane === 'prompt' ? '本次实际提示词' : '参考图与用途'}>
           <div className="vd-batch-preview-document" hidden={referenceChecksActive}>
-          {previewChoice ? previewPane === 'prompt' ? <><p className="field-hint">{videoPromptFormatLabel(previewChoice.draft.source?.promptFormat)} · {previewChoice.language === 'zh' ? '已有中文稿' : '已有英文描述，对白语言不变'} · {previewChoice.choice.version} · {previewMediaIssue || previewBindingIssueCount ? '有参考提示，可直接生成，见“参考检查”' : previewChoice.draft.reuseTaskId ? '沿用历史任务的提示词与素材快照' : '本次参考说明已同步，源稿保留'}</p><pre className="vd-prompt-preview">{previewChoice.draft.prompt}</pre></> : <div className="vd-batch-reference-preview">
+          {previewChoice ? previewPane === 'prompt' ? <><p className="field-hint vd-batch-prompt-count"><span>{videoPromptFormatLabel(previewChoice.draft.source?.promptFormat)} · {previewChoice.language === 'zh' ? '已有中文稿' : '已有英文描述，对白语言不变'} · {previewChoice.choice.version} · {previewMediaIssue || previewBindingIssueCount ? '有参考提示，可直接生成，见“参考检查”' : previewChoice.draft.reuseTaskId ? '沿用历史任务的提示词与素材快照' : '本次参考说明已同步，源稿保留'}</span><span>{previewChoice.draft.prompt.length.toLocaleString('zh-CN')} 字符</span></p><pre className="vd-prompt-preview">{previewChoice.draft.prompt}</pre></> : <div className="vd-batch-reference-preview">
           {automaticTails[previewChoice.segmentId] && <p className="vd-notice">待生成衔接帧：等待第 {automaticTails[previewChoice.segmentId].predecessorSegmentIndex} 段保存后，{automaticTails[previewChoice.segmentId].selectionMode === 'ai-assisted' ? '由 AI 从末尾候选画面选择；AI 失败时保留待处理，不改用原尾帧。较早帧可能动作回退，原视频不自动裁剪。' : '本地直接提取真实最后一帧，不调用视觉 API。'}{automaticTails[previewChoice.segmentId].placement.label}。{automaticTails[previewChoice.segmentId].placement.warning || ''}</p>}
           {automaticTails[previewChoice.segmentId]?.placement.mode === 'prepend' && <div className="vd-tail-will-replace" aria-label="图片槽1等待本地真实末帧"><span>1. 等待上一段本地真实末帧<small>画面、构图与动作衔接；人物身份参考后续图片</small></span></div>}
           {tailCharacterModes[previewChoice.segmentId] && <p className="vd-notice">末帧用于开场画面衔接，其它图片按本段用途作为人物、场景或其它参考；类型不匹配仅提示。人物图只固定身份，服装按当前剧情和逐镜状态；原稿未改动。{characterDrafts.get(previewChoice.key)?.notices?.join('')}{tailCharacterModes[previewChoice.segmentId].kind === 'static' ? getVideoTailCharacterPlacement({ ...usageContextForDraft(previewChoice.draft), references: characterDrafts.get(previewChoice.key)?.draft.references || [] }).placement?.warning : ''}</p>}

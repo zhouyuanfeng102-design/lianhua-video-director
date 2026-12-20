@@ -51,7 +51,7 @@ const ASSET_ROLE_LABELS: Record<AssetRole, string> = {
   style: '视觉风格',
   'first-frame': '首帧',
   'last-frame': '尾帧',
-  motion: '动作运动',
+  motion: '姿势参考',
   audio: '声音参考',
   composition: '构图镜位',
 };
@@ -63,7 +63,7 @@ const REFERENCE_ROLE_LABELS: Record<ReferenceRole, string> = {
   scene: '场景空间',
   prop: '道具状态',
   style: '视觉风格',
-  motion: '动作运动',
+  motion: '姿势参考',
   composition: '构图镜位',
   camera: '摄影机',
   'first-frame': '首帧',

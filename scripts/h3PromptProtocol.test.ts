@@ -44,11 +44,12 @@ assert.match(H3_DIALOGUE_FORMAT_RULE, /清楚、自然、可辨识的普通话/u
 assert.match(H3_DIALOGUE_FORMAT_RULE, /已确认时间窗.*自然语速逐字说完/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /不得用喘息、呻吟、临时音节或含混发声代替台词/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /只有原剧情或用户明确要求耳语、哭腔或喘息时才保留/u);
-assert.match(H3_DIALOGUE_FORMAT_RULE, /voiceDescription写这一镜的声线，同一句里同时包含这一拍剧情已经写出的发声方式、外观声龄和已知性别/u);
+assert.match(H3_DIALOGUE_FORMAT_RULE, /voiceDescription写这一镜的声线，同一句里同时包含这一句自己的发声方式、外观声龄和已知性别/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /同一声音特征不在voiceDescription、delivery、speakerAction和overall_soundscape重复/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /原剧情明确的笑、哭、咳嗽或喘息写在这一拍的声线上，只保留在对应事件及其时间内/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /听者不代说、不做说话口型.*表情和动作/u);
-assert.match(H3_DIALOGUE_FORMAT_RULE, /没有说出口的小说叙述和内心不写入镜头正文/u);
+assert.match(H3_DIALOGUE_FORMAT_RULE, /没有说出口的小说叙述不写入镜头正文/u);
+assert.match(H3_DIALOGUE_FORMAT_RULE, /心声、系统音和脑海回应仍归原说话人/u);
 assert.match(H3_FINAL_BODY_FORMAT_RULE, /小说原句不留在这段叙述里/u);
 assert.match(H3_DIALOGUE_FORMAT_RULE, /跨越已确认切镜.*<scenetrans>.*同一声源ID.*不重复.*不漏字.*不新增切点/u);
 assert.equal(omitCopiedEnglishExamples(H3_DIALOGUE_FORMAT_RULE), H3_DIALOGUE_FORMAT_RULE,
@@ -474,7 +475,8 @@ for (const required of [
   'A platform edge against the lower back remains about waist high',
   'A mark on a wall or base remains smaller than the head of that person',
   '同一时刻每人只占一处',
-  '尾巴、兽耳、翅膀、角、爪只写在拥有它们的那个姓名的同一句里',
+  '合拢、裹住或挡住另一个人时，根仍留在拥有者身上',
+  'The wings remain rooted on the owner\'s back',
   '上一镜已经在这一处空间里、这一段没有写离开的人，仍用各自的姓名留在原来的那一处',
   '走来、下楼、进门、见面或把东西交到对方面前已经在前面的镜头发生过',
   '转头、移开目光和低头看脚下只写在做这个动作的人身上',
@@ -492,6 +494,8 @@ assert.match(chineseBodyRule, /手里的衣领是这一套的衣领/u);
 assert.match(chineseBodyRule, /场景、服装、道具和风格图写进对应 Subject/u);
 assert.match(chineseBodyRule, /后腰抵着的边留在腰的高度/u);
 assert.doesNotMatch(chineseBodyRule, /The collar in his hand/u);
+assert.match(chineseBodyRule, /根仍留在拥有者身上/u);
+assert.doesNotMatch(chineseBodyRule, /The wings remain rooted/u);
 assert.doesNotMatch(chineseBodyRule, /waist high/u);
 assert.match(H3_FINAL_BODY_FORMAT_RULE, /正文已经把这一拍写成他的主观镜头时/u);
 assert.match(MOSE_JIANGHU_NSFW_VIDEO_ACTION_RULE, /侧入、她在他身上/u);

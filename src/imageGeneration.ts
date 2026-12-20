@@ -1188,11 +1188,22 @@ export const privateCloseUpPromptProblem = (
   return otherPart ? `私密部位特写混入其它部位：${PRIVATE_PART_LABELS[otherPart]}` : '';
 };
 
+const PRIVATE_REFERENCE_CLOTHING_PATTERN = /(?:穿着|身穿|穿著|短裙|长裙|胸衣|连衣裙|内衣|内裤|丝袜|高跟鞋|常驻服装|\b(?:wearing|dress|skirt|corset|bra|panties|stockings|heels)\b)/iu;
+
+export const privateReferenceClothingProblem = (value: string): string => (
+  PRIVATE_REFERENCE_CLOTHING_PATTERN.test(value)
+    ? '私密图提示词写进了普通服装。重写时不写裙子、胸衣、内衣、鞋袜和穿着状态。参考图只锁定脸、头发、眼睛、翅膀和体型，不沿用参考图上的衣服。身体按私密资料的裸体状态写。'
+    : ''
+);
+
 export const privateImagePromptProblem = (
   variant: ImageVariant,
   value: string,
   selectedPart?: NsfwPrivatePart,
 ): string => {
+  if (!isPrivateImageVariant(variant)) return '';
+  const clothing = variant === 'private-close-up' ? '' : privateReferenceClothingProblem(value);
+  if (clothing) return clothing;
   if (variant === 'private-full-body') return privateFullBodyPromptProblem(value);
   if (variant === 'private-close-up') return privateCloseUpPromptProblem(value, selectedPart);
   if (variant === 'private-four-in-one') return privateFourInOnePromptProblem(value);

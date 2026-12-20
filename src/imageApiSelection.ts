@@ -1,8 +1,8 @@
 import type { AppSettings, ImageApiConfig, ImageApiExecutionSnapshot, ImageApiProfile } from './types';
 import { resolveImageProtocol, type ResolvedImageProtocol } from './imageProtocol';
 
-type ImageApiSettings = Pick<AppSettings, 'imageApi' | 'imageApiProfiles' | 'activeImageApiProfileId' | 'privateImageApiProfileId' | 'customImageApiProfileId'>;
-type WorkbenchMode = 'ordinary' | 'private' | 'custom';
+type ImageApiSettings = Pick<AppSettings, 'imageApi' | 'imageApiProfiles' | 'activeImageApiProfileId' | 'privateImageApiProfileId' | 'customImageApiProfileId' | 'poseImageApiProfileId'>;
+type WorkbenchMode = 'ordinary' | 'private' | 'custom' | 'pose';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 // API profiles can contain an imported ComfyUI workflow.  The workbench is
@@ -41,7 +41,8 @@ export const resolveWorkbenchImageApi = (
 ): { config: ImageApiConfig; profileId: string | null; issue: string } => {
   const overrideId = mode === 'private'
     ? settings.privateImageApiProfileId?.trim()
-    : mode === 'custom' ? settings.customImageApiProfileId?.trim() : '';
+    : mode === 'custom' ? settings.customImageApiProfileId?.trim()
+    : mode === 'pose' ? settings.poseImageApiProfileId?.trim() : '';
   if (overrideId) {
     const profile = settings.imageApiProfiles.find((item) => item.id === overrideId);
     if (!profile) return { config: unavailableConfig(), profileId: overrideId, issue: '所选生图 API 配置已删除，请重新选择；不会改用其他配置。' };

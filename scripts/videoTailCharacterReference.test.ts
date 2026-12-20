@@ -3,7 +3,7 @@ import { createInitialState, normalizeState } from '../src/storage';
 import { VideoGenerationEngine, type VideoGenerationEngineOptions } from '../src/videoGeneration';
 import { preflightVideoBatchManagedReferences, validVideoBatchPreviousTail, videoBatchConnectionIdentity, videoBatchRequestFingerprint, videoBatchTailReferences } from '../src/videoBatch';
 import { applyVideoTailReference, automaticVideoTailIssue, getVideoTailCharacterPlacement, getVideoTailReferencePlacements,
-  resolveAutomaticVideoTailInput, videoTailSequenceFingerprint, type AutomaticVideoTailConfiguration } from '../src/videoTailReference';
+  oneClickVideoTailReferencePlacement, rebindVideoTailSelections, resolveAutomaticVideoTailInput, videoTailSequenceFingerprint, type AutomaticVideoTailConfiguration } from '../src/videoTailReference';
 import type { AppState, ReferenceAsset, ReferenceRole, VideoGenerationTask, VideoTaskApiConfig, VideoSequencePlan } from '../src/types';
 import type { ComfyVideoWorkflowPreset, VideoBatchStartInput, VideoGenerationDesktop, VideoGenerationDraft, VideoImageReference } from '../src/videoGenerationTypes';
 import type { VideoTailFrameSelectionResult } from '../src/videoFrameSelection';
@@ -518,6 +518,76 @@ for (const provider of ['runninghub', 'comfyui'] as const) await test(`${provide
     assert.equal(restored.videoJob!.snapshot.draft.references[2].slotIndex, 0);
     assert.deepEqual(restored.videoJob!.snapshot.draft.referenceSlotRoles, ['first-frame', 'character', 'character']);
   } finally { h.engine.dispose(); }
+});
+
+await test('switching the video connection keeps a local-tail composite and rebinds its picture slot', () => {
+  const previous = getVideoTailCharacterPlacement({ backend: 'comfyui', workflow: comfyWorkflow(['composition', 'character', 'character']), references })!.placement!;
+  const next = getVideoTailCharacterPlacement({ backend: 'api', api: genericApi, references })!.placement!;
+  assert.notEqual(previous.role, next.role);
+  const mode = { kind: 'static' as const, connectionScope: 'comfy', sequenceFingerprint: 'plan', tailAssetId: 'frame-1', tailRole: previous.role,
+    tailFingerprint: 'frame-hash', sourceFingerprint: 'old-draft', editedReferences: true as const, sceneReferenceDefaults: true as const };
+  const tail: AutomaticVideoTailConfiguration = { predecessorSegmentId: 'segment-1', predecessorSegmentIndex: 1, placement: previous,
+    connectionScope: 'comfy', sequenceFingerprint: 'plan', sceneReferenceDefaults: true };
+  const rebound = rebindVideoTailSelections({
+    modes: { 'segment-2': mode }, tails: { 'segment-2': tail }, connectionScope: 'generic-api',
+    sourceFingerprints: { 'segment-2': 'current-draft' },
+    resolveCharacterPlacement: () => ({ placement: next }),
+    resolvePlainPlacement: () => ({ reason: 'unused' }),
+  });
+  assert.equal(rebound.changed, true);
+  assert.equal(rebound.unresolved.length, 0);
+  assert.equal(rebound.modes['segment-2'].kind, 'static');
+  assert.equal(rebound.modes['segment-2'].connectionScope, 'generic-api');
+  assert.equal(rebound.modes['segment-2'].tailAssetId, 'frame-1');
+  assert.equal(rebound.modes['segment-2'].tailFingerprint, 'frame-hash');
+  assert.equal(rebound.modes['segment-2'].tailRole, next.role);
+  assert.equal(rebound.modes['segment-2'].sourceFingerprint, 'current-draft');
+  assert.equal(rebound.modes['segment-2'].editedReferences, true);
+  assert.equal(rebound.modes['segment-2'].sceneReferenceDefaults, true);
+  assert.equal(rebound.modes['segment-2'].sequenceFingerprint, 'plan');
+  assert.equal(rebound.tails['segment-2'].predecessorSegmentId, 'segment-1');
+  assert.equal(rebound.tails['segment-2'].predecessorSegmentIndex, 1);
+  assert.equal(rebound.tails['segment-2'].connectionScope, 'generic-api');
+  assert.equal(rebound.tails['segment-2'].placement.id, next.id);
+  assert.equal(rebound.tails['segment-2'].placement.role, next.role);
+  assert.equal(rebindVideoTailSelections({
+    modes: rebound.modes, tails: rebound.tails, connectionScope: 'generic-api',
+    resolveCharacterPlacement: () => ({ placement: next }), resolvePlainPlacement: () => ({}),
+  }).changed, false);
+});
+
+await test('a connection that cannot host the composite keeps the selected local-tail button', () => {
+  const placement = getVideoTailCharacterPlacement({ backend: 'api', api: genericApi, references })!.placement!;
+  const mode = { kind: 'automatic' as const, connectionScope: 'old', sequenceFingerprint: 'plan', sourceFingerprint: 'src', sceneReferenceDefaults: true as const };
+  const tail: AutomaticVideoTailConfiguration = { predecessorSegmentId: 'segment-1', predecessorSegmentIndex: 1, placement, connectionScope: 'old', sequenceFingerprint: 'plan' };
+  const rebound = rebindVideoTailSelections({
+    modes: { 'segment-3': mode }, tails: { 'segment-3': tail }, connectionScope: 'narrow',
+    sourceFingerprints: { 'segment-3': 'src-now' },
+    resolveCharacterPlacement: () => ({ reason: '当前工作流只有 1 个图片槽' }),
+    resolvePlainPlacement: () => ({}),
+  });
+  assert.equal(rebound.modes['segment-3'].kind, 'automatic');
+  assert.equal(rebound.modes['segment-3'].connectionScope, 'narrow');
+  assert.equal(rebound.modes['segment-3'].sourceFingerprint, 'src-now');
+  assert.equal(rebound.modes['segment-3'].sceneReferenceDefaults, true);
+  assert.equal(rebound.tails['segment-3'].predecessorSegmentId, 'segment-1');
+  assert.equal(rebound.tails['segment-3'].placement.id, placement.id);
+  assert.deepEqual(rebound.unresolved, [{ segmentId: 'segment-3', reason: '当前工作流只有 1 个图片槽' }]);
+});
+
+await test('a previous-tail selection keeps its slot when the new connection still offers it', () => {
+  const options = getVideoTailReferencePlacements({ backend: 'api', api: genericApi, references }).options;
+  const chosen = oneClickVideoTailReferencePlacement(options, references)!;
+  const tail: AutomaticVideoTailConfiguration = { predecessorSegmentId: 'segment-1', predecessorSegmentIndex: 1, placement: chosen, connectionScope: 'old', sequenceFingerprint: 'plan' };
+  const rebound = rebindVideoTailSelections({
+    modes: {}, tails: { 'segment-2': tail }, connectionScope: 'generic-api',
+    resolveCharacterPlacement: () => ({}),
+    resolvePlainPlacement: () => ({ placement: { ...chosen, id: 'other-slot' }, options }),
+  });
+  assert.equal(rebound.tails['segment-2'].placement.id, chosen.id);
+  assert.equal(rebound.tails['segment-2'].connectionScope, 'generic-api');
+  assert.equal(rebound.tails['segment-2'].predecessorSegmentIndex, 1);
+  assert.equal(rebound.unresolved.length, 0);
 });
 
 console.log(`AI-tail + character reference checks passed (${count} groups; all transports mocked, no paid requests).`);

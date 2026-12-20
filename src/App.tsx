@@ -5,10 +5,12 @@ import { imageTaskRuleMetadata } from "./imageTaskRuleMetadata";
 import { imageTaskReferenceNames } from "./imageTaskReferences";
 import { AutoFitTaskMetadata } from "./components/AutoFitTaskMetadata";
 import { CustomImageWorkbenchPanel } from "./components/CustomImageWorkbenchPanel";
+import { PoseImageWorkbenchPanel } from "./components/PoseImageWorkbenchPanel";
 import { TextMaxOutputTokensField } from "./components/TextMaxOutputTokensField";
 import { ImagePromptReverseReferencePreview, ImagePromptReverseResultView } from "./components/ImagePromptReverseResult";
 import { retryImagePromptReverse, stopImagePromptReverse, imagePromptReverseStatusLabel } from "./imagePromptReverse";
-import { retryCustomImageTask, retryCustomImageSave, type CustomImageGenerationContext } from "./customImageGeneration";
+import { retryCustomImageTask, retryCustomImageSave, submitCustomImage, type CustomImageGenerationContext } from "./customImageGeneration";
+import type { PoseGenerationDraft } from "./components/PoseImageWorkbenchPanel";
 import { useAssetViewportLayout } from "./useAssetViewportLayout";
 import { calculateAppViewportFit } from "./appViewportFit";
 import { MobileAppNavigation, useMobileAppLayout } from "./components/MobileAppNavigation";
@@ -273,6 +275,7 @@ import {
   type ImagePromptRuleSet,
 } from "./imagePromptRules";
 import { buildImagePromptIdentityContext } from "./imagePromptIdentityContext";
+import { SEEDREAM_RULE_ID, SEEDREAM_STORYBOARD_CONVERTER_EXTRA } from "./seedreamImagePromptRules";
 import { landscapePropStates } from "./imageLocationScope";
 import { checkNovelAIReferenceImagePreflight } from "./novelai";
 import { checkStoryboardContinuity, priorSegmentStoryText } from "./continuity";
@@ -495,6 +498,7 @@ import {
   withStoryboardFirstFrameContinuity,
   samePurposeGeneratedStoryboardAssetIds,
   storyboardImageSourceFingerprint,
+  visualScenesForStoryboardImages,
   type StoryboardImageBatchMode,
   type StoryboardImageBuildContext,
   type StoryboardImageBatchLifecycle,
@@ -2105,6 +2109,7 @@ export default function App() {
       scenes: project.scenes,
       assets: project.assets,
       generationTaskNames: project.generationTasks.filter(isImageGenerationTask).map((task) => task.name),
+      visualScenes: visualScenesForStoryboardImages(project),
     };
   }, []);
   const [desktopStateReady, setDesktopStateReady] = useState(
@@ -13951,6 +13956,7 @@ function imagePreparationContext(
     locations: project.locations, props: project.props, scenes: project.scenes,
     assets: project.assets.map((asset) => ({ ...asset, tags: [...asset.tags] })),
     generationTaskNames: project.generationTasks.filter(isImageGenerationTask).map((task) => task.name),
+    visualScenes: visualScenesForStoryboardImages(project),
     promptFormat,
   };
 }
@@ -15007,12 +15013,16 @@ function DirectorView(ctx: AppContext) {
     const imagePromptConverterRules = buildImagePromptConverterSystemPrompt(
       imagePromptSelection,
       [
-        "分镜图片先锁定所选时刻的人物世界位置、真实间距、门内外关系和行动通路，再按该时刻的一个景别、一个机位和一套光线表现静止瞬间；不能用近景或越肩构图拉近实际站位。",
+        imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID
+          ? SEEDREAM_STORYBOARD_CONVERTER_EXTRA
+          : "分镜图片先锁定所选时刻的人物世界位置、真实间距、门内外关系和行动通路，再按该时刻的一个景别、一个机位和一套光线表现静止瞬间；不能用近景或越肩构图拉近实际站位。",
         gptImage25MicroNsfwConverterExtraRule(imagePromptSelection, "storyboard", "storyboard-frame"),
         requestedImageCount !== undefined ? "本批次为用户自定义数量的分镜静帧。‘AI 选定的本张静帧’只选择原镜允许的时刻和裁切；最终 H3 明确的机位、具名站位、身体侧别和画外状态始终优先，不能被自定义静帧的构图覆盖，也不强迫原镜全部动作阶段或镜尾结果同时入画。" : "",
         "只描述画面里真实可见的主体、动作或状态、地点、空间层次、固定道具、构图、光线、风格和连续性锚点。",
         "被分析、被寻找、被定位、被谈论或可能存在的对象不等于实际出镜主体；原文未明确可见时不得让其出镜。",
-        "不得输出剧情原文、字段标题、时间戳、音效、台词、镜头切换、运镜过程、模板占位词、Markdown、解释或制作过程；已给出的距离及其测量端点、地标内外关系和可行动间隔是画面事实，必须写入最终正文。",
+        imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID
+          ? "不得输出剧情原文、字段标题、时间戳、音效、台词、镜头切换、运镜过程、模板占位词、Markdown、解释或制作过程。"
+          : "不得输出剧情原文、字段标题、时间戳、音效、台词、镜头切换、运镜过程、模板占位词、Markdown、解释或制作过程；已给出的距离及其测量端点、地标内外关系和可行动间隔是画面事实，必须写入最终正文。",
       ].join("\n"),
       "storyboard-frame",
       { width: requestedStoryboardOutputSize.width, height: requestedStoryboardOutputSize.height, aspectRatio: requestedStoryboardOutputSize.resolutionPlan?.logicalAspectRatio || sourceBoard.aspectRatio, resolution: requestedStoryboardOutputSize.resolutionPlan?.tier },
@@ -15377,6 +15387,7 @@ function DirectorView(ctx: AppContext) {
                 return imagePromptSelection.ruleSet.format === "natural-language"
                   ? buildStoryboardImagePromptWithReferences(sanitized, references.referenceAssets, {
                     ...requestContext, currentFrameSpatialSource: task.currentFrameSpatialSource, continuityAssetId: task.continuityAssetId,
+                    seedream: imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID,
                   })
                   : sanitized;
               },
@@ -18769,7 +18780,7 @@ function ImageWorkbenchView(ctx: AppContext) {
     getBusyEpoch,
     setView,
   } = ctx;
-  type ImageWorkbenchAssetKind = ImageAssetKind | "storyboard" | "custom";
+  type ImageWorkbenchAssetKind = ImageAssetKind | "storyboard" | "custom" | "pose";
   const assetKind = activeImageAssetKind(storedAssetKind);
   const [storedWorkbenchAssetKind, setWorkbenchAssetKind] = useState<ImageWorkbenchAssetKind>(
     ctx.imagePromptReverseFocusTaskId ? "custom" : assetKind,
@@ -18777,9 +18788,12 @@ function ImageWorkbenchView(ctx: AppContext) {
   useEffect(() => {
     if (ctx.imagePromptReverseFocusTaskId) setWorkbenchAssetKind("custom");
   }, [ctx.imagePromptReverseFocusTaskId]);
-  const workbenchAssetKind = storedWorkbenchAssetKind === "storyboard" || storedWorkbenchAssetKind === "custom" ? storedWorkbenchAssetKind : activeImageAssetKind(storedWorkbenchAssetKind);
+  const workbenchAssetKind = storedWorkbenchAssetKind === "storyboard" || storedWorkbenchAssetKind === "custom" || storedWorkbenchAssetKind === "pose" ? storedWorkbenchAssetKind : activeImageAssetKind(storedWorkbenchAssetKind);
   const isStoryboardMode = workbenchAssetKind === "storyboard";
   const isCustomMode = workbenchAssetKind === "custom";
+  const isPoseMode = workbenchAssetKind === "pose";
+  const poseDraftRef = useRef<PoseGenerationDraft>({ prompt: "", taskName: "", ruleId: "", convertWithRules: false });
+  const [posePromptReady, setPosePromptReady] = useState(false);
   const [selectedStoryboardId, setSelectedStoryboardId] = useState(
     activeStoryboard?.id || state.project.storyboards[0]?.id || "",
   );
@@ -18802,8 +18816,8 @@ function ImageWorkbenchView(ctx: AppContext) {
     setSelectedStoryboardShotIds((current) => current.filter((id) => selectedStoryboard.shots.some((shot) => shot.id === id)));
   }, [selectedStoryboard?.id, selectedStoryboard?.shots]);
   useEffect(() => {
-    if (!ctx.imagePromptReverseFocusTaskId && !isStoryboardMode && !isCustomMode) setWorkbenchAssetKind(assetKind);
-  }, [assetKind, isStoryboardMode, isCustomMode, ctx.imagePromptReverseFocusTaskId]);
+    if (!ctx.imagePromptReverseFocusTaskId && !isStoryboardMode && !isCustomMode && !isPoseMode) setWorkbenchAssetKind(assetKind);
+  }, [assetKind, isStoryboardMode, isCustomMode, isPoseMode, ctx.imagePromptReverseFocusTaskId]);
   type ImageGenerationMode = "ordinary" | "private";
   type ImageGenerationOutputPane = "prompt" | "preview";
   interface ImageGenerationLaneState {
@@ -18850,7 +18864,18 @@ function ImageWorkbenchView(ctx: AppContext) {
     ],
   );
   const imageWorkbenchApi = imageApiSelection.config;
+  const poseImageApiSelection = useMemo(
+    () => resolveWorkbenchImageApi(state.settings, "pose"),
+    [
+      state.settings.imageApi,
+      state.settings.imageApiProfiles,
+      state.settings.activeImageApiProfileId,
+      state.settings.poseImageApiProfileId,
+    ],
+  );
+  const poseImageApi = poseImageApiSelection.config;
   const privateImageApiProfileId = state.settings.privateImageApiProfileId || "";
+  const poseImageApiProfileId = state.settings.poseImageApiProfileId || "";
   const imageSizePreferences = state.settings.imageOutputSizes || {
     ordinary: defaultImageOutputSize(), private: defaultImageOutputSize(),
   };
@@ -19103,21 +19128,22 @@ function ImageWorkbenchView(ctx: AppContext) {
     assetKind as ImageAssetKind
   ].map(getImageVariantGenerationSpec);
   const imageVariantSpec = getImageVariantGenerationSpec(imageVariant);
-  const imageSizeWorkflow = imageWorkbenchApi.comfyuiWorkflows?.find(
-    (item) => item.id === imageWorkbenchApi.activeComfyuiWorkflowId,
-  )?.workflowJson || imageWorkbenchApi.workflowJson || "";
-  const imageSizeSupport = imageWorkbenchApi.backend === "comfyui"
+  const outputImageApi = isPoseMode ? poseImageApi : imageWorkbenchApi;
+  const imageSizeWorkflow = outputImageApi.comfyuiWorkflows?.find(
+    (item) => item.id === outputImageApi.activeComfyuiWorkflowId,
+  )?.workflowJson || outputImageApi.workflowJson || "";
+  const imageSizeSupport = outputImageApi.backend === "comfyui"
     ? getComfyImageSizeOverrideSupport(imageSizeWorkflow)
     : undefined;
-  const resolvedImageOutputSize = resolveImageOutputSize(imageSizePreference, imageVariantSpec.canvas, imageWorkbenchApi, imageVariant);
+  const resolvedImageOutputSize = resolveImageOutputSize(imageSizePreference, imageVariantSpec.canvas, outputImageApi, imageVariant);
   const imageOutputSizeIssue = resolvedImageOutputSize.issue || (
-    resolvedImageOutputSize.sizeOverride && imageWorkbenchApi.enabled && imageSizeSupport && !imageSizeSupport.supported ? imageSizeSupport.message : ""
+    resolvedImageOutputSize.sizeOverride && outputImageApi.enabled && imageSizeSupport && !imageSizeSupport.supported ? imageSizeSupport.message : ""
   );
-  const imageSizeCapabilityNote = imageWorkbenchApi.backend === "comfyui"
+  const imageSizeCapabilityNote = outputImageApi.backend === "comfyui"
     ? `${imageSizeSupport?.message || "尺寸由工作流入口控制。"} 未声明的2K／4K仅作提醒，按所选尺寸尝试；模型和显存是否支持由工作流决定，不添加放大或二次采样。`
-    : imageWorkbenchApi.backend === "novelai"
+    : outputImageApi.backend === "novelai"
       ? "以width/height传入NovelAI，宽高需为64的倍数；可接受的总像素和费用由所选模型及服务决定。"
-      : imageWorkbenchApi.backend === "sd_webui"
+      : outputImageApi.backend === "sd_webui"
         ? "以width/height传入SD WebUI；宽高需为8的倍数，请结合模型和显存选择。"
         : "按API设置中的协议提交生图分辨率；模型能力和版式差异仅作提醒。GPT 4K按方向适配3840×2160或2160×3840，其它规格由后端决定是否支持。";
   const changeImageOutputSize = (preference: ImageOutputSizePreference) => {
@@ -19288,6 +19314,31 @@ function ImageWorkbenchView(ctx: AppContext) {
   )
     ? configuredImagePromptPresetId
     : displayedImagePromptSelection?.preset.id || "";
+  const poseConfiguredRuleId = state.settings.poseImagePromptRuleSetId || "";
+  const poseRuleDefault = (() => {
+    try {
+      return resolveImagePromptSelection({
+        backend: imagePromptBackendForApi(poseImageApi.backend),
+        model: poseImageApi.model,
+        assetKind: "character",
+        imageVariant: "full-body",
+        manualRuleSetId: selectableImagePromptRuleSets.some((item) => item.id === poseConfiguredRuleId)
+          ? poseConfiguredRuleId : undefined,
+        state: state.imagePromptRules,
+      });
+    } catch { return undefined; }
+  })();
+  const poseActiveRuleId = selectableImagePromptRuleSets.some((item) => item.id === poseConfiguredRuleId)
+    ? poseConfiguredRuleId
+    : poseRuleDefault?.ruleSet.id || "";
+  const poseActiveRule = selectableImagePromptRuleSets.find((item) => item.id === poseActiveRuleId);
+  const poseImagePromptPresets = state.imagePromptRules.categoryPresets.filter(
+    (item) => item.enabled && (!poseActiveRule || isImagePromptPresetCompatibleWithRule(item, poseActiveRule)),
+  );
+  const poseConfiguredPresetId = state.settings.poseImagePromptPresetId || "";
+  const poseActivePresetId = poseImagePromptPresets.some((item) => item.id === poseConfiguredPresetId)
+    ? poseConfiguredPresetId
+    : poseImagePromptPresets.find((item) => item.id === poseRuleDefault?.preset.id)?.id || poseImagePromptPresets[0]?.id || "";
   // This identity lives only in memory. The asynchronous hash must not create
   // a late task after the user changes its person, references, API or inputs.
   const imageSubmissionInputsRef = useRef<Record<string, unknown>>({});
@@ -20607,9 +20658,15 @@ function ImageWorkbenchView(ctx: AppContext) {
       requestedNsfwPrivatePart,
       requestedOutputSpecification,
     );
-    const conversionSource = requestedImageCustomRequirement
-      ? `${baseConversionSource}\n\n本次生成图片额外要求：${requestedImageCustomRequirement}\n\n${imagePromptOutputSpecificationRule(requestedOutputSpecification, requestedImageVariant)}`
-      : baseConversionSource;
+    const privateReferenceRule = requestedNsfwPrivatePart && requestedReferenceAssetIds.length
+      ? '本次附有参考图。参考图只锁定脸、头发、眼睛、翅膀和体型。不要把参考图上的服装、裙子、胸衣、内衣、鞋袜写进提示词，也不要沿用常驻服装。身体按当前私密资料的裸体状态写。'
+      : '';
+    const conversionSource = [
+      baseConversionSource,
+      privateReferenceRule,
+      requestedImageCustomRequirement ? `本次生成图片额外要求：${requestedImageCustomRequirement}` : '',
+      requestedImageCustomRequirement ? imagePromptOutputSpecificationRule(requestedOutputSpecification, requestedImageVariant) : '',
+    ].filter(Boolean).join('\n\n');
     const conversionIdentityContext = !useStoryForDossier ? "" : buildImagePromptIdentityContext(state.project,
       requestedAssetKind === "character" ? [requestedAssetForm.name] : [], undefined,
       { assetKind: requestedAssetKind, imageVariant: requestedImageVariant });
@@ -20627,7 +20684,10 @@ function ImageWorkbenchView(ctx: AppContext) {
           : gptImage25MicroNsfwConverterExtraRule(imagePromptSelection, requestedImagePromptAssetKind, requestedImageVariant),
         !useStoryForDossier ? "本次不参考剧情：仅依据用户明确提供的资料、自定义要求和本次参考图；不得按姓名、原作知识、旧剧情、旧分镜或旧缓存补写人物事实，未知资料留空。" : "",
         privateVariantConverterRule,
-        ordinaryImageVariantConverterRule(requestedImageVariant, requestedOutputSpecification),
+        imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID
+          && ['snapshot', 'first-frame', 'last-frame', 'storyboard-frame', 'grid'].includes(requestedImageVariant)
+          ? SEEDREAM_STORYBOARD_CONVERTER_EXTRA
+          : ordinaryImageVariantConverterRule(requestedImageVariant, requestedOutputSpecification),
         ].filter(Boolean).join("\n"),
       requestedImageVariant,
       requestedOutputSpecification,
@@ -20774,23 +20834,22 @@ function ImageWorkbenchView(ctx: AppContext) {
               : sanitized;
           };
           let convertedCandidate = await convertPrompt();
-          // Four-view semantics belong to the converter rules above. The local
-          // guard only catches private layouts that visibly leak extra panels,
-          // duplicate full bodies, or unrelated private body parts.
-          const firstPrivatePromptProblem = privateImagePromptProblem(
-            requestedImageVariant,
-            convertedCandidate,
-            requestedNsfwPrivatePart,
-          );
-          if (firstPrivatePromptProblem) {
-            convertedCandidate = await convertPrompt(firstPrivatePromptProblem);
-            const repairedPrivatePromptProblem = privateImagePromptProblem(
+          if (requestedNsfwPrivatePart) {
+            const firstPrivatePromptProblem = privateImagePromptProblem(
               requestedImageVariant,
               convertedCandidate,
               requestedNsfwPrivatePart,
             );
-            if (repairedPrivatePromptProblem) {
-              throw new Error(`私密生图提示词经 AI 自动返修后仍不合格：${repairedPrivatePromptProblem}`);
+            if (firstPrivatePromptProblem) {
+              convertedCandidate = await convertPrompt(firstPrivatePromptProblem);
+              const repairedPrivatePromptProblem = privateImagePromptProblem(
+                requestedImageVariant,
+                convertedCandidate,
+                requestedNsfwPrivatePart,
+              );
+              if (repairedPrivatePromptProblem) {
+                throw new Error(`私密生图提示词经 AI 自动返修后仍不合格：${repairedPrivatePromptProblem}`);
+              }
             }
           }
           return convertedCandidate;
@@ -21188,9 +21247,13 @@ function ImageWorkbenchView(ctx: AppContext) {
               "本镜摄影描述只提取摄影机位置、方向、角度和景别，不把运镜过程或人物表演转换成画面内容。",
             ].join("\n")
           : [
-              "分镜图片先锁定所选瞬间的人物世界位置、距离及测量端点、地标关系和行动通路，再按当时机位与裁切表现一个静止瞬间，保持人物、场景、道具和画风连续。",
+              imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID
+                ? SEEDREAM_STORYBOARD_CONVERTER_EXTRA
+                : "分镜图片先锁定所选瞬间的人物世界位置、距离及测量端点、地标关系和行动通路，再按当时机位与裁切表现一个静止瞬间，保持人物、场景、道具和画风连续。",
               gptImage25MicroNsfwConverterExtraRule(imagePromptSelection, "storyboard", "storyboard-frame"),
-              "不得输出剧情原文、时间戳、音效、台词、运镜过程、字段标题、Markdown 或制作说明；距离、地标内外关系和可行动间隔直接保留在最终正向正文，不能随过程说明删除。",
+              imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID
+                ? "不得输出剧情原文、时间戳、音效、台词、运镜过程、字段标题、Markdown 或制作说明。"
+                : "不得输出剧情原文、时间戳、音效、台词、运镜过程、字段标题、Markdown 或制作说明；距离、地标内外关系和可行动间隔直接保留在最终正向正文，不能随过程说明删除。",
             ].join("\n"),
         requestImageVariant,
         { width: requestedStoryboardOutputSize.width, height: requestedStoryboardOutputSize.height, aspectRatio: requestedStoryboardOutputSize.resolutionPlan?.logicalAspectRatio || sourceBoard.aspectRatio, resolution: requestedStoryboardOutputSize.resolutionPlan?.tier },
@@ -21357,6 +21420,7 @@ function ImageWorkbenchView(ctx: AppContext) {
               return !landscapeMode && imagePromptSelection.ruleSet.format === "natural-language"
                 ? buildStoryboardImagePromptWithReferences(sanitized, references.referenceAssets, {
                   ...requestContext, currentFrameSpatialSource: task.currentFrameSpatialSource, continuityAssetId: task.continuityAssetId,
+                  seedream: imagePromptSelection.ruleSet.id === SEEDREAM_RULE_ID,
                 })
                 : sanitized;
             },
@@ -21562,6 +21626,32 @@ function ImageWorkbenchView(ctx: AppContext) {
   };
   const prompt = generatedPrompt;
   const dossierPendingBoards = state.project.storyboards.filter((board) => board.characterDossierDirty);
+  async function generatePoseImages() {
+    const draft = poseDraftRef.current;
+    if (!draft.prompt.trim() || busy || autofillBusy) return;
+    const issue = (isPoseMode ? poseImageApiSelection.issue : imageApiSelection.issue) || imageOutputSizeIssue;
+    if (issue) { notify(issue, "error"); return; }
+    setBusy(true);
+    try {
+      const referenceAssetIds = useReferenceImage ? [...selectedReferenceAssetIds] : [];
+      for (let index = 0; index < imageGenerationCount; index += 1) {
+        const taskId = await submitCustomImage(customImageGenerationContext(ctx), {
+          userPrompt: draft.prompt,
+          promptMode: draft.convertWithRules || poseActiveRuleId ? "rules" : "raw",
+          poseReference: true,
+          ...(draft.convertWithRules ? { poseStory: true } : {}),
+          ruleSetId: poseActiveRuleId || draft.ruleId,
+          ...(poseActivePresetId ? { presetId: poseActivePresetId } : {}),
+          taskName: imageGenerationCount > 1 ? `${draft.taskName} · ${index + 1}` : draft.taskName,
+          sizePreference: imageSizePreference,
+          ...(referenceAssetIds.length ? { referenceAssetIds } : {}),
+        });
+        if (!taskId) break;
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="grid image-view" style={{ gap: 10 }}>
       <SectionHeading
@@ -21584,7 +21674,7 @@ function ImageWorkbenchView(ctx: AppContext) {
           </div>
         }
       />
-      {!isCustomMode && dossierPendingBoards.length > 0 && <Card className="character-dossier-pending">
+      {!isCustomMode && !isPoseMode && dossierPendingBoards.length > 0 && <Card className="character-dossier-pending">
         <details>
           <summary>人物资料已更新 · {dossierPendingBoards.length} 组提示词待刷新</summary>
           <p className="muted">每次更新会调用文本 API，并保存旧稿。已提交任务使用原快照继续执行。</p>
@@ -21595,16 +21685,16 @@ function ImageWorkbenchView(ctx: AppContext) {
         </details>
       </Card>}
       <div className={`grid grid-director ${isCustomMode ? "custom-image-layout" : ""}`}>
-        <Card className={isCustomMode ? "custom-image-host" : isStoryboardMode && imageFormPane !== "prompt" ? "storyboard-image-form-card" : undefined}>
+        <Card className={isCustomMode || isPoseMode ? "custom-image-host" : isStoryboardMode && imageFormPane !== "prompt" ? "storyboard-image-form-card" : undefined}>
           <div className="row-between image-form-head">
             <div className="card-title">
               <div>
                 <h2>资产类型</h2>
-                <p>{isCustomMode ? "上传参考图生成图片或反推提示词，分析结果同步显示在聊天和资料任务" : "选择项目实体或手动填写参考资产"}</p>
+                <p>{isPoseMode ? "生成浅灰无脸人模姿势图，保存后可放到视频图片槽的姿势参考" : isCustomMode ? "上传参考图生成图片或反推提示词，分析结果同步显示在聊天和资料任务" : "选择项目实体或手动填写参考资产"}</p>
               </div>
               <ImageIcon size={20} color="var(--pink)" />
             </div>
-            {!isCustomMode && <div className="segmented">
+            {!isCustomMode && !isPoseMode && <div className="segmented">
               <button
                 className={`segment ${imageFormPane === "form" ? "active" : ""}`}
                 onClick={() => setImageFormPane("form")}
@@ -21620,7 +21710,7 @@ function ImageWorkbenchView(ctx: AppContext) {
             </div>}
           </div>
           <div className="segmented image-asset-kind-tabs">
-            {(["character", "location", "prop", "storyboard", "custom"] as const).map(
+            {(["character", "location", "prop", "pose", "storyboard", "custom"] as const).map(
               (item) => (
                 <button
                   key={item}
@@ -21628,6 +21718,12 @@ function ImageWorkbenchView(ctx: AppContext) {
                   onClick={() => {
                     if (item === "custom") {
                       setWorkbenchAssetKind("custom");
+                      setImageGenerationMode("ordinary");
+                      setReferencePickerOpen(false);
+                      return;
+                    }
+                    if (item === "pose") {
+                      setWorkbenchAssetKind("pose");
                       setImageGenerationMode("ordinary");
                       setReferencePickerOpen(false);
                       return;
@@ -21682,6 +21778,11 @@ function ImageWorkbenchView(ctx: AppContext) {
                       <Package size={14} />
                       物品
                     </>
+                  ) : item === "pose" ? (
+                    <>
+                      <Move size={14} />
+                      姿势
+                    </>
                   ) : item === "custom" ? (
                     <>
                       <MessageSquare size={14} />
@@ -21701,6 +21802,22 @@ function ImageWorkbenchView(ctx: AppContext) {
             focusReverseTaskId={ctx.imagePromptReverseFocusTaskId}
             onReverseFocusHandled={() => ctx.setImagePromptReverseFocusTaskId("")}
             onOpenAssets={() => { ctx.setAssetLibrarySection("image"); ctx.setVideoAssetStoryboardFilter(""); setView("assets"); }}
+            onManageRules={() => { ctx.setRuleTab("image-rules"); setView("rules"); }} />}
+          {isPoseMode && <PoseImageWorkbenchPanel
+            projectName={state.project.name}
+            characters={state.project.characters}
+            storySegments={(ctx.activeSequencePlan?.segments || []).map((segment) => ({
+              id: segment.id,
+              index: segment.index,
+              title: segment.title,
+              content: segment.content,
+            }))}
+            initialSegmentId={ctx.activeSequenceSegment?.id || ""}
+            onDraftChange={(draft) => {
+              poseDraftRef.current = draft;
+              const ready = Boolean(draft.prompt.trim());
+              setPosePromptReady((current) => current === ready ? current : ready);
+            }}
             onManageRules={() => { ctx.setRuleTab("image-rules"); setView("rules"); }} />}
           {isStoryboardMode && (
             <div className="storyboard-image-workbench-panel">
@@ -21823,7 +21940,7 @@ function ImageWorkbenchView(ctx: AppContext) {
               )}
             </div>
           )}
-          {!isStoryboardMode && !isCustomMode && imageFormPane === "form" && (
+          {!isStoryboardMode && !isCustomMode && !isPoseMode && imageFormPane === "form" && (
             <>
               <div className="divider" />
               {assetKind !== "grid" && (
@@ -21964,7 +22081,7 @@ function ImageWorkbenchView(ctx: AppContext) {
               )}
             </>
           )}
-          {!isCustomMode && imageFormPane === "prompt" && (
+          {!isCustomMode && !isPoseMode && imageFormPane === "prompt" && (
             <div className="image-output-pane">
               <div className="prompt-copy image-prompt-copy">
                 {prompt || "尚未生成最终生图提示词。点击下方生成按钮后，文本 AI 会先按当前规则集和分类预设完成转换。"}
@@ -21987,12 +22104,16 @@ function ImageWorkbenchView(ctx: AppContext) {
             <div className="row-between image-output-head">
               <div className="card-title">
                 <div>
-                  <h2>{imageGenerationMode === "private"
+                  <h2>{isPoseMode
+                    ? "姿势生图设置"
+                    : imageGenerationMode === "private"
                     ? "私密生图设置"
                     : assetKind === "grid"
                       ? "3×3 九宫格生成设置"
                       : "普通生图设置"}</h2>
-                  <p>{imageGenerationMode === "private"
+                  <p>{isPoseMode
+                    ? "分辨率、比例、数量和参考图用于左侧这一张姿势图"
+                    : imageGenerationMode === "private"
                     ? "独立使用私密资料、部位规则、参考输入和生成结果"
                     : assetKind === "grid"
                       ? "生成一张包含九个连续视觉状态的母版，并自动绑定到导演台"
@@ -22009,7 +22130,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                 管理规则与预设
               </Button>
             </div>
-            <div className="row-between image-generation-mode-bar">
+            {!isPoseMode && <div className="row-between image-generation-mode-bar">
               <div className="segmented image-generation-mode-tabs" role="tablist" aria-label="选择生图类型">
                 <button
                   role="tab"
@@ -22030,7 +22151,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                   私密生图
                 </button>
               </div>
-            </div>
+            </div>}
             <div className="image-generation-controls" key={`image-generation-controls-${imageGenerationMode}`}>
               {imageGenerationMode === "private" && (
                 <section className="image-setting-section image-setting-api image-prompt-selection-grid" aria-label="私密生图 API 选择">
@@ -22060,7 +22181,70 @@ function ImageWorkbenchView(ctx: AppContext) {
                   {imageApiSelection.issue && <p role="status" style={{ margin: 0, color: "var(--danger)" }}>{imageApiSelection.issue}</p>}
                 </section>
               )}
-              <section className="image-setting-section image-setting-rules" aria-label="规则与预设">
+              {isPoseMode && <section className="image-setting-section image-setting-api image-prompt-selection-grid" aria-label="姿势生图 API 与规则">
+                <Field label="生图 API 配置" hint="只切换姿势生图；已排队任务保持原配置，普通生图和私密生图不受影响。">
+                  <select
+                    aria-label="姿势生图 API 配置"
+                    title="只切换姿势生图；已排队任务保持原配置，普通生图和私密生图不受影响。"
+                    value={poseImageApiProfileId}
+                    onChange={(event) => {
+                      const profileId = event.target.value;
+                      setState((current: AppState) => ({
+                        ...current,
+                        settings: { ...current.settings, poseImageApiProfileId: profileId || null },
+                      }));
+                    }}
+                  >
+                    <option value="">跟随 API 设置 · {imageApiChoiceLabel(state.settings.imageApi)}</option>
+                    {poseImageApiProfileId && !state.settings.imageApiProfiles.some((item) => item.id === poseImageApiProfileId) && (
+                      <option value={poseImageApiProfileId}>原配置已删除，请重新选择</option>
+                    )}
+                    {state.settings.imageApiProfiles.map((profile) => (
+                      <option key={profile.id} value={profile.id}>{imageApiChoiceLabel(profile, profile.name)}</option>
+                    ))}
+                  </select>
+                </Field>
+                {poseImageApiSelection.issue && <p role="status" style={{ margin: 0, color: "var(--danger)" }}>{poseImageApiSelection.issue}</p>}
+                <Field label="生图规则集" hint="把左侧内容按这个规则转换成所选生图模型的提示词。剧情姿势转换的是所选人物和这一段姿势。">
+                  <select
+                    aria-label="姿势生图规则集"
+                    value={poseActiveRuleId}
+                    disabled={!selectableImagePromptRuleSets.length || busy || autofillBusy}
+                    onChange={(event) => {
+                      const ruleSetId = event.target.value;
+                      setState((current: AppState) => ({
+                        ...current,
+                        settings: { ...current.settings, poseImagePromptRuleSetId: ruleSetId || null },
+                      }));
+                    }}
+                  >
+                    {!selectableImagePromptRuleSets.length && <option value="">没有已启用的生图规则集</option>}
+                    {selectableImagePromptRuleSets.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name} · {imagePromptFormatLabels[item.format]} · v{item.version}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="分类预设" hint="和所选规则一起交给文字模型，写出交给生图模型的提示词。">
+                  <select
+                    aria-label="姿势生图分类预设"
+                    value={poseActivePresetId}
+                    disabled={!poseImagePromptPresets.length || busy || autofillBusy}
+                    onChange={(event) => {
+                      const presetId = event.target.value;
+                      setState((current: AppState) => ({
+                        ...current,
+                        settings: { ...current.settings, poseImagePromptPresetId: presetId || null },
+                      }));
+                    }}
+                  >
+                    {!poseImagePromptPresets.length && <option value="">没有兼容的分类预设</option>}
+                    {poseImagePromptPresets.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name} · v{item.version}</option>
+                    ))}
+                  </select>
+                </Field>
+              </section>}
+              {!isPoseMode && <section className="image-setting-section image-setting-rules" aria-label="规则与预设">
 
               <div className="image-prompt-selection-grid">
                 <Field
@@ -22103,16 +22287,20 @@ function ImageWorkbenchView(ctx: AppContext) {
                 </Field>
 
               </div>
-              </section>
+              </section>}
               <section className="image-setting-section image-setting-references" aria-label="参考图设置">
               <Field
                 className="image-upload-field"
-                label={imageGenerationMode === "private"
+                label={isPoseMode
+                  ? "姿势参考图"
+                  : imageGenerationMode === "private"
                   ? "私密生图参考图"
                   : assetKind === "grid"
                     ? "已有九宫格母版"
                     : "普通参考图"}
-                hint={imageGenerationMode === "private"
+                hint={isPoseMode
+                  ? "可选。勾选后，这些图按选择顺序随这一张姿势图一起提交。"
+                  : imageGenerationMode === "private"
                   ? "可多选普通图和私密图作为本次参考。上传图片会加入当前选择，并绑定当前人物与当前部位。"
                   : assetKind === "grid"
                     ? "上传现成的 3×3 图片会直接保存并绑定；也可从资产库多选参考图，包含私密图。"
@@ -22184,7 +22372,9 @@ function ImageWorkbenchView(ctx: AppContext) {
                     clearImageGenerationOutputs(imageGenerationMode);
                   }}
                 />
-                {imageGenerationMode === "private"
+                {isPoseMode
+                  ? "将当前图片作为本次姿势图参考"
+                  : imageGenerationMode === "private"
                   ? "将当前图片作为本次私密生图参考"
                   : assetKind === "grid"
                     ? "以当前九宫格为参考重新生成另一版母版"
@@ -22196,7 +22386,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                 <strong>当前后端能力：</strong>
                 {backendCapability}
               </div>
-              {imageGenerationMode === "ordinary" && (
+              {!isPoseMode && imageGenerationMode === "ordinary" && (
                 <Field
                   className="image-negative-field"
                   label="附加负面提示词"
@@ -22231,7 +22421,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                   </span>
                 </div>
                 </div>
-              {imageGenerationMode === "ordinary" && (
+              {!isPoseMode && imageGenerationMode === "ordinary" && (
                 <div className="image-variant-row-wrap">
                   <div className="segmented image-variant-row" role="group" aria-label="选择普通生图画面规格">
                     {variantOptions.map((item) => (
@@ -22313,7 +22503,7 @@ function ImageWorkbenchView(ctx: AppContext) {
               />
               </section>
               <div className="image-generate-row image-setting-section" aria-label="补充要求与生成操作">
-                {assetKind === "character" && <div style={{ gridColumn: "1 / -1", width: "100%" }}>
+                {!isPoseMode && assetKind === "character" && <div style={{ gridColumn: "1 / -1", width: "100%" }}>
                   <Field label="是否附带剧情原文" className="image-story-source-field">
                     <div className="segmented" role="group" aria-label="是否附带剧情原文">
                       <button type="button" className={"segment " + (dossierUsesStory(characterDossier) ? "active" : "")} aria-pressed={dossierUsesStory(characterDossier)} onClick={() => changeDossierStorySource(true)}>是</button>
@@ -22328,7 +22518,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                     notify("已将当前填写的普通资料确认采用；点击保存后会记住此选择。");
                   }}>确认采用当前填写资料</Button>}
                 </div>}
-                <Field label="自定义要求" className="image-requirement-field">
+                {!isPoseMode && <Field label="自定义要求" className="image-requirement-field">
                 <input
                   className="image-autofill-requirement"
                   value={autofillRequirement}
@@ -22338,9 +22528,9 @@ function ImageWorkbenchView(ctx: AppContext) {
                   maxLength={2000}
                   disabled={busy || autofillBusy}
                 />
-                </Field>
-                <div className={`row image-generate-actions ${assetKind === "grid" ? "single-action" : ""}`}>
-                  {assetKind !== "grid" && (
+                </Field>}
+                <div className={`row image-generate-actions ${assetKind === "grid" || isPoseMode ? "single-action" : ""}`}>
+                  {!isPoseMode && assetKind !== "grid" && (
                     <Button
                       icon={<Sparkles size={16} />}
                       disabled={busy || autofillBusy}
@@ -22352,12 +22542,14 @@ function ImageWorkbenchView(ctx: AppContext) {
                   <Button
                     variant="primary"
                     icon={<WandSparkles size={16} />}
-                    disabled={busy || autofillBusy || Boolean(imageOutputSizeIssue) || Boolean(imageApiSelection.issue)}
-                    onClick={createPromptAsset}
-                    title={imageApiSelection.issue || imageOutputSizeIssue || undefined}
+                    disabled={busy || autofillBusy || Boolean(imageOutputSizeIssue) || Boolean(isPoseMode ? poseImageApiSelection.issue : imageApiSelection.issue) || (isPoseMode && !posePromptReady)}
+                    onClick={isPoseMode ? () => { void generatePoseImages(); } : createPromptAsset}
+                    title={(isPoseMode ? poseImageApiSelection.issue : imageApiSelection.issue) || imageOutputSizeIssue || (isPoseMode && !posePromptReady ? "先在左侧选好姿势" : undefined)}
                   >
                     {busy
                       ? "处理中…"
+                      : isPoseMode
+                        ? `生成姿势图并保存${imageGenerationCount > 1 ? `（${imageGenerationCount}张）` : ""}`
                       : imageWorkbenchApi.enabled
                         ? imageGenerationMode === "private"
                           ? `生成${imageVariant === "private-four-in-one"
@@ -25403,7 +25595,10 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
             privateRegeneration
               ? privateImageVariantConverterRule(originalTask.imageVariant, privateRegenerationPart, { width: effectiveTask.width, height: effectiveTask.height, aspectRatio: effectiveTask.resolutionPlan?.logicalAspectRatio, resolution: effectiveTask.resolutionPlan?.tier })
               : gptImage25MicroNsfwConverterExtraRule(selection, promptKind, originalTask.imageVariant),
-            privateRegeneration ? "" : ordinaryImageVariantConverterRule(originalTask.imageVariant, { width: effectiveTask.width, height: effectiveTask.height, aspectRatio: effectiveTask.resolutionPlan?.logicalAspectRatio, resolution: effectiveTask.resolutionPlan?.tier }),
+            privateRegeneration ? "" : selection.ruleSet.id === SEEDREAM_RULE_ID
+              && ['snapshot', 'first-frame', 'last-frame', 'storyboard-frame', 'grid'].includes(originalTask.imageVariant || '')
+              ? SEEDREAM_STORYBOARD_CONVERTER_EXTRA
+              : ordinaryImageVariantConverterRule(originalTask.imageVariant, { width: effectiveTask.width, height: effectiveTask.height, aspectRatio: effectiveTask.resolutionPlan?.logicalAspectRatio, resolution: effectiveTask.resolutionPlan?.tier }),
           ].filter(Boolean).join("\n"),
           originalTask.imageVariant,
           { width: effectiveTask.width, height: effectiveTask.height, aspectRatio: effectiveTask.resolutionPlan?.logicalAspectRatio, resolution: effectiveTask.resolutionPlan?.tier },
@@ -25467,6 +25662,7 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
       let references = directImageRetry
         ? { ...primaryReferences, primaryReferenceImageCount: primaryReferences.referenceImages.length }
         : mergeStoryboardReferenceInputs(primaryReferences, resolvedReferences);
+
       const completeCurrentShotReferences = async (prompt: string) => {
         if (!currentShotRegeneration || task.imageVariant === "landscape") return;
         const completionContext = {
@@ -25582,6 +25778,7 @@ async function regenerateImageTask(ctx: AppContext, requestedTask: ImageGenerati
             ? buildStoryboardImagePromptWithReferences(prompt, references.referenceAssets, {
               ...state.project, currentFrameSpatialSource: source.currentFrameSpatialSource,
               continuityAssetId: source.continuityAssetId,
+              seedream: effectiveTask.imagePromptRuleSetId === SEEDREAM_RULE_ID,
             })
             : prompt;
         },
@@ -26111,7 +26308,7 @@ function GenerationTasksView(ctx: AppContext) {
       ].filter(Boolean).join(" ");
       setVideoBatchContinueNotice({ batchId, text: details || (result.continuation
         ? "未完成项已按原任务快照整理，请确认后继续。"
-        : "当前没有需要继续的项目。"), error: result.issues.length > 0 });
+        : "当前没有需要继续的项目。"), error: result.issues.length > 0 && !result.continuation });
       if (result.issues.length) setExpandedVideoBatches((current) => new Set([...current, batchId]));
     } catch (cause) {
       if (isCurrent()) setVideoBatchContinueNotice({ batchId, text: formatUserFacingError(cause), error: true });

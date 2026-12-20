@@ -1,4 +1,4 @@
-import type { CustomImageDraft, CustomImageInput, CustomImageRuleSnapshot } from './types';
+import type { CustomImageDraft, CustomImageInput, CustomImageRuleSnapshot, PoseStoryPresetSnapshot } from './types';
 import { defaultImageOutputSize, normalizeImageOutputSizes } from './imageOutputSize';
 
 const recordOf = (value: unknown): Record<string, unknown> | undefined => (
@@ -22,16 +22,32 @@ export const normalizeCustomImageRuleSnapshot = (value: unknown): CustomImageRul
   };
 };
 
+const normalizePoseStoryPreset = (value: unknown): PoseStoryPresetSnapshot | undefined => {
+  const record = recordOf(value);
+  if (!record || record.version !== 1
+    || typeof record.id !== 'string' || !record.id.trim()
+    || typeof record.name !== 'string' || !record.name.trim()
+    || typeof record.presetVersion !== 'string'
+    || typeof record.systemPrompt !== 'string' || typeof record.outputRules !== 'string') return undefined;
+  return {
+    version: 1, id: record.id, name: record.name, presetVersion: record.presetVersion,
+    systemPrompt: record.systemPrompt, outputRules: record.outputRules,
+  };
+};
+
 export const normalizeCustomImageInput = (value: unknown): CustomImageInput | undefined => {
   const record = recordOf(value);
   if (!record || record.version !== 1 || typeof record.userPrompt !== 'string'
     || (record.promptMode !== 'raw' && record.promptMode !== 'rules')) return undefined;
   const ruleSelection = normalizeCustomImageRuleSnapshot(record.ruleSelection);
+  const posePreset = normalizePoseStoryPreset(record.posePreset);
   return {
     version: 1, userPrompt: record.userPrompt, promptMode: record.promptMode,
     ...(ruleSelection ? { ruleSelection } : {}),
     ...(record.operation === 'initial' || record.operation === 'saved-final' || record.operation === 'reconvert'
       ? { operation: record.operation } : {}),
+    ...(record.poseReference === true ? { poseReference: true } : {}),
+    ...(record.poseStory === true && posePreset ? { poseStory: true, posePreset } : {}),
   };
 };
 

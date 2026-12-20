@@ -3,6 +3,7 @@ import {
   LEGACY_MOSE_JIANGHU_NSFW_DETAIL_RULES_V0_6_7,
   MOSE_JIANGHU_NSFW_DETAIL_RULES,
 } from './nsfwPromptRules';
+import { applyAppendageRoot } from './appendageRoot';
 import { applyBodySurfaceContinuity } from './bodySurfaceContinuity';
 import { pictureStyleWithoutWardrobe } from './h3PerformancePlan';
 import { NSFW_PARTNER_PLACEMENT_RULE } from './nsfwActVarietyRules';
@@ -40,7 +41,7 @@ export const LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4 = [
   '尚在行走时，按先后写具名人物的开场位置、脚步路径和停点；下一镜采用前镜已达到的位置。同一姓名在画面里始终对应同一身体，人物的画面位置与可见面随已安排的走位和观察位置变化。',
 ].join('\n\n');
 const LEGACY_SUPINE_BETWEEN_THIGHS_SENTENCE = '原文是仰躺、压上来或从正面进入，且没有写他在她身后、背对、后入、从后面、跪伏、趴着或侧躺，这一镜也没有写下他留在她身后时，写成她仰躺着，背留在身下的垫面上，胸口朝上。双膝弯曲分开，朝向他，双脚留在这垫面上。他留在她两腿之间，面对她，胸口对着她的胸口，髋对着她的髋。进入从她骨盆前面发生。根留在他的腹股沟。他的肉棒连在他的腹股沟上。英文写成 She remains on her back on the cushion. Her back remains on the cushion and her chest remains toward the ceiling. Her knees stay bent and open toward him, and her feet remain on the cushion. He remains between her thighs, facing her, his chest toward her chest and his hips toward her hips. The shaft enters from the front of her pelvis. The base remains at his groin. His penis remains attached at his groin。';
-export const VIDEO_SPATIAL_CONTINUITY_RULE = applyBodySurfaceContinuity(reviseBuiltinReactionCoverage(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4).split(LEGACY_SUPINE_BETWEEN_THIGHS_SENTENCE).join(NSFW_PARTNER_PLACEMENT_RULE).split('The camera holds a medium view of her face, his torso, and Tang San. The joined contact remains between their bodies inside that view').join('He looks at her. His eyes remain on her eyes. Her eyes remain on his eyes. The camera follows the two people already facing each other').split('机位跟着已经写好的人，一镜一种。进出写一次。').join('机位跟着已经写好的人，一镜一种。持续进出写成贯穿这一拍时间的短往复。').split('背留在垫面上').join('后背贴着床面'));
+export const VIDEO_SPATIAL_CONTINUITY_RULE = applyAppendageRoot(applyBodySurfaceContinuity(reviseBuiltinReactionCoverage(LEGACY_VIDEO_SPATIAL_CONTINUITY_RULE_V5_6_4).split(LEGACY_SUPINE_BETWEEN_THIGHS_SENTENCE).join(NSFW_PARTNER_PLACEMENT_RULE).split('The camera holds a medium view of her face, his torso, and Tang San. The joined contact remains between their bodies inside that view').join('He looks at her. His eyes remain on her eyes. Her eyes remain on his eyes. The camera follows the two people already facing each other').split('机位跟着已经写好的人，一镜一种。进出写一次。').join('机位跟着已经写好的人，一镜一种。持续进出写成贯穿这一拍时间的短往复。').split('背留在垫面上').join('后背贴着床面')));
 
 /** Text-only adjacent-segment contract. This is supplied at request time, not
  * copied into old user presets or interpreted as a local semantic gate. */

@@ -80,6 +80,17 @@ const privatePrompt = buildImagePrompt('character', character, 'private-five-vie
 assert.match(privatePrompt, /PRIVATE_PROFILE_SENTINEL_ONLY/u);
 assert.match(privatePrompt, /用户指定清晰水彩风格/u);
 assert.doesNotMatch(privatePrompt, /UNSELECTED_PRIVATE_SENTINEL_ONLY/u);
+assert.doesNotMatch(privatePrompt, /蓝色长袖外套/u);
+const appearanceWithOutfit = buildImagePrompt('character', {
+  ...character, appearance: '黑发，清晰面容，蓝色长袖外套，灰色长裤',
+}, 'private-five-view', 'full-body');
+assert.match(appearanceWithOutfit, /黑发，清晰面容/u);
+assert.doesNotMatch(appearanceWithOutfit, /蓝色长袖外套|灰色长裤/u);
+assert.match(privateImagePromptProblem('private-five-view', '她穿着白色紧身胸衣式短裙。', 'full-body'), /普通服装/u);
+assert.equal(privateImagePromptProblem('private-five-view', '裸体全身，粉色中长发，白色羽翼。', 'full-body'), '');
+assert.equal(privateImagePromptProblem('five-view', '她穿着白色紧身胸衣式短裙，三个全身视图保持同一套常驻服装。'), '');
+assert.equal(privateImagePromptProblem('full-body', '身穿蓝色长袖外套，灰色长裤。'), '');
+assert.equal(privateImagePromptProblem('portrait', 'wearing a white dress, black hair.'), '');
 assert.ok(privatePrompt.includes(FIVE_VIEW_LAYOUT_RULE));
 assert.doesNotMatch(privatePrompt, /裸体全身正面、严格90度左侧面、背面、45度/u,
   'the legacy four-full-body composition must not leak into the new private layout');

@@ -17,6 +17,7 @@ import {
   LEGACY_VIDEO_DIALOGUE_RULE, stripLegacyVideoQuotaRules,
 } from '../src/videoConversionRules';
 import { sourceContentHash } from '../src/sourceIntegrity';
+import { repairSupineBodyOrientation } from '../src/supineBodyOrientation';
 import type { Character, ConverterPreset, Storyboard, VideoShot } from '../src/types';
 
 const clean = (value: string): string => value.trim();
@@ -142,6 +143,23 @@ assert.deepEqual(result.targetOutput?.parameters, firstInput.draft.targetOutput?
 assert.equal(JSON.stringify(firstInput.draft), before, 'conversion is atomic and cannot mutate the caller');
 assert.equal(hasCurrentTextApiConversion(result), true);
 assert.equal(hasCurrentTextApiConversion({ ...result, finalPrompt: result.finalPrompt + '手工修改' }), false);
+const orientationStory = '她仰躺，他留在两腿之间。';
+const orientationCanonical = '直直挺立';
+const orientationRepaired = repairSupineBodyOrientation(`\n${orientationStory}`, orientationCanonical, false);
+assert.notEqual(orientationRepaired, orientationCanonical);
+assert.equal(hasCurrentTextApiConversion({
+  finalPrompt: orientationRepaired,
+  sourceStoryTitle: '',
+  sourceStoryContent: orientationStory,
+  promptPlan: { canonicalPrompt: orientationCanonical } as Storyboard['promptPlan'],
+  promptTrace: { ...result.promptTrace!, convertedPromptFingerprint: sourceContentHash(orientationCanonical) },
+}), true, 'an automatic orientation rewrite of the saved canonical body remains the same delivery');
+assert.equal(hasCurrentTextApiConversion({
+  finalPrompt: `${orientationRepaired}手工修改`,
+  sourceStoryContent: orientationStory,
+  promptPlan: { canonicalPrompt: orientationCanonical } as Storyboard['promptPlan'],
+  promptTrace: { ...result.promptTrace!, convertedPromptFingerprint: sourceContentHash(orientationCanonical) },
+}), false);
 assert.equal(hasCurrentTextApiConversion({ ...result, promptTrace: { ...result.promptTrace!, convertedPromptFingerprint: undefined } }), false);
 for (const rule of [
   VIDEO_CONVERSION_STORY_RULE, VIDEO_DIALOGUE_RULE, VIDEO_LOCAL_TIME_RULE,
