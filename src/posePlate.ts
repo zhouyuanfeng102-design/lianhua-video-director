@@ -81,14 +81,20 @@ const sexZh = (sex: PoseSex): string => sex === 'female' ? '成年女性人模' 
 const sexEn = (sex: PoseSex): string => sex === 'female' ? 'adult female mannequin' : 'adult male mannequin';
 const sexTag = (sex: PoseSex): string => sex === 'female' ? '1girl' : '1boy';
 
+const zhOrdinals = ['第一名', '第二名', '第三名', '第四名', '第五名', '第六名', '第七名', '第八名', '第九名', '第十名'];
+const zhCounts = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十'];
+const enOrdinals = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+
 const countSentenceZh = (sexes: readonly PoseSex[]): string => {
   if (sexes.length === 1) return `画面里只有一名${sexZh(sexes[0])}`;
-  return `画面里有两名人模：${sexes.map((sex, index) => `${index === 0 ? '第一名' : '第二名'}是${sexZh(sex)}`).join('，')}`;
+  const count = zhCounts[sexes.length] || String(sexes.length);
+  return `画面里有${count}名人模：${sexes.map((sex, index) => `${zhOrdinals[index] || `第${index + 1}名`}是${sexZh(sex)}`).join('，')}`;
 };
 
 const countSentenceEn = (sexes: readonly PoseSex[]): string => {
   if (sexes.length === 1) return `The frame holds one ${sexEn(sexes[0])}.`;
-  return `The frame holds two mannequins: the first is an ${sexEn(sexes[0])}, the second is an ${sexEn(sexes[1])}.`;
+  const count = sexes.length === 2 ? 'two' : String(sexes.length);
+  return `The frame holds ${count} mannequins: ${sexes.map((sex, index) => `the ${enOrdinals[index] || `#${index + 1}`} is an ${sexEn(sex)}`).join(', ')}.`;
 };
 
 const plateTags = (sexes: readonly PoseSex[]): string => {
@@ -105,7 +111,7 @@ export interface StoryPoseCharacterFact {
 
 const mannequinSex = (sex: PoseSex): string => (sex === 'female' ? '女性人模' : '男性人模');
 
-/** People and segment text sent to the text API. The selected rule set and category preset write the image prompt. */
+/** People and the segment plot sent to the text API. The selected rule set and category preset write the image prompt. */
 export const storyPoseConversionSource = (
   characters: readonly StoryPoseCharacterFact[],
   poseText: string,
@@ -116,16 +122,19 @@ export const storyPoseConversionSource = (
     const name = character.name.trim();
     return name ? [`${name}，${mannequinSex(character.sex)}`] : [];
   });
-  return people.length ? `对应人物：\n${people.join('\n')}\n这一段要画的姿势：\n${pose}` : pose;
+  return people.length ? `对应人物：\n${people.join('\n')}\n人数：${people.length}\n提示词原文：\n${pose}` : pose;
 };
 
 const POSE_DIALOGUE_MARK = '【本段实际对白记录】';
 
-/** Pose plates use the segment prose. Dialogue records and production notes stay out. */
+/** Dialogue records and production notes stay out of a segment body. */
 export const poseProseFromStory = (content: string): string => {
   const marker = content.indexOf(POSE_DIALOGUE_MARK);
   return (marker >= 0 ? content.slice(0, marker) : content).trim();
 };
+
+/** The saved Chinese prompt, unchanged. Story excerpts are not a substitute. */
+export const posePlotForStory = (promptText: string): string => promptText.trim();
 
 export interface PoseRenderInput {
   audience: PoseAudience;
@@ -147,7 +156,7 @@ export const renderPosePrompt = (input: PoseRenderInput): string => {
     return library.zh;
   }
   const pose = (input.poseText || '').trim();
-  if (!pose || input.sexes.length < 1 || input.sexes.length > 2) return '';
+  if (!pose || input.sexes.length < 1) return '';
   const contact = input.audience === 'nsfw'
     ? '接触只保留这段姿势里已经写明的那一处。'
     : '这一张只画站、坐、跪、手脚和朝向。';
@@ -162,8 +171,8 @@ export const renderPosePrompt = (input: PoseRenderInput): string => {
   }
   const body = plateTags(input.sexes);
   const detail = pose.replace(/[,|]/gu, ' ');
-  if (input.format === 'nai-tags' && input.sexes.length === 2) {
-    return `${body} | ${sexTag(input.sexes[0])}, ${detail} | ${sexTag(input.sexes[1])}, ${detail}`;
+  if (input.format === 'nai-tags' && input.sexes.length >= 2) {
+    return `${body} | ${input.sexes.map((sex) => `${sexTag(sex)}, ${detail}`).join(' | ')}`;
   }
   return `${body}, ${detail}`;
 };

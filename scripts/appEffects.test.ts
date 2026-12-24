@@ -3675,6 +3675,23 @@ assert.deepEqual(
   { action: 'complete', storyboard: sequenceOfficialBaseBoard },
   'a current official H3 artifact must retain the existing no-op protection',
 );
+assert.deepEqual(appEffects.sequenceSegmentShotReplan({
+  semantic: true, contentOverridden: false, lockedMasterShotCount: 2, shotMode: 'auto', shotCount: 2,
+}), { kind: 'replan', shotMode: 'auto' }, 'AI auto retry must not keep the saved exact count');
+assert.deepEqual(appEffects.sequenceSegmentShotReplan({
+  semantic: true, contentOverridden: false, lockedMasterShotCount: 2, shotMode: 'exact', shotCount: 3,
+}), { kind: 'replan', shotMode: 'exact', shotCount: 3 }, 'an edited exact count must replace the original segment shots');
+assert.deepEqual(appEffects.sequenceSegmentShotReplan({
+  semantic: false, contentOverridden: false, lockedMasterShotCount: 2, shotMode: 'exact', shotCount: 5,
+}), { kind: 'locked-master' }, 'a confirmed full-film slice stays locked until its segment text changes');
+assert.deepEqual(appEffects.sequenceSegmentShotReplan({
+  semantic: false, contentOverridden: true, lockedMasterShotCount: 2, shotMode: 'auto', shotCount: 2,
+}), { kind: 'replan', shotMode: 'auto' }, 'an edited segment can leave the confirmed slice and let AI choose the count');
+assert.match(appSource, /sequenceSegmentShotReplan\(/u, 'segment retry must consult the visible shot controls');
+assert.match(appSource, /decision\.kind === "replan"[\s\S]{0,240}replanCurrentSequenceSegmentShots\(/u,
+  'a completed segment retry must plan new shots instead of keeping the saved board');
+assert.match(appSource, /else delete context\.shotCount/u,
+  'AI auto must drop a frozen exact count before the storyboard request');
 for (const translationPending of [
   { ...sequenceOfficialBaseBoard, officialPromptEn: '', officialPromptEnSource: '', officialPromptEnError: '英文接口暂时不可用' },
   { ...sequenceOfficialBaseBoard, officialPromptEnSource: 'old Chinese' },

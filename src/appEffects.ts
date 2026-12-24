@@ -1602,6 +1602,38 @@ export const isSequenceSegmentComplete = (
   && storyboardForSegment(segment, storyboards, planId),
 );
 
+export interface SequenceSegmentShotReplanInput {
+  semantic: boolean;
+  contentOverridden: boolean;
+  /** Shots locked by a confirmed full-film timeline. Zero when the director controls stay editable. */
+  lockedMasterShotCount: number;
+  shotMode: ShotMode;
+  shotCount: number;
+}
+
+export type SequenceSegmentShotReplan =
+  | { kind: 'locked-master' }
+  | { kind: 'replan'; shotMode: ShotMode; shotCount?: number };
+
+/** An explicit retry or “重新生成本段” follows the shot controls on screen.
+ * A confirmed full-film slice stays locked until that segment's text is edited. */
+export const sequenceSegmentShotReplan = (
+  input: SequenceSegmentShotReplanInput,
+): SequenceSegmentShotReplan => {
+  const lockedMasterShotCount = Math.floor(Number(input.lockedMasterShotCount) || 0);
+  if (!input.semantic && !input.contentOverridden && lockedMasterShotCount > 0) {
+    return { kind: 'locked-master' };
+  }
+  if (input.shotMode === 'exact') {
+    return {
+      kind: 'replan',
+      shotMode: 'exact',
+      shotCount: Math.max(1, Math.min(900, Math.floor(Number(input.shotCount) || 1))),
+    };
+  }
+  return { kind: 'replan', shotMode: 'auto' };
+};
+
 export type SequenceSegmentPromptAction =
   | { action: 'generate-storyboard' }
   | { action: 'refresh-official'; storyboard: Storyboard }

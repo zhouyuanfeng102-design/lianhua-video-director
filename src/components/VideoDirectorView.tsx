@@ -20,6 +20,7 @@ import { resolveComfyVideoWorkflow, restoreComfyVideoWorkflowId } from '../video
 import { isRunningHubVideoWorkflowReady } from '../runningHubVideo';
 import { isRunningHubWebAppReady, runningHubWebPageParameters } from '../runningHubWeb';
 import { videoApiSubmitEndpoint } from '../videoGenerationApi';
+import { isSeedanceNzVideoApi, seedanceNzDisplayedProgress, seedanceNzProgressMessage } from '../seedanceNzVideoApi';
 import { isRunningHubH3AutoPromptInput } from '../runningHubPromptPictures';
 import { availableVideoParameterKeys, changeVideoParameterText, isVideoOutputParameterKey, readVideoParameterText, videoOutputParameterSummary, videoParameterInputText, videoOutputParameterPresentation } from '../videoOutputParameters';
 import { VideoOutputParameters } from './VideoOutputParameters';
@@ -346,6 +347,13 @@ export function VideoTaskCard({ task, assets, runtime: fallbackRuntime, runtimeS
     ));
   const shouldTickExecution = executionElapsed !== undefined && executionOpen && !isTerminal;
   const snapshot = task.videoJob?.snapshot;
+  const rawPercent = typeof state?.progress === 'number' && Number.isFinite(state.progress) ? Math.max(0, Math.min(100, state.progress)) : undefined;
+  const seedanceAnchor = typeof state?.submittedAt === 'number' && Number.isFinite(state.submittedAt)
+    ? state.submittedAt
+    : typeof state?.startedAt === 'number' && Number.isFinite(state.startedAt) ? state.startedAt : undefined;
+  const smoothSeedanceProgress = rawPercent !== undefined && !isTerminal && stage !== 'downloading'
+    && task.videoJob?.tailPreparation?.phase !== 'extracting'
+    && snapshot?.connection.backend === 'api' && Boolean(snapshot.connection.api && isSeedanceNzVideoApi(snapshot.connection.api));
   const cloudSucceeded = runningHubRemoteSucceeded(task);
   const resultSelectionRequired = Boolean(task.videoJob?.resultSelectionRequired);
   const resultAssetIds = Array.isArray(task.videoJob?.resultAssetIds) ? task.videoJob.resultAssetIds : [];
@@ -378,10 +386,10 @@ export function VideoTaskCard({ task, assets, runtime: fallbackRuntime, runtimeS
       : '';
   const thumbnailAlt = thumbnailAsset?.name || frozenReference?.name || `${snapshot?.draft.name || '视频'}静态缩略图`;
   useEffect(() => {
-    if (!shouldTickExecution) return undefined;
+    if (!shouldTickExecution && !smoothSeedanceProgress) return undefined;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [shouldTickExecution]);
+  }, [shouldTickExecution, smoothSeedanceProgress]);
   const act = async (name: string, action?: (id: string) => void | Promise<unknown>) => {
     if (!action) return;
     setBusy(name); setActionError(undefined);
@@ -398,7 +406,8 @@ export function VideoTaskCard({ task, assets, runtime: fallbackRuntime, runtimeS
     .some((error) => error && getSafeErrorDiagnostics(error, diagnosticOptions).message === getSafeErrorDiagnostics(state.message, diagnosticOptions).message));
   const remoteUnconfirmed = Boolean(state?.trackingStopped && task.remoteTaskId && !cloudSucceeded
     && task.status !== 'failed' && task.status !== 'succeeded' && !task.resultAssetId);
-  const percent = typeof state?.progress === 'number' && Number.isFinite(state.progress) ? Math.max(0, Math.min(100, state.progress)) : undefined;
+  const percent = smoothSeedanceProgress && rawPercent !== undefined ? seedanceNzDisplayedProgress(rawPercent, seedanceAnchor, now) : rawPercent;
+  const statusMessage = state?.message && rawPercent !== undefined && percent !== undefined ? seedanceNzProgressMessage(state.message, rawPercent, percent) : state?.message;
   return <article className={`card vd-task-card vd-task-${stage}`} data-video-task-id={task.id}>
     <div className="card-title">
       <div className="vd-task-heading">
@@ -412,7 +421,7 @@ export function VideoTaskCard({ task, assets, runtime: fallbackRuntime, runtimeS
       <span className={`vd-status ${stage === 'failed' || downloadError || tailPresentation.canRetry ? 'vd-status-error' : ''}`}>{downloadError ? '生成成功，保存失败' : resultSelectionRequired ? '已保存，待选择成片' : legacyCloudResultFailure ? '云端已成功，待取回成片' : legacyComfyPreviewFailure ? '视频已生成，待接收' : remoteUnconfirmed ? '已停止追踪，远端结果待确认' : task.status === 'unknown' ? '提交结果待确认' : tailPresentation.statusLabel || (continuePreparation ? '准备失败，尚未提交' : stage === 'failed' ? stageLabels[stage] : batchQueueLabel || stageLabels[stage])}</span>
     </div>
     <div className="vd-task-meta"><span>{snapshot?.connection.backend === 'comfyui' ? `ComfyUI · ${snapshot.connection.workflow?.name || '视频工作流'}` : `视频 API · ${snapshot?.connection.api?.model || task.targetId}`}</span>{task.batchId && <span>批次第 {task.batchIndex}/{task.batchTotal} 项</span>}<span>{new Date(task.createdAt).toLocaleString('zh-CN')}</span><span>{executionElapsed === undefined ? (isTerminal ? '未记录实际执行耗时' : '尚未开始执行（排队不计时）') : `执行耗时 ${formatVideoElapsed(executionElapsed)}`}</span></div>
-    {legacyCloudResultFailure ? <p className="vd-task-message" role="status">云端返回成功；旧版本未能接收结果文件。可按原任务重新获取视频或 ZIP，不会重新生成。</p> : legacyComfyPreviewFailure ? <p className="vd-task-message" role="status">ComfyUI 已完成；旧版误把动图预览当作最终视频。可恢复查询原任务，接收已有成片，不会重新生成。</p> : state?.message && !stateMessageIsError && <p className="vd-task-message" role="status">{getSafeErrorDiagnostics(state.message, diagnosticOptions).message}</p>}
+    {legacyCloudResultFailure ? <p className="vd-task-message" role="status">云端返回成功；旧版本未能接收结果文件。可按原任务重新获取视频或 ZIP，不会重新生成。</p> : legacyComfyPreviewFailure ? <p className="vd-task-message" role="status">ComfyUI 已完成；旧版误把动图预览当作最终视频。可恢复查询原任务，接收已有成片，不会重新生成。</p> : statusMessage && !stateMessageIsError && <p className="vd-task-message" role="status">{getSafeErrorDiagnostics(statusMessage, diagnosticOptions).message}</p>}
     {tailPresentation.message && !tailPresentation.canRetry && !(task.videoJob?.tailPreparation?.phase === 'extracting' && runtime?.progress !== undefined) && tailPresentation.message !== state?.message && <p className="vd-task-message" role="status">{getSafeErrorDiagnostics(tailPresentation.message, diagnosticOptions).message}</p>}
     {remoteUnconfirmed && <p className="vd-notice">这里只停止了本地追踪，远端任务可能仍在运行并占用生成名额。请恢复查询确认结果，不要重复提交。</p>}
     {tailSelection?.status === 'completed' && <div className="vd-task-frame-selection" aria-label="衔接帧选择记录"><strong>{tailSelection.source === 'ai' ? 'AI 辅助选帧' : '原尾帧回退'}{typeof tailSelection.selectedTimeSec === 'number' && Number.isFinite(tailSelection.selectedTimeSec) ? ` · ${tailSelection.selectedTimeSec.toFixed(3)} 秒` : ''}{tailSelection.candidateCount ? ` · ${tailSelection.candidateCount} 张候选` : ''}</strong>{tailSelection.reason && <p>{tailSelection.reason}</p>}{tailSelection.warning && <p className="vd-task-frame-warning">{tailSelection.warning}</p>}{typeof tailSelection.offsetFromEndSec === 'number' && tailSelection.offsetFromEndSec > 0 && <p className="vd-task-frame-warning">采用比原尾帧早 {tailSelection.offsetFromEndSec.toFixed(3)} 秒的画面，可能动作回退；原视频未自动裁剪。</p>}</div>}

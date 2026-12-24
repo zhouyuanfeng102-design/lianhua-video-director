@@ -137,10 +137,10 @@ const shippedConverterFields: ReadonlyArray<keyof ConverterPreset> = [
 ];
 const shippedTimelineFingerprintBody = JSON.stringify(shippedTimelineFields.map((field) => legacyTimelineV140[field]));
 const shippedConverterFingerprintBody = JSON.stringify(shippedConverterFields.map((field) => legacyConverterV160[field]));
-assert.equal(shippedTimelineFingerprintBody.length, 3749);
-assert.equal(sourceContentHash(shippedTimelineFingerprintBody), 'src-v1-48f6b6df20ca7b70');
-assert.equal(shippedConverterFingerprintBody.length, 5958);
-assert.equal(sourceContentHash(shippedConverterFingerprintBody), 'src-v1-7419a9a2c3c2e01d');
+assert.equal(shippedTimelineFingerprintBody.length, 22906);
+assert.equal(sourceContentHash(shippedTimelineFingerprintBody), 'src-v1-20003facbc3e3d59');
+assert.equal(shippedConverterFingerprintBody.length, 17223);
+assert.equal(sourceContentHash(shippedConverterFingerprintBody), 'src-v1-b5ca836dff814c11');
 assert.equal(legacyConverterV140.systemPrompt, LEGACY_DEFAULT_VIDEO_CONVERSION_SYSTEM_V1_4_0.replace(AUDIO_PROMPT_RULE, LEGACY_AUDIO_PROMPT_RULE_V0_6_3));
 assert.equal(legacyConverterV140.outputRules, LEGACY_DEFAULT_VIDEO_CONVERSION_OUTPUT_V1_4_0);
 

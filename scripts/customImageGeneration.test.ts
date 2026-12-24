@@ -132,11 +132,11 @@ const reference = (id: string): ReferenceAsset => ({ id, name: `参考 ${id}`, t
     assert.equal(input.rule.systemPrompt, rule.systemPrompt);
     assert.equal(input.preset?.id, preset.id);
     assert.equal(input.preset?.systemPrompt, preset.systemPrompt);
-    assert.equal(input.userPrompt, '对应人物：\n小舞，女性人模\n这一段要画的姿势：\n她跪着。');
+    assert.equal(input.userPrompt, '对应人物：\n小舞，女性人模\n这一段剧情：\n她跪着。');
     return '文字接口按规则和预设写成的姿势提示词';
   };
   await f.run({
-    userPrompt: '对应人物：\n小舞，女性人模\n这一段要画的姿势：\n她跪着。',
+    userPrompt: '对应人物：\n小舞，女性人模\n这一段剧情：\n她跪着。',
     promptMode: 'rules', ruleSetId: rule.id, presetId: preset.id, poseReference: true, poseStory: true,
   });
   assert.equal(f.conversions.length, 0);

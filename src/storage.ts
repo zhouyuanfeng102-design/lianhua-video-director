@@ -1383,10 +1383,14 @@ const isUntouchedBuiltInPreset = <T extends { updatedAt?: number }>(
 // is intentionally not copied into the runtime bundle. An exact hash over all
 // editable fields still rejects renamed, edited, disabled and metadata-bearing
 // records, while the current defaults are the only replacement values emitted.
-const LEGACY_V067_RULE_FINGERPRINT_LENGTH = 3749;
-const LEGACY_V067_RULE_FINGERPRINT = 'src-v1-48f6b6df20ca7b70';
-const LEGACY_V067_CONVERTER_FINGERPRINT_LENGTH = 5958;
-const LEGACY_V067_CONVERTER_FINGERPRINT = 'src-v1-7419a9a2c3c2e01d';
+const LEGACY_V067_RULE_FINGERPRINTS = [
+  { length: 3749, hash: 'src-v1-48f6b6df20ca7b70' },
+  { length: 22906, hash: 'src-v1-20003facbc3e3d59' },
+] as const;
+const LEGACY_V067_CONVERTER_FINGERPRINTS = [
+  { length: 5958, hash: 'src-v1-7419a9a2c3c2e01d' },
+  { length: 17223, hash: 'src-v1-b5ca836dff814c11' },
+] as const;
 const legacyVideoRuleFields: ReadonlyArray<keyof RuleSet> = [
   'id', 'name', 'description', 'mode', 'baseRules', 'continuityRules', 'outputRules', 'enabled', 'version',
 ];
@@ -1408,24 +1412,24 @@ const isUntouchedV067FactoryRule = (candidate: unknown): boolean => (
   isRecord(candidate)
   && candidate.id === 'timeline_director_cn'
   && candidate.version === '1.4.0'
-  && hasExactPresetFingerprint(
+  && LEGACY_V067_RULE_FINGERPRINTS.some((fingerprint) => hasExactPresetFingerprint(
     candidate,
     legacyVideoRuleFields,
-    LEGACY_V067_RULE_FINGERPRINT_LENGTH,
-    LEGACY_V067_RULE_FINGERPRINT,
-  )
+    fingerprint.length,
+    fingerprint.hash,
+  ))
 );
 
 const isUntouchedV067FactoryConverter = (candidate: unknown): boolean => (
   isRecord(candidate)
   && candidate.id === UNIFIED_VIDEO_CONVERTER_ID
   && candidate.version === '1.6.0'
-  && hasExactPresetFingerprint(
+  && LEGACY_V067_CONVERTER_FINGERPRINTS.some((fingerprint) => hasExactPresetFingerprint(
     candidate,
     converterPresetFields,
-    LEGACY_V067_CONVERTER_FINGERPRINT_LENGTH,
-    LEGACY_V067_CONVERTER_FINGERPRINT,
-  )
+    fingerprint.length,
+    fingerprint.hash,
+  ))
 );
 
 /** Schema 19 upgrades only byte-identical 0.5.60 built-ins. */

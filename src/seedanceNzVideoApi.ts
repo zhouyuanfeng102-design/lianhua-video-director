@@ -292,6 +292,29 @@ const readSeedanceNzProgress = (body: unknown): number | undefined => {
   return undefined;
 };
 
+/** The site history panel treats a reported 0–30 or exactly 50 as a placeholder.
+ *  Video tasks then follow 90 × (1 − e^(−elapsed / 5 min)), capped by that curve.
+ *  Any other percent is kept, and may rise by at most 15 toward the same curve. */
+const seedanceNzVideoProgressPace = { paceMs: 300_000, cap: 90 };
+
+export const seedanceNzDisplayedProgress = (reported: number, startedAtMs: number | undefined, nowMs: number): number => {
+  const rounded = Math.min(99, Math.max(0, Math.round(Number.isFinite(reported) ? reported : 0)));
+  if (typeof startedAtMs !== 'number' || !Number.isFinite(startedAtMs) || startedAtMs <= 0 || !Number.isFinite(nowMs)) return rounded;
+  const elapsed = Math.max(0, nowMs - startedAtMs);
+  const curve = Math.round(seedanceNzVideoProgressPace.cap * (1 - Math.exp(-elapsed / seedanceNzVideoProgressPace.paceMs)));
+  return rounded <= 30 || rounded === 50 ? curve : Math.max(rounded, Math.min(curve, rounded + 15));
+};
+
+export const seedanceNzProgressMessage = (message: string, reported: number, displayed: number): string => {
+  const from = `${Math.round(reported)}%`;
+  const to = `${Math.round(displayed)}%`;
+  if (from === to) return message;
+  for (const prefix of ['生成中 ', '排队中 ']) {
+    if (message === `${prefix}${from}`) return `${prefix}${to}`;
+  }
+  return message;
+};
+
 type UploadRequest = (payload: {
   url: string;
   method: 'POST';

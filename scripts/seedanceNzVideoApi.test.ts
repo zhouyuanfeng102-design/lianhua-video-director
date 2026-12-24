@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildVideoApiBody, parseVideoApiResult, videoApiSubmitEndpoint } from '../src/videoGenerationApi';
-import { isSeedanceNzVideoApi, seedanceNzAcceptsReferenceAudio, seedanceNzAuthorizeDownload, seedanceNzMediaCapacity, seedanceNzModelParameters, seedanceNzStatusTemplate, seedanceNzUserAgent, uploadSeedanceNzFile } from '../src/seedanceNzVideoApi';
+import { isSeedanceNzVideoApi, seedanceNzAcceptsReferenceAudio, seedanceNzAuthorizeDownload, seedanceNzDisplayedProgress, seedanceNzMediaCapacity, seedanceNzModelParameters, seedanceNzProgressMessage, seedanceNzStatusTemplate, seedanceNzUserAgent, uploadSeedanceNzFile } from '../src/seedanceNzVideoApi';
 import { videoAudioBindingId } from '../src/videoAudioReferences';
 import { videoAudioCapability } from '../src/videoAudioCapabilities';
 import { videoMotionCapability } from '../src/videoMotionReferences';
@@ -119,6 +119,17 @@ const running = parseVideoApiResult({ id: 'task_3', status: 'in_progress', progr
 assert.equal(running.status, 'running');
 assert.equal(running.progress, 50);
 assert.equal(running.message, '生成中 50%');
+const submittedAt = 1_700_000_000_000;
+const sixteenMinutes = submittedAt + 16 * 60 * 1000;
+assert.equal(seedanceNzDisplayedProgress(50, submittedAt, sixteenMinutes), 86);
+assert.equal(seedanceNzDisplayedProgress(0, submittedAt, sixteenMinutes), 86);
+assert.equal(seedanceNzDisplayedProgress(72, submittedAt, sixteenMinutes), 86);
+assert.equal(seedanceNzDisplayedProgress(80, submittedAt, submittedAt + 1000), 80);
+assert.equal(seedanceNzDisplayedProgress(40, submittedAt, sixteenMinutes), 55);
+assert.equal(seedanceNzDisplayedProgress(50, undefined, sixteenMinutes), 50);
+assert.equal(seedanceNzProgressMessage('生成中 50%', 50, 86), '生成中 86%');
+assert.equal(seedanceNzProgressMessage('排队中 0%', 0, 16), '排队中 16%');
+assert.equal(seedanceNzProgressMessage('接口状态：in_progress', 50, 86), '接口状态：in_progress');
 const generationProgress = parseVideoApiResult({ id: 'gen_3', data: { status: 'IN_PROGRESS', progress: '50%' } }, connection({ baseUrl: 'https://api.seedance.nz', model: 'minimax-h3-comfyui-max' }));
 assert.equal(generationProgress.status, 'running');
 assert.equal(generationProgress.progress, 50);

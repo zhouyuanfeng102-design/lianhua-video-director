@@ -394,7 +394,7 @@ const regenerateOldSegment = (scheduleDialogue: boolean) => generateSingleSegmen
       });
     }
     const data = JSON.parse(user);
-    assert.match(system, /固有肤色、服饰颜色、光源及受光表面和临时可见变化/u);
+    assert.match(system, /脸红、耳根红、涨红、面红耳赤、热色、脸色发白、面色铁青留在 gaze、breath、jaw 和 pause/u);
     assert.match(system, /逐一保留本段每个人物的称呼、脸型、发型、身形、衣着颜色和站位/u);
     return JSON.stringify({ slots: data.slots.map((slot: { id: string; sourceText: string }) => ({ id: slot.id, text: slot.sourceText })) });
   },

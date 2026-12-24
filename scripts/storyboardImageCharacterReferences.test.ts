@@ -56,6 +56,19 @@ test('longest known names block contained short names and shared aliases stay am
   assert.deepEqual(supplementStoryboardImageCharacterReferences('小白龙与小白并肩站立。', [], { characters: actors, assets }), ['short-image', 'long-image']);
 });
 
+test('names that occur only inside spoken lines do not pull identity images', () => {
+  const actors = [character('yu', '玉小刚'), character('zhu', '朱竹清'), character('zhou', '周奎'), character('zheng', '郑岩')];
+  const assets = [image('scene', undefined, { role: 'scene' }), ...actors.map((actor) => image(`${actor.id}-image`, actor.id))];
+  const spoken = '玉小刚与朱竹清面对面站定。玉小刚压低声音，嘴唇微张正在说出王都以东三十里外密林深处的清山寨、以及两名魂宗匪首周奎和郑岩的情报；他的一只手掌贴在朱竹清腰侧。';
+  assert.deepEqual(supplementStoryboardImageCharacterReferences(spoken, ['yu-image', 'zhu-image', 'scene'], { characters: actors, assets }),
+    ['yu-image', 'zhu-image', 'scene']);
+  assert.deepEqual(supplementStoryboardImageCharacterReferences(spoken, [], { characters: actors, assets }), ['yu-image', 'zhu-image']);
+  assert.deepEqual(supplementStoryboardImageCharacterReferences('玉小刚说：“一个叫周奎，一个叫郑岩。”朱竹清倾听。', [], { characters: actors, assets }),
+    ['yu-image', 'zhu-image']);
+  assert.deepEqual(supplementStoryboardImageCharacterReferences('周奎站在廊柱外。玉小刚正在说出周奎和郑岩的情报。', [], { characters: actors, assets }),
+    ['yu-image', 'zhou-image']);
+});
+
 test('explicit offscreen and mention-only occurrences are excluded, but visible occurrences elsewhere survive', () => {
   const actors = [character('hero', '夏提雅', { aliases: ['Shalltear'] }), character('other', '亚乌拉')];
   const assets = actors.map((actor) => image(`${actor.id}-image`, actor.id));

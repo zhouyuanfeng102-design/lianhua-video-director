@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Character } from '../types';
-import { poseLibraryFor, poseProseFromStory, renderPosePrompt, storyPoseConversionSource, type PoseAudience, type PoseFormat, type PoseSex, type PoseSource } from '../posePlate';
-import { POSE_NSFW_RULE_ID, POSE_ORDINARY_RULE_ID } from '../posePromptRules';
+import { poseLibraryFor, posePlotForStory, renderPosePrompt, storyPoseConversionSource, type PoseAudience, type PoseFormat, type PoseSex, type PoseSource } from '../posePlate';
+import { POSE_NSFW_RULE_ID, POSE_ORDINARY_RULE_ID, POSE_PRESET_IDS } from '../posePromptRules';
 import '../poseWorkbench.css';
 
 const sexOf = (gender: string): PoseSex | '' => {
@@ -16,17 +16,27 @@ export interface PoseStorySegment {
   index: number;
   title: string;
   content: string;
+  /** Saved Chinese prompt for this segment. Empty when that prompt is not current. */
+  promptText?: string;
+  /** Names already tied to this segment, used only to check people. */
+  participantNames?: readonly string[];
 }
 
 export interface PoseGenerationDraft {
   prompt: string;
   taskName: string;
   ruleId: string;
+  /** Story and custom poses follow the checked people. Library leaves the preset alone. */
+  presetId?: string;
   /** Story poses enter the selected rule and preset as people plus segment text. */
   convertWithRules: boolean;
 }
 
-const mentionedCharacterIds = (characters: readonly Character[], text: string, count: number): string[] => {
+const plotOf = (segment?: PoseStorySegment): string => (
+  segment ? posePlotForStory(segment.promptText || '') : ''
+);
+
+const mentionedCharacterIds = (characters: readonly Character[], text: string, participantNames: readonly string[] = []): string[] => {
   const ranked = characters.map((character) => {
     const names = [character.name, ...(character.aliases || [])].map((name) => name.trim()).filter((name) => name.length >= 2);
     const index = names.reduce((best, name) => {
@@ -35,7 +45,14 @@ const mentionedCharacterIds = (characters: readonly Character[], text: string, c
     }, -1);
     return { id: character.id, index };
   }).filter((item) => item.index >= 0).sort((left, right) => left.index - right.index);
-  return ranked.slice(0, count).map((item) => item.id);
+  const ids = ranked.map((item) => item.id);
+  const named = new Set(participantNames.map((name) => name.trim()).filter((name) => name.length >= 2));
+  if (!named.size) return ids;
+  const extras = characters.filter((character) => {
+    const names = [character.name, ...(character.aliases || [])].map((name) => name.trim());
+    return names.some((name) => named.has(name));
+  }).map((character) => character.id);
+  return [...new Set([...ids, ...extras])];
 };
 
 interface Props {
@@ -50,7 +67,7 @@ interface Props {
 export function PoseImageWorkbenchPanel({ projectName, characters, storySegments, initialSegmentId = '', onDraftChange, onManageRules }: Props) {
   const segmentKey = storySegments.map((segment) => segment.id).join('|');
   const opening = storySegments.find((segment) => segment.id === initialSegmentId) || storySegments[0];
-  const openingProse = opening ? poseProseFromStory(opening.content) : '';
+  const openingProse = plotOf(opening);
   const [source, setSource] = useState<PoseSource>('library');
   const [audience, setAudience] = useState<PoseAudience>('ordinary');
   const [format, setFormat] = useState<PoseFormat>('zh');
@@ -59,44 +76,34 @@ export function PoseImageWorkbenchPanel({ projectName, characters, storySegments
   const [customText, setCustomText] = useState('');
   const [seenSegmentKey, setSeenSegmentKey] = useState(segmentKey);
   const [segmentId, setSegmentId] = useState(opening?.id || '');
-  const [storyDraft, setStoryDraft] = useState(openingProse);
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => mentionedCharacterIds(characters, openingProse, 1));
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => mentionedCharacterIds(characters, openingProse, opening?.participantNames || []));
   const [sexOverrides, setSexOverrides] = useState<Record<string, PoseSex>>({});
-  const storyTouchedRef = useRef(false);
-  const characterTouchedRef = useRef(false);
   if (seenSegmentKey !== segmentKey) {
     const preferred = storySegments.find((segment) => segment.id === initialSegmentId) || storySegments[0];
-    const prose = preferred ? poseProseFromStory(preferred.content) : '';
+    const prose = plotOf(preferred);
     setSeenSegmentKey(segmentKey);
     setSegmentId(preferred?.id || '');
-    setStoryDraft(prose);
-    storyTouchedRef.current = false;
-    characterTouchedRef.current = false;
-    setSelectedIds(mentionedCharacterIds(characters, prose, count));
+    setSelectedIds(mentionedCharacterIds(characters, prose, preferred?.participantNames || []));
   }
   const library = poseLibraryFor(audience, count);
   const activeLibraryId = library.some((entry) => entry.id === libraryId) ? libraryId : library[0]?.id || '';
-  const visibleIds = selectedIds.slice(0, count);
   const activeSegment = storySegments.find((segment) => segment.id === segmentId) || storySegments[0];
-  const sexes = (() => {
-    if (source === 'library') return library.find((entry) => entry.id === activeLibraryId)?.sexes || [];
-    const chosen = visibleIds.map((id) => {
-      const override = sexOverrides[id];
-      if (override) return override;
-      const character = characters.find((item) => item.id === id);
-      return character ? sexOf(character.gender) : '';
-    }).filter((sex): sex is PoseSex => sex === 'female' || sex === 'male');
-    if (chosen.length === count) return chosen;
-    return count === 1 ? ['female' as const] : ['male' as const, 'female' as const];
-  })();
-  const storyCharacters = visibleIds.flatMap((id) => {
+  const pickedPeople = selectedIds.flatMap((id) => {
     const character = characters.find((item) => item.id === id);
     if (!character) return [];
     const sex: PoseSex = sexOverrides[id] || sexOf(character.gender) || 'female';
-    return [{ name: character.name, sex }];
+    return [{ id, name: character.name, sex }];
   });
+  const sexes = source === 'library'
+    ? (library.find((entry) => entry.id === activeLibraryId)?.sexes || [])
+    : pickedPeople.length > 0
+      ? pickedPeople.map((person) => person.sex)
+      : source === 'custom' && characters.length === 0
+        ? ['female' as const]
+        : [];
+  const storyPlot = plotOf(activeSegment);
   const prompt = source === 'story'
-    ? storyPoseConversionSource(storyCharacters, storyDraft)
+    ? storyPoseConversionSource(pickedPeople, storyPlot)
     : renderPosePrompt({
       audience,
       format,
@@ -107,60 +114,58 @@ export function PoseImageWorkbenchPanel({ projectName, characters, storySegments
     });
   const convertWithRules = source === 'story';
   const ruleId = audience === 'nsfw' ? POSE_NSFW_RULE_ID : POSE_ORDINARY_RULE_ID;
+  const presetId = source === 'story'
+    ? (pickedPeople.length >= 2 ? POSE_PRESET_IDS.storyPair : POSE_PRESET_IDS.storySolo)
+    : source === 'custom'
+      ? (pickedPeople.length >= 2 ? POSE_PRESET_IDS.customPair : POSE_PRESET_IDS.customSolo)
+      : undefined;
   const storyLabel = activeSegment ? `第${activeSegment.index}段` : '剧情姿势';
   const entry = library.find((item) => item.id === activeLibraryId);
   const taskName = `${projectName} · 姿势参考 ${source === 'library' && entry ? entry.name : source === 'story' ? storyLabel : '自定义姿势'}`;
   const onDraftChangeRef = useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
   useEffect(() => {
-    onDraftChangeRef.current({ prompt, taskName, ruleId, convertWithRules });
-  }, [prompt, taskName, ruleId, convertWithRules]);
+    onDraftChangeRef.current({ prompt, taskName, ruleId, convertWithRules, presetId });
+  }, [prompt, taskName, ruleId, convertWithRules, presetId]);
 
-  function applySegment(id: string, nextCount = count) {
+  function applySegment(id: string) {
     const segment = storySegments.find((item) => item.id === id) || storySegments[0];
     if (!segment) {
       setSegmentId('');
-      setStoryDraft('');
       return;
     }
-    const prose = poseProseFromStory(segment.content);
-    storyTouchedRef.current = false;
-    characterTouchedRef.current = false;
+    const prose = plotOf(segment);
     setSegmentId(segment.id);
-    setStoryDraft(prose);
-    setSelectedIds(mentionedCharacterIds(characters, prose, nextCount));
+    setSelectedIds(mentionedCharacterIds(characters, prose, segment.participantNames || []));
   }
 
-  function setPoseCount(next: 1 | 2) {
+  function setLibraryCount(next: 1 | 2) {
     setCount(next);
-    if (source !== 'story' || characterTouchedRef.current) return;
-    const prose = storyDraft || (activeSegment ? poseProseFromStory(activeSegment.content) : '');
-    setSelectedIds(mentionedCharacterIds(characters, prose, next));
   }
 
   function toggleCharacter(id: string) {
-    characterTouchedRef.current = true;
-    setSelectedIds((current) => {
-      const visible = current.slice(0, count);
-      if (visible.includes(id)) return visible.filter((item) => item !== id);
-      return [...visible, id].slice(-count);
-    });
+    setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   }
 
   return <div className="pose-workbench">
     <div className="pose-toolbar">
-      <div className="segmented" role="group" aria-label="姿势来源">
-        <button type="button" className={`segment ${source === 'story' ? 'active' : ''}`} onClick={() => { setSource('story'); if (!storyTouchedRef.current) applySegment(segmentId || activeSegment?.id || ''); }}>剧情姿势</button>
-        <button type="button" className={`segment ${source === 'library' ? 'active' : ''}`} onClick={() => setSource('library')}>姿势库</button>
-        <button type="button" className={`segment ${source === 'custom' ? 'active' : ''}`} onClick={() => setSource('custom')}>自定义姿势</button>
-      </div>
-      <div className="segmented" role="group" aria-label="姿势尺度">
-        <button type="button" className={`segment ${audience === 'ordinary' ? 'active' : ''}`} onClick={() => { setAudience('ordinary'); setPoseCount(1); }}>普通姿势</button>
-        <button type="button" className={`segment ${audience === 'nsfw' ? 'active' : ''}`} onClick={() => { setAudience('nsfw'); setPoseCount(2); }}>NSFW姿势</button>
-      </div>
-      <div className="segmented" role="group" aria-label="姿势人数">
-        <button type="button" className={`segment ${count === 1 ? 'active' : ''}`} onClick={() => setPoseCount(1)}>单人</button>
-        <button type="button" className={`segment ${count === 2 ? 'active' : ''}`} onClick={() => setPoseCount(2)}>双人</button>
+      <div className="pose-source-stack">
+        <div className="segmented" role="group" aria-label="姿势来源">
+          <button type="button" className={`segment ${source === 'story' ? 'active' : ''}`} onClick={() => { setSource('story'); applySegment(segmentId || activeSegment?.id || ''); }}>剧情姿势</button>
+          <button type="button" className={`segment ${source === 'library' ? 'active' : ''}`} onClick={() => setSource('library')}>姿势库</button>
+          <button type="button" className={`segment ${source === 'custom' ? 'active' : ''}`} onClick={() => setSource('custom')}>自定义姿势</button>
+        </div>
+        <div className="pose-source-child">
+          <span>尺度</span>
+          <div className="segmented" role="group" aria-label="姿势尺度">
+            <button type="button" className={`segment ${audience === 'ordinary' ? 'active' : ''}`} onClick={() => { setAudience('ordinary'); if (source === 'library') setLibraryCount(1); }}>普通姿势</button>
+            <button type="button" className={`segment ${audience === 'nsfw' ? 'active' : ''}`} onClick={() => { setAudience('nsfw'); if (source === 'library') setLibraryCount(2); }}>NSFW姿势</button>
+          </div>
+          {source === 'library' && <div className="segmented" role="group" aria-label="姿势人数">
+            <button type="button" className={`segment ${count === 1 ? 'active' : ''}`} onClick={() => setLibraryCount(1)}>单人</button>
+            <button type="button" className={`segment ${count === 2 ? 'active' : ''}`} onClick={() => setLibraryCount(2)}>双人</button>
+          </div>}
+        </div>
       </div>
       {source !== 'story' && <label className="pose-format"><span>成稿</span>
         <select aria-label="姿势成稿格式" value={format} onChange={(event) => setFormat(event.target.value as PoseFormat)}>
@@ -181,36 +186,28 @@ export function PoseImageWorkbenchPanel({ projectName, characters, storySegments
         <span>对应人物</span>
         <div className="pose-character-list">
           {characters.map((character) => <label key={character.id}>
-            <input type="checkbox" checked={visibleIds.includes(character.id)} onChange={() => toggleCharacter(character.id)} />
+            <input type="checkbox" checked={pickedPeople.some((person) => person.id === character.id)} onChange={() => toggleCharacter(character.id)} />
             <span className="pose-character-name">{character.name}</span>
             <select aria-label={`${character.name}的人模体态`} value={sexOverrides[character.id] || sexOf(character.gender) || 'female'} onChange={(event) => setSexOverrides((current) => ({ ...current, [character.id]: event.target.value as PoseSex }))}>
               <option value="female">女性人模</option>
               <option value="male">男性人模</option>
             </select>
           </label>)}
-          {characters.length === 0 && <p className="muted">{source === 'story' ? '项目里还没有人物。生成时只把这一段姿势交给规则和预设。' : '项目里还没有人物。成稿先用默认人模体态。'}</p>}
+          {characters.length === 0 && <p className="muted">{source === 'story' ? '项目里还没有人物。生成时只把这一段原文交给规则转化器。' : '项目里还没有人物。成稿先用默认人模体态。'}</p>}
         </div>
       </div>}
       {source === 'story' && <>
         <label className="field"><span>选择剧情段</span>
           {storySegments.length > 0 ? <select aria-label="选择剧情段" value={activeSegment?.id || ''} onChange={(event) => applySegment(event.target.value)}>
             {storySegments.map((segment) => <option key={segment.id} value={segment.id}>{`第 ${segment.index} 段${segment.title.trim() ? ` · ${segment.title.trim()}` : ''}`}</option>)}
-          </select> : <p className="muted">当前章节还没有拆好的剧情段。下面可以直接写这一拍的姿势。</p>}
+          </select> : <p className="muted">当前章节还没有拆好的剧情段。要自己写姿势，用自定义姿势。</p>}
         </label>
-        <label className="field"><span>这一段里要画的姿势</span>
-          <textarea aria-label="剧情姿势" rows={5} value={storyDraft} onChange={(event) => { storyTouchedRef.current = true; setStoryDraft(event.target.value); }} placeholder="选一段后会填入该段正文。可以删到只留这一拍的姿势。" />
-        </label>
+        <p>{storyPlot ? '生成时把这一段已保存的提示词原文交给规则转化器，按右侧生图规则集和分类预设写成姿势提示词。页面上不展开提示词。' : '这一段还没有已保存的提示词原文。'}</p>
       </>}
       {source === 'custom' && <label className="field"><span>自定义姿势</span>
         <textarea aria-label="自定义姿势" rows={5} value={customText} onChange={(event) => setCustomText(event.target.value)} placeholder="写清谁跪着、谁的手在哪、哪一处着地。" />
       </label>}
-      {source === 'story' ? <div className="pose-prompt-preview">
-        <p>生成时调用文字 API，按右侧生图规则集和分类预设，把所选人物和这一段姿势转成提示词，再交给生图模型。</p>
-        <details>
-          <summary>查看交给文字 API 的内容</summary>
-          <pre>{prompt || '选好剧情段后，这里显示交给规则的人物和姿势。'}</pre>
-        </details>
-      </div> : <details className="pose-prompt-preview">
+      {source === 'story' ? null : <details className="pose-prompt-preview">
         <summary>将发给生图的成稿</summary>
         <pre>{prompt || '选好姿势后，这里显示实际发给生图的文字。'}</pre>
       </details>}

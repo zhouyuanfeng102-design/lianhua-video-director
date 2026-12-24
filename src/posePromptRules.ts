@@ -21,35 +21,47 @@ const posePreset = (
   updatedAt: 0,
 });
 
-const plate = '成品是一张姿势参考图：纯黑背景，浅灰哑光人模，脸是空白的，一个机位，从头到脚入画。不画姓名、五官、头发、衣服、房间和文字。';
+/** Previous plate sentence. Untouched pose rules still carrying it get the support-surface wording. */
+export const PREVIOUS_POSE_PLATE_SENTENCE = '成品是一张姿势参考图：纯黑背景，浅灰哑光人模，脸是空白的，一个机位，从头到脚入画。不画姓名、五官、头发、衣服、房间和文字。';
+
+const plateLook = '成品是一张姿势参考图：纯黑背景，浅灰哑光人模，脸是空白的，一个机位，从头到脚入画。不画姓名、五官、头发、衣服、墙壁、门窗和文字。';
+
+/** Story pose presets keep the source support. A desk stays a table-height platform. */
+export const POSE_SOURCE_SPACE_SENTENCE = '提示词原文里的基本空间留在成稿里。案桌、桌子和平台写成一块桌面高度的素色平台，英文写成 a plain platform at table height。床写成同样素色的床台，英文写成 a plain platform at bed height。椅子写成椅面。躺或跪在那一块面上的人，身体留在那一块面上。站在桌旁或台旁的人，脚留在平台旁边更低的地面，人留在平台外侧，英文写成 feet on the lower floor beside the platform。原文写在地面上的姿势留在地面。墙壁、门窗和房间陈设留在画面外。';
+
+export const POSE_PLATE_TEXT = `${plateLook}\n${POSE_SOURCE_SPACE_SENTENCE}`;
+
+const plate = POSE_PLATE_TEXT;
+
+const storySpaceOutput = '原文的案桌、桌子、平台、床和椅子留成对应高度的素色承重面。站在旁边的人，脚留在更低的地面。';
 
 export const POSE_CATEGORY_PRESETS: readonly ImagePromptCategoryPreset[] = [
   posePreset({
     id: POSE_PRESET_IDS.storySolo,
     name: '姿势 · 剧情单人',
     description: '把当前剧情里已经写明的单人姿势画成一张人模参考图。',
-    systemPrompt: `${plate}只使用剧情里这一拍已经写明的一个人的姿势、承重和手脚。`,
-    outputRules: '一段话写完人数、底板、姿势和机位。不另请模型补动作。',
+    systemPrompt: `${plate}\n只使用剧情里这一拍已经写明的一个人的姿势、承重和手脚。`,
+    outputRules: `一段话写完人数、底板、姿势、承重面和机位。不另请模型补动作。${storySpaceOutput}`,
   }),
   posePreset({
     id: POSE_PRESET_IDS.storyPair,
-    name: '姿势 · 剧情双人',
-    description: '把当前剧情里已经写明的双人姿势画成一张人模参考图。',
-    systemPrompt: `${plate}先写每个人自己的姿势，再写谁在上、谁在下、谁在左、谁在右。`,
-    outputRules: '两个人各自一条身体。接触只留在剧情已经写明的那一处。',
+    name: '姿势 · 剧情多人',
+    description: '把当前剧情里已经列出的人物姿势画成一张人模参考图。',
+    systemPrompt: `${plate}\n先写每个人自己的姿势和所在的承重面，再写谁在上、谁在下、谁在左、谁在右。`,
+    outputRules: `每个人各自一条身体。接触只留在剧情已经写明的那一处。人数以列出的对应人物为准，不增删人。${storySpaceOutput}`,
   }),
   posePreset({
     id: POSE_PRESET_IDS.customSolo,
     name: '姿势 · 自定义单人',
     description: '按用户选定或写下的单人姿势画人模。',
-    systemPrompt: `${plate}姿势来自用户选定的姿势或写下的句子。`,
+    systemPrompt: `${plate}\n姿势来自用户选定的姿势或写下的句子。`,
     outputRules: '不把自定义句子改成另一个姿势。',
   }),
   posePreset({
     id: POSE_PRESET_IDS.customPair,
-    name: '姿势 · 自定义双人',
-    description: '按用户选定或写下的双人姿势画人模。',
-    systemPrompt: `${plate}先写每个人自己的姿势和位置，再写这一处接触。`,
+    name: '姿势 · 自定义多人',
+    description: '按用户选定或写下的多人姿势画人模。',
+    systemPrompt: `${plate}\n先写每个人自己的姿势和位置，再写这一处接触。`,
     outputRules: '一个人一条身体，接触只写一次。',
   }),
 ];
@@ -63,7 +75,7 @@ const ordinaryRule = [
 
 const nsfwRule = [
   plate,
-  '沿用普通姿势的顺序。两人时先写各自的姿势和位置，再写这一处接触属于谁。',
+  '沿用普通姿势的顺序。多于一人时先写各自的姿势和位置，再写这一处接触属于谁。',
   '接触写成已经停住的这一下，不写成一段动作过程。',
 ].join('\n');
 

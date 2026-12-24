@@ -11,6 +11,7 @@ import { ImagePromptReverseReferencePreview, ImagePromptReverseResultView } from
 import { retryImagePromptReverse, stopImagePromptReverse, imagePromptReverseStatusLabel } from "./imagePromptReverse";
 import { retryCustomImageTask, retryCustomImageSave, submitCustomImage, type CustomImageGenerationContext } from "./customImageGeneration";
 import type { PoseGenerationDraft } from "./components/PoseImageWorkbenchPanel";
+import { POSE_PRESET_IDS } from "./posePromptRules";
 import { useAssetViewportLayout } from "./useAssetViewportLayout";
 import { calculateAppViewportFit } from "./appViewportFit";
 import { MobileAppNavigation, useMobileAppLayout } from "./components/MobileAppNavigation";
@@ -554,6 +555,7 @@ import {
   isSequenceSegmentComplete,
   resolveSequenceSegmentPromptAction,
   sequenceSegmentPromptStatusLabel,
+  sequenceSegmentShotReplan,
   mergeCharacterEnrichmentDetails,
   mergeEntityEnrichmentDetails,
   mergeImportedApiSettings,
@@ -824,6 +826,8 @@ interface StoryboardGenerationOverride {
   workflow?: Workflow;
   shotMode?: ShotMode;
   shotCount?: number;
+  /** Keep the previous segment board as a revision when this request replaces it. */
+  recordPreviousRevision?: boolean;
   /** Return the board to the caller without inserting it into project state. */
   deferCommit?: boolean;
 }
@@ -7873,12 +7877,15 @@ export default function App() {
         throw new Error(
           "没有找到与智能导演判断匹配的转换器，请在规则中心启用一个转换器。",
         );
-      const requestedShotMode: ShotMode = override?.shotMode || semanticContext?.shotMode || shotMode;
+      // The segment director's visible 分镜方式 is this request's authority.
+      // A semantic plan may still carry the exact count saved when it was
+      // planned; that frozen preference must not override a later AI 自动 choice.
+      const requestedShotMode: ShotMode = override?.shotMode || shotMode;
       const exactShotCount = Math.max(
         1,
         Math.min(
           900,
-          Math.floor(Number(override?.shotCount ?? semanticContext?.shotCount ?? shotCount) || 1),
+          Math.floor(Number(override?.shotCount ?? shotCount) || 1),
         ),
       );
       const chosenDirectorStyle = resolveDirectorStylePreset(
@@ -7965,10 +7972,16 @@ export default function App() {
             story: segmentGenerationSource.sourceStoryContent,
             ...(chapterStoryReferenceContext ? { referenceContext: chapterStoryReferenceContext } : {}),
             sceneContext: requestSceneContext,
-            ...(semanticContext ? { sequenceSegmentContext: {
-              ...semanticContext,
-              previousPromptHandoff: requestHandoff?.context ? sequencePromptHandoffEvidence(requestHandoff.context) : undefined,
-            } } : {}),
+            ...(semanticContext ? { sequenceSegmentContext: (() => {
+              const context: Record<string, unknown> = {
+                ...semanticContext,
+                shotMode: requestedShotMode,
+                previousPromptHandoff: requestHandoff?.context ? sequencePromptHandoffEvidence(requestHandoff.context) : undefined,
+              };
+              if (requestedShotMode === "exact") context.shotCount = exactShotCount;
+              else delete context.shotCount;
+              return context;
+            })() } : {}),
             requiredShotCount: requestedShotMode === "exact" ? exactShotCount : undefined,
             ...boardCreativeDirection,
             characterContinuity: generationCharacters
@@ -8099,7 +8112,7 @@ export default function App() {
         openGridWorkbenchFromDirector(sceneForGeneration.content);
         return;
       }
-      const boardShotMode: ShotMode = masterBoardForSegment
+      const boardShotMode: ShotMode = masterBoardForSegment && !semanticContext
         ? "exact"
         : requestedShotMode;
       const shots = canonicalMasterSlice?.shots || buildShots({
@@ -8324,6 +8337,26 @@ export default function App() {
       let canonicalCheckpointSaved = false;
       const commitQualifiedBoard = (complete: Storyboard, requireTargetPrompt = false): boolean => {
         if (!segmentForGeneration && !fullTimeline) complete = { ...complete, promptGenerationSourceFingerprint: canonicalGenerationFingerprint };
+        const revisionPatch = override?.recordPreviousRevision && existingSegmentBoard && segmentForGeneration
+          ? (() => {
+              const revisedAt = Date.now();
+              const history = existingSegmentBoard.revisions || [];
+              const before = createStoryboardRevision(existingSegmentBoard, history, {
+                reason: "pre-regenerate",
+                label: "按当前分镜方式重新分镜前",
+                createdAt: revisedAt,
+              });
+              const after = createStoryboardRevision({ ...complete, revisions: [...history, before] }, [...history, before], {
+                reason: "regenerate",
+                label: complete.shotMode === "auto"
+                  ? `AI 自动分镜 ${complete.shots.length} 镜`
+                  : `精确 ${complete.shots.length} 镜`,
+                createdAt: revisedAt + 1,
+              });
+              return { revisions: [...history, before, after], activeRevisionId: after.id };
+            })()
+          : undefined;
+        const boardToStore = revisionPatch ? { ...complete, ...revisionPatch } : complete;
         runtimeFailureStage = "storyboard-commit";
         // Our state wrapper executes functional updates synchronously against
         // stateRef.current, so this flag reports the reducer's actual decision.
@@ -8391,7 +8424,7 @@ export default function App() {
               const linked = linkSegmentStoryboard(
                 plan,
                 segmentForGeneration.id,
-                complete.id,
+                boardToStore.id,
               );
               const linkedSegments = linked.segments.map((candidate) => (
                 candidate.id === segmentForGeneration.id && canonicalMasterSlice
@@ -8410,12 +8443,12 @@ export default function App() {
           const storyboards = (
             replacesExistingBoard
               ? current.project.storyboards.map((board) =>
-                  board.id === existingSegmentBoardId ? complete : board,
+                  board.id === existingSegmentBoardId ? boardToStore : board,
                 )
               : [
-                  complete,
+                  boardToStore,
                   ...current.project.storyboards.filter(
-                    (board) => board.id !== complete.id,
+                    (board) => board.id !== boardToStore.id,
                   ),
                 ]
           ).filter(
@@ -8454,7 +8487,7 @@ export default function App() {
             },
           };
         });
-  
+        if (commitAccepted && revisionPatch) Object.assign(complete, revisionPatch);
         return commitAccepted;
       };
       let complete: Storyboard;
@@ -9425,6 +9458,124 @@ export default function App() {
     await refreshSequenceSegmentOfficialPrompt(plan, segment, board, officialH3ContextForStoryboard(project, board), "continuity-repair");
   };
 
+  const currentSegmentShotReplan = (plan: VideoSequencePlan, segment: VideoSegment) => {
+    const master = stateRef.current.project.storyboards.find((board) => board.id === plan.masterStoryboardId);
+    const lockedMasterShotCount = !isSemanticSequencePlan(plan) && !segment.contentOverridden
+      && master?.promptTrace?.shotPlanMode === "ai-complete"
+      ? segment.sourceShotIds?.length || 0
+      : 0;
+    return sequenceSegmentShotReplan({
+      semantic: isSemanticSequencePlan(plan),
+      contentOverridden: Boolean(segment.contentOverridden),
+      lockedMasterShotCount,
+      shotMode,
+      shotCount,
+    });
+  };
+
+  /** Replace this segment's shots using the shot controls on screen. The old board stays linked until a new plan is saved. */
+  const replanCurrentSequenceSegmentShots = async (
+    plan: VideoSequencePlan,
+    segment: VideoSegment,
+    decision: Extract<ReturnType<typeof sequenceSegmentShotReplan>, { kind: "replan" }>,
+  ): Promise<void> => {
+    if (busy || sequenceBatchRunning || sequenceBatchIdentityRef.current || sequencePromptRefreshRef.current || hasActiveStoryboardBuild()) return;
+    if (segment.locked) {
+      notify("当前视频段已锁定，请先解锁后再重试。", "error");
+      return;
+    }
+    if (sequenceSettingsOpen || !activeSequencePlanReadyForGeneration || activeSequencePlan?.id !== plan.id) {
+      notify("全片计划或导演参数尚未确认，请先确认后再重新生成本段。", "error");
+      return;
+    }
+    const requestProjectId = stateRef.current.project.id;
+    const previousStatus = segment.status;
+    const previousBoardId = segment.storyboardId;
+    let marked = false;
+    setState((current) => {
+      if (current.project.id !== requestProjectId) return current;
+      const currentPlan = current.project.sequencePlans.find((item) => item.id === plan.id);
+      const currentSegment = currentPlan?.segments.find((item) => item.id === segment.id);
+      if (!currentPlan || !currentSegment || currentSegment.locked || currentSegment.storyboardId !== previousBoardId) return current;
+      marked = true;
+      const updatedAt = Date.now();
+      return {
+        ...current,
+        project: {
+          ...current.project,
+          updatedAt,
+          sequencePlans: current.project.sequencePlans.map((item) => item.id !== plan.id ? item : {
+            ...item,
+            updatedAt,
+            segments: item.segments.map((candidate) => candidate.id !== segment.id ? candidate : {
+              ...candidate,
+              status: "generating",
+              failureReason: undefined,
+            }),
+          }),
+        },
+      };
+    });
+    if (!marked) return;
+    setActivePlanId(plan.id);
+    activePlanIdRef.current = plan.id;
+    setActiveSegmentId(segment.id);
+    if (previousBoardId) setActiveStoryboardId(previousBoardId);
+    notify(decision.shotMode === "exact"
+      ? `正在按精确 ${decision.shotCount} 镜重新规划第 ${segment.index} 段；本段时长和其他分段不变。`
+      : `正在按 AI 自动重新规划第 ${segment.index} 段镜头；本段时长和其他分段不变。`);
+    let failureReason = "";
+    const completedBoard = await buildStoryboard({
+      sequencePlanId: plan.id,
+      segment,
+      segmentCount: plan.segments.length,
+      shotMode: decision.shotMode,
+      ...(decision.shotCount !== undefined ? { shotCount: decision.shotCount } : {}),
+      keepDirector: true,
+      recordPreviousRevision: true,
+      onFailure: (reason) => { failureReason = reason; },
+    });
+    const current = stateRef.current;
+    const liveSegment = current.project.sequencePlans.find((item) => item.id === plan.id)
+      ?.segments.find((item) => item.id === segment.id);
+    const finished = Boolean(
+      completedBoard
+      && liveSegment
+      && isSequenceSegmentComplete(liveSegment, current.project.storyboards, plan.id),
+    );
+    if (finished) return;
+    const liveBoard = liveSegment?.storyboardId
+      ? current.project.storyboards.find((board) => board.id === liveSegment.storyboardId)
+      : undefined;
+    const oldBoardRemains = Boolean(previousBoardId && liveBoard?.id === previousBoardId && liveBoard.finalPrompt?.trim());
+    setState((next) => {
+      if (next.project.id !== requestProjectId) return next;
+      const planNow = next.project.sequencePlans.find((item) => item.id === plan.id);
+      const segmentNow = planNow?.segments.find((item) => item.id === segment.id);
+      if (!planNow || !segmentNow || segmentNow.status !== "generating") return next;
+      const updatedAt = Date.now();
+      const restoredStatus = oldBoardRemains && previousStatus === "ready" ? "ready" as const : "failed" as const;
+      return {
+        ...next,
+        project: {
+          ...next.project,
+          updatedAt,
+          sequencePlans: next.project.sequencePlans.map((item) => item.id !== plan.id ? item : {
+            ...item,
+            updatedAt,
+            segments: item.segments.map((candidate) => candidate.id !== segment.id ? candidate : {
+              ...candidate,
+              status: restoredStatus,
+              ...(restoredStatus === "failed"
+                ? { failureReason: failureReason || "生成未返回有效分镜或提示词，请重试本段。" }
+                : { failureReason: undefined }),
+            }),
+          }),
+        },
+      };
+    });
+  };
+
   const regenerateCurrentSequenceSegmentPrompt = async (): Promise<void> => {
     if (busy || sequenceBatchRunning || sequenceBatchIdentityRef.current || sequencePromptRefreshRef.current || hasActiveStoryboardBuild()) return;
     const project = stateRef.current.project;
@@ -9440,6 +9591,11 @@ export default function App() {
       notify("全片计划或导演参数尚未确认，请先确认后再重新生成本段。", "error");
       return;
     }
+    const decision = currentSegmentShotReplan(plan, segment);
+    if (decision.kind === "replan") {
+      await replanCurrentSequenceSegmentShots(plan, segment, decision);
+      return;
+    }
     await refreshSequenceSegmentOfficialPrompt(plan, segment, board, officialH3ContextForStoryboard(project, board), "regenerate");
   };
 
@@ -9450,7 +9606,14 @@ export default function App() {
     const plan = project.sequencePlans.find((entry) => entry.id === board.sequencePlanId);
     const segment = plan?.segments.find((entry) => entry.id === board.segmentId && entry.storyboardId === board.id);
     if (segment?.locked) { notify("当前视频段已锁定，请先解锁后再重新生成。", "error"); return; }
-    if (plan && segment) await refreshSequenceSegmentOfficialPrompt(plan, segment, board, officialH3ContextForStoryboard(project, board), 'regenerate', format);
+    if (plan && segment) {
+      const decision = currentSegmentShotReplan(plan, segment);
+      if (decision.kind === "replan") {
+        await replanCurrentSequenceSegmentShots(plan, segment, decision);
+        return;
+      }
+      await refreshSequenceSegmentOfficialPrompt(plan, segment, board, officialH3ContextForStoryboard(project, board), 'regenerate', format);
+    }
     else await refreshDerivedTargetPrompt(board, 'action-retiming', undefined, undefined, format);
   };
 
@@ -9580,12 +9743,17 @@ export default function App() {
       format, promptProject,
     );
     if (promptAction.action === "complete") {
+      const decision = currentSegmentShotReplan(plan, segment);
+      if (decision.kind === "replan") {
+        await replanCurrentSequenceSegmentShots(plan, segment, decision);
+        return;
+      }
       if (segment.index > 1 && linkedStoryboard && getSequencePromptHandoffStatus(linkedStoryboard, promptProject, format).kind !== "current"
         && buildSequencePromptHandoff(promptProject, plan.id, segment.id, format).context) {
         await refreshSequenceSegmentOfficialPrompt(plan, segment, linkedStoryboard, promptContext, "continuity-repair");
         return;
       }
-      notify("本段已有真实分镜和提示词，无需重复生成。", "normal");
+      notify("本段镜数来自已确认的全片时间轴。请先修改本段正文，再重新分镜。", "normal");
       return;
     }
     if (promptAction.action === "refresh-official" || promptAction.action === "translate-english") {
@@ -14222,13 +14390,15 @@ function DirectorView(ctx: AppContext) {
   );
   const confirmedSequenceShotCount =
     productionMode === "sequence" && !sequenceSettingsOpen
-      ? isSemanticSequencePlan(activeSequencePlan) || activeSequenceSegment?.contentOverridden
+      ? activeSequenceSegment?.contentOverridden
         ? activeSequenceHasRealResult
           ? activeStoryboard?.shots.length || 0
           : 0
-        : hasConfirmedAiMasterSlice
-          ? activeSequenceSegment?.sourceShotIds?.length || 0
-          : 0
+        : isSemanticSequencePlan(activeSequencePlan)
+          ? 0
+          : hasConfirmedAiMasterSlice
+            ? activeSequenceSegment?.sourceShotIds?.length || 0
+            : 0
       : 0;
   const confirmedSequenceShotSource = isSemanticSequencePlan(activeSequencePlan)
     ? "AI 本段分镜" : activeSequenceSegment?.contentOverridden
@@ -16643,7 +16813,11 @@ function DirectorView(ctx: AppContext) {
                           : activeSequencePromptAction?.action === "translate-english"
                             ? `仅重试${generationPromptFormatLabel}英文`
                           : activeSequencePromptAction?.action === "complete"
-                            ? `当前段${generationPromptFormatLabel}已生成`
+                            ? usesConfirmedMasterSlice
+                              ? `当前段${generationPromptFormatLabel}已生成`
+                              : shotMode === "auto"
+                                ? `按 AI 自动重新生成本段${generationPromptFormatLabel}`
+                                : `按 ${shotCount} 镜重新生成本段${generationPromptFormatLabel}`
                             : `生成当前段${generationPromptFormatLabel}提示词`
                         : shotMode === "auto"
                           ? `AI 分镜并生成${generationPromptFormatLabel}提示词`
@@ -16654,7 +16828,7 @@ function DirectorView(ctx: AppContext) {
                       small
                       icon={<RefreshCw size={15} />}
                       disabled={busy || sequenceBatchRunning || sequenceSettingsOpen || !activeSequencePlanReadyForGeneration || activeSequenceSegment?.locked}
-                      title={sequenceBatchRunning ? "顺序生成结束或取消后可重新生成本段" : activeSequenceSegment?.locked ? "请先解锁当前段" : "重新生成当前段中英文提示词，原稿保存为历史版本"}
+                      title={sequenceBatchRunning ? "顺序生成结束或取消后可重新生成本段" : activeSequenceSegment?.locked ? "请先解锁当前段" : usesConfirmedMasterSlice ? "本段沿用已确认的全片镜头，只重写提示词" : "按当前分镜方式重新规划本段镜头并写出中英文提示词。本段秒数和其他分段不变，原稿留在版本里。"}
                       onClick={() => void ctx.regenerateCurrentSequenceSegmentPrompt()}
                     >
                       重新生成本段{generationPromptFormatLabel}提示词
@@ -21806,17 +21980,37 @@ function ImageWorkbenchView(ctx: AppContext) {
           {isPoseMode && <PoseImageWorkbenchPanel
             projectName={state.project.name}
             characters={state.project.characters}
-            storySegments={(ctx.activeSequencePlan?.segments || []).map((segment) => ({
+            storySegments={(ctx.activeSequencePlan?.segments || []).map((segment) => {
+              const board = state.project.storyboards.find((item) => item.id === segment.storyboardId);
+              const promptText = board && hasCurrentOfficialH3Prompt(board, ctx.promptDirectorReads.officialContext(board))
+                ? (board.officialPromptZh || '').trim()
+                : '';
+              return {
               id: segment.id,
               index: segment.index,
               title: segment.title,
               content: segment.content,
-            }))}
+              promptText,
+              participantNames: (segment.semanticSource?.events || []).flatMap((event) => [
+                event.causality?.actor,
+                event.causality?.target,
+              ]).filter((name): name is string => Boolean(name?.trim())),
+            };
+            })}
             initialSegmentId={ctx.activeSequenceSegment?.id || ""}
             onDraftChange={(draft) => {
               poseDraftRef.current = draft;
               const ready = Boolean(draft.prompt.trim());
               setPosePromptReady((current) => current === ready ? current : ready);
+              const presetId = draft.presetId;
+              if (!presetId) return;
+              setState((current: AppState) => {
+                const currentId = current.settings.poseImagePromptPresetId || "";
+                if (currentId === presetId) return current;
+                const posePresetIds = Object.values(POSE_PRESET_IDS) as string[];
+                if (currentId && !posePresetIds.includes(currentId)) return current;
+                return { ...current, settings: { ...current.settings, poseImagePromptPresetId: presetId } };
+              });
             }}
             onManageRules={() => { ctx.setRuleTab("image-rules"); setView("rules"); }} />}
           {isStoryboardMode && (
@@ -22205,7 +22399,7 @@ function ImageWorkbenchView(ctx: AppContext) {
                   </select>
                 </Field>
                 {poseImageApiSelection.issue && <p role="status" style={{ margin: 0, color: "var(--danger)" }}>{poseImageApiSelection.issue}</p>}
-                <Field label="生图规则集" hint="把左侧内容按这个规则转换成所选生图模型的提示词。剧情姿势转换的是所选人物和这一段姿势。">
+                <Field label="生图规则集" hint="把左侧内容按这个规则转换成所选生图模型的提示词。剧情姿势把所选人物和这一段提示词原文交给规则转化器。">
                   <select
                     aria-label="姿势生图规则集"
                     value={poseActiveRuleId}

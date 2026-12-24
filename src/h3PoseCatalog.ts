@@ -18,7 +18,7 @@ const pose = (id: string, test: RegExp, alignZh: string, alignEn: string): H3Pos
 export const H3_POSES: H3Pose[] = [
   pose('sixtynine', /69|六九|头脚相反/u, '两人头脚相反，嘴各自留在对方胯部', 'they lie inverted, each mouth at the other crotch'),
   pose('rimming', /舔肛|舔后庭|从后面舔/u, '她趴跪，他跪在她身后，舌留在她的后庭', 'she is on her hands and knees and his tongue stays at her anus'),
-  pose('cunnilingus', /舔阴|舔她的阴|舌(?:头|尖)?(?:舔|留在).{0,8}(?:阴|穴)/u, '他仰躺，她的舌留在他两腿之间的阴部', 'she lies back and his tongue stays on her vulva'),
+  pose('cunnilingus', /舔阴|舔她的阴|舌(?:头|尖)?(?:舔|留在).{0,8}(?:阴|穴)/u, '她仰躺，他留在她两腿之间的空处，人在她骨盆外侧，小腹离开她的小腹，脸留在她骨盆前面，舌留在她骨盆前面的阴唇上', 'she lies on her back. He remains in the open space between her thighs, past her pelvis, his abdomen off her abdomen, his face at the front of her pelvis, his tongue on the labia at the front of her pelvis'),
   pose('blowjob', /口交|含入|嘴含|含着肉棒|含住肉棒/u, '她跪在他身前，嘴含着肉棒，头沿肉棒来回，一只手留在根上', 'she kneels in front of him, her mouth on his penis, her head moving along it, one hand at the base'),
   pose('mutual_hands', /互相用手|彼此用手|两只手都在对方/u, '两人面对，各有一只手留在对方胯部，同时来回', 'each has one hand at the other crotch and both stroke'),
   pose('fingering', /手指进出|两指|指奸/u, '两指在她体内进出，拇指留在阴蒂上', 'two fingers move in and out and the thumb stays on her clitoris'),
@@ -62,17 +62,27 @@ export const selectH3Pose = (source: string): H3Pose | null => {
   return H3_POSES.find((item) => item.test.test(text)) || null;
 };
 
-export const H3_POSE_CATALOG_RULE = `一拍只选下面一条，正文只写这一条的承重、朝向和贴住的部位。口、手、摩擦、一个人先于插入。后入先于面对面。女上先于面对面。碰触只在没有上面这些时用。${H3_POSES.map((item) => `${item.id}：${item.alignZh}。英文写成 ${item.alignEn}`).join('。')}。`;
+/** 头侧含入和腿间舔弄是两个人的两处接触。含肉棒的那一镜不把腿间这张嘴画进来。 */
+export const H3_FACE_BETWEEN_THIGHS_RULE = '同一拍里一名男性的肉棒连在他自己的腹股沟上、茎身伸到她的嘴唇，另一名男性的嘴还在她的小穴或阴蒂上时，两处接触都留下，两张嘴不进同一镜。头侧这名男性站在她头侧，茎身从他的腹股沟伸到她的嘴唇。腿间这名男性留在她两腿之间的空处，人在她骨盆外侧，小腹离开她的小腹，舌留在原文那一处，阴蒂或阴唇。含肉棒的这一镜只框她的嘴唇和这根肉棒。腿间这名男性的脸留在这一镜外面。不写他的脸在画面下方，也不写没有宾语的持续吮吸。英文写成 He remains in the open space between her thighs, past her pelvis, his abdomen off her abdomen. His tongue remains on her clitoris. This shot shows her lips and the penis. His face stays out of this frame.';
+
+export const H3_POSE_CATALOG_RULE = `一拍只选下面一条，正文只写这一条的承重、朝向和贴住的部位。口、手、摩擦、一个人先于插入。后入先于面对面。女上先于面对面。碰触只在没有上面这些时用。同一拍已经有两处接触时，两处都写，不用含入这一条盖掉腿间那个人。${H3_FACE_BETWEEN_THIGHS_RULE}${H3_POSES.map((item) => `${item.id}：${item.alignZh}。英文写成 ${item.alignEn}`).join('。')}。`;
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
 const LEAK_ZH = /髋留在她两腿之间|跪在(?:她|[\u4e00-\u9fff]{1,12})两腿之间|屁股正后方|脊背弓在她上方/gu;
 const LEAK_EN = /his hips stay(?:ing)? between her thighs|hips remain(?:ing)? between her thighs|kneel(?:s|ing) on the bed(?: surface)? between (?:her|[\u4e00-\u9fffA-Za-z0-9_']{1,24}'s) thighs|directly behind her buttocks/giu;
 
+/** 含入和「仍在她腿间」同时在原文里时，腿间站位属于另一个人，不能换成她跪在身前。 */
+const keepsHeadAndThighStations = (source: string, selected: H3Pose): boolean => (
+  selected.id === 'blowjob'
+  && /含入|含着|含住|嘴含/u.test(source)
+  && /腿间|两腿之间/u.test(source)
+);
+
 /** Replace another pose's placement with the one pose this beat selected. */
 export const applyH3PosePlacement = (source: string, prompt: string): string => {
   const selected = selectH3Pose(source);
-  if (!selected || selected.id === 'missionary') return String(prompt || '');
+  if (!selected || selected.id === 'missionary' || keepsHeadAndThighStations(source, selected)) return String(prompt || '');
   let text = String(prompt || '');
   text = text.replace(LEAK_ZH, selected.alignZh);
   text = text.replace(LEAK_EN, selected.alignEn);

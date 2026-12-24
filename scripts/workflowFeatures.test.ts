@@ -1146,10 +1146,30 @@ assert.match(
   /const\s+confirmedSequenceShotCount[\s\S]*?activeSequenceSegment\?\.contentOverridden[\s\S]*?activeStoryboard\?\.shots\.length/su,
   'an overridden sequence segment must display its newly returned AI storyboard count instead of stale master provenance',
 );
+assert.match(
+  appSource,
+  /const\s+confirmedSequenceShotCount[\s\S]*?isSemanticSequencePlan\(activeSequencePlan\)\s*\?\s*0/su,
+  'a semantic segment must not present its last shot count as a locked AI plan while AI auto is selected',
+);
 const buildStoryboardStart = appSource.indexOf('const buildStoryboard = async');
 const buildStoryboardEnd = appSource.indexOf('const handleCopyPrompt', buildStoryboardStart);
 assert.ok(buildStoryboardStart >= 0 && buildStoryboardEnd > buildStoryboardStart, 'storyboard builder source must be discoverable');
 const buildStoryboardSource = appSource.slice(buildStoryboardStart, buildStoryboardEnd);
+assert.match(
+  buildStoryboardSource,
+  /const\s+requestedShotMode:\s*ShotMode\s*=\s*override\?\.shotMode\s*\|\|\s*shotMode/su,
+  'segment generation must follow the visible shot mode instead of a frozen semantic exact count',
+);
+assert.doesNotMatch(
+  buildStoryboardSource,
+  /requestedShotMode:\s*ShotMode\s*=\s*override\?\.shotMode\s*\|\|\s*semanticContext\?\.shotMode/su,
+  'the plan snapshot shot mode must not override the director control',
+);
+assert.match(
+  buildStoryboardSource,
+  /const boardShotMode: ShotMode = masterBoardForSegment && !semanticContext\s*\?\s*"exact"\s*:\s*requestedShotMode/u,
+  'a semantic segment keeps the visible shot mode instead of inheriting the master board as an exact count',
+);
 
 for (const retiredGuard of [
   'if (preflightWorkflow === "grid")',

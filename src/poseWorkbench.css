@@ -14,10 +14,35 @@
 .pose-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
 }
 .pose-toolbar .segmented { flex: 0 1 auto; }
+.pose-source-stack {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pose-source-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--pink) 42%, var(--line));
+}
+.pose-source-child > span {
+  color: var(--muted);
+  font-size: calc(11px * var(--ui-font-scale, 1));
+  white-space: nowrap;
+}
+.pose-source-child .segment {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: calc(10px * var(--ui-font-scale, 1));
+  box-shadow: none;
+}
 .pose-format {
   display: flex;
   align-items: center;

@@ -4,15 +4,15 @@
 
 从小说与剧情出发，整理人物、场景、连续分镜和视频提示词的工作台，提供 Windows 便携版和 Android 手机 APK。
 
-当前版本：**6.6.5** · 2026-12-20 · Windows x64 / Android
+当前版本 **6.7.7** · 2026-12-24 · Windows x64 / Android
 
 ## 下载与使用
 
 ### [⬇ 下载 Windows EXE / Android APK](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest)
 
-[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest) · [本版更新说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-release-notes.md) · [安卓安装说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-android-install.md) · [反馈问题](https://github.com/zhouyuanfeng102-design/lianhua-video-director/issues)
+[最新版本下载页](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/latest) · [本版更新说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.7.7/lianhua-video-director-6.7.7-release-notes.md) · [安卓安装说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.7.7/lianhua-video-director-6.7.7-android-install.md) · [反馈问题](https://github.com/zhouyuanfeng102-design/lianhua-video-director/issues)
 
-1. 电脑下载 `lianhua-video-director-6.6.5-windows-x64-portable.exe`，放在可写入的文件夹里双击运行。安卓手机下载 `lianhua-video-director-6.6.5-android.apk` 后安装。
+1. 电脑下载 `lianhua-video-director-6.7.7-windows-x64-portable.exe`，放在可写入的文件夹里双击运行。安卓手机下载 `lianhua-video-director-6.7.7-android.apk` 后安装。
 2. 在“API 设置”配置需要使用的文本、图片或视频服务。
 3. 导入 TXT / Markdown 分章原文或手动新建章节，选择章节后解析剧情，再进入导演台生成、编辑和导出提示词。导入不会自动调用 API 批量解析全书。
 
@@ -49,11 +49,47 @@
 - **自定义生视频**：在视频导演台的第三个模式页签自己选图、填写原文提示词，选择视频 API、RunningHub 云端、已适配网页或 ComfyUI 工作流；草稿独立保存，结果全部入库。
 - **项目与资产管理**：管理图片、视频和音频，保存项目包、备份资料并导出提示词。
 
-## 最新更新 · v6.6.5
+## 最新更新 · v6.7.7
+
+重试已生成分段时按当前分镜方式重新生成。AI 自动由文本模型决定镜数，精确指定按填写镜数生成。本段历史稿可在版本中查看。
+
+[查看本版完整说明](docs/releases/发布说明-6.7.7.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.7.0
+
+剧情姿势在有原文证据时，框里和交给文字 API 的都是这一段原文。文字 API 按所选生图规则集和分类预设写成提示词。姿势库和自定义姿势不变。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.7.0.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.9
+
+单段导演选「AI 自动」时，镜数由文本模型决定。创建长剧情计划时保存的「精确指定」镜数不再盖过这个选择。镜头数框显示「AI 决定」。已经生成的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.9.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.8
+
+api.seedance.nz 生成中返回的 50% 是占位。任务页改用站点同一条时间曲线，大约 16 分钟时显示 86%。接口返回其他百分比时仍显示该值。其他视频接口不变。已保存的成片和提示词不改。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.8.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.7
+
+分镜、首帧和尾帧生图时，只在台词里出现的人名不再自动补身份参考图。这个人要是同时写明站在画面里，身份图仍会带上。已保存的成片和提示词不改。要换这一帧的参考图，用这一版重新生成该帧。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.7.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.6
+
+羞、愧、怒、怕、冷、醉、挣、憋仍用目光、呼吸、下颌和动作来演。脸红、涨红、热色、脸色发白不再写成给脸和脖子上色。耳、脸和颈停留在参考图的本底肤色。已保存的成片和提示词不改。要换画面，用这一版重新生成该段。
+
+[查看本版完整说明](docs/releases/发布说明-6.6.6.md) · [历史版本归档](docs/releases/README.md)
+
+## 历史更新 · v6.6.5
 
 剧情姿势调用文字 API，按所选生图规则集和分类预设，把所选人物和这一段姿势写成提示词，再交给生图模型。姿势库和自定义姿势仍按原成稿生成。已保存的成片和提示词不改。
 
-[查看本版完整说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-release-notes.md) · [历史版本归档](docs/releases/README.md)
+[查看本版完整说明](docs/releases/发布说明-6.6.5.md) · [历史版本归档](docs/releases/README.md)
 
 ## 历史更新 · v6.6.4
 
@@ -1403,7 +1439,7 @@ HappyWan、Wan 3.0 和普通稿按本段已保存的原稿人物关联参考图�
 - Android 接入原生文件、存档、素材和网络能力，继续共用原有提示词与任务业务。
 - 后续常规版本统一生成 EXE 和 APK；仅某一端独立 UI 调整时，才使用明确的单端交付参数。
 
-已有提示词和成片保持原样。安装、备份和能力范围见[安卓说明](https://github.com/zhouyuanfeng102-design/lianhua-video-director/releases/download/v6.6.5/lianhua-video-director-6.6.5-android-install.md)。
+已有提示词和成片保持原样。安装、备份和能力范围见[安卓说明](docs/android-install.md)。
 
 [查看上一版完整说明](docs/releases/发布说明-3.9.5.md) · [历史版本归档](docs/releases/README.md)
 

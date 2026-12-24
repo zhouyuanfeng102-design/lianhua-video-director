@@ -34,6 +34,39 @@ const explicitlyAbsent = (body: string, occurrence: NamedOccurrence): boolean =>
   ].some(Boolean);
 };
 
+/** Words inside a spoken line are not bodies in the frame. A name that also
+ * stands, looks, or is otherwise depicted outside the line still counts. */
+const spokenSpans = (body: string): Array<{ start: number; end: number }> => {
+  const spans: Array<{ start: number; end: number }> = [];
+  const add = (start: number, end: number) => {
+    if (end > start) spans.push({ start, end });
+  };
+  for (const match of body.matchAll(/[“「『"][^”」』"]*[”」』"]/gu)) {
+    add(match.index!, match.index! + match[0].length);
+  }
+  const openers = /(?:正在说(?!话)|说出|说道|问道|喊道|叫道|低声说|轻声说|\b(?:saying|says|said)\b)/gu;
+  const closer = /的(?:情报|消息|名字|姓名|称呼|话题|内容|事情)/u;
+  for (const match of body.matchAll(openers)) {
+    const start = match.index! + match[0].length;
+    const window = body.slice(start, start + 160);
+    const punct = window.search(/[。！？；;\n.!?]/u);
+    const closed = closer.exec(window);
+    let end = punct >= 0 ? punct : window.length;
+    if (closed && (punct < 0 || closed.index + closed[0].length <= punct)) end = closed.index + closed[0].length;
+    add(start, start + end);
+  }
+  return spans;
+};
+
+const spokenOccurrence = (
+  body: string,
+  occurrence: NamedOccurrence,
+  spans: readonly { start: number; end: number }[],
+): boolean => spans.some((span) => occurrence.start >= span.start && occurrence.end <= span.end)
+  || /(?:一个叫|名叫|叫做|名为|称作|称为|(?:called|named)\s+)$/iu.test(
+    body.slice(Math.max(0, occurrence.start - 12), occurrence.start),
+  );
+
 /** The final picture prose can name a secondary character omitted by the
  * earlier shot-level cast decision. Attach one current ordinary identity
  * image for each uniquely named character without rewriting that prose or
@@ -64,11 +97,13 @@ export const supplementStoryboardImageCharacterReferences = (
       occurrences.push({ start: match.index!, end: match.index! + match[0].length, characterIds });
     }
   }
+  const spans = spokenSpans(body);
   const namedCharacterIds = new Set(occurrences.filter((occurrence) => (
     occurrence.characterIds.length === 1
     && !occurrences.some((longer) => longer.start <= occurrence.start && longer.end >= occurrence.end
       && longer.end - longer.start > occurrence.end - occurrence.start)
     && !explicitlyAbsent(body, occurrence)
+    && !spokenOccurrence(body, occurrence, spans)
   )).flatMap((occurrence) => occurrence.characterIds));
   const usableAssets = context.assets.filter(isUsableStoryboardReferenceAsset);
   const ownersByAssetId = new Map(usableAssets.map((asset) => [
